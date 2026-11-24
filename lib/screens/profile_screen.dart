@@ -1,0 +1,532 @@
+import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
+import '../core/constants.dart';
+import '../models/user_profile.dart';
+import '../services/supabase_service.dart';
+import 'login_screen.dart';
+
+class ProfileScreen extends StatefulWidget {
+  const ProfileScreen({super.key});
+
+  @override
+  State<ProfileScreen> createState() => _ProfileScreenState();
+}
+
+class _ProfileScreenState extends State<ProfileScreen> {
+  UserProfile? _profile;
+  bool _loading = true;
+  bool _saving = false;
+
+  final _formKey = GlobalKey<FormState>();
+  final _businessNameController = TextEditingController();
+  final _phoneController = TextEditingController();
+  final _emailController = TextEditingController();
+  final _addressController = TextEditingController();
+  final _taxIdController = TextEditingController();
+  final _bankNameController = TextEditingController();
+  final _accountNameController = TextEditingController();
+  final _accountNumberController = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _loadProfile();
+  }
+
+  @override
+  void dispose() {
+    _businessNameController.dispose();
+    _phoneController.dispose();
+    _emailController.dispose();
+    _addressController.dispose();
+    _taxIdController.dispose();
+    _bankNameController.dispose();
+    _accountNameController.dispose();
+    _accountNumberController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadProfile() async {
+    setState(() => _loading = true);
+    final profile = await SupabaseService.getUserProfile();
+    if (mounted) {
+      setState(() {
+        _profile = profile;
+        _loading = false;
+        if (profile != null) {
+          _businessNameController.text = profile.businessName ?? '';
+          _phoneController.text = profile.businessPhone ?? '';
+          _emailController.text = profile.businessEmail ?? profile.email;
+          _addressController.text = profile.businessAddress ?? '';
+          _taxIdController.text = profile.taxId ?? '';
+          _bankNameController.text = profile.bankName ?? '';
+          _accountNameController.text = profile.accountName ?? '';
+          _accountNumberController.text = profile.accountNumber ?? '';
+        }
+      });
+    }
+  }
+
+  Future<void> _saveProfile() async {
+    if (!_formKey.currentState!.validate()) return;
+
+    setState(() => _saving = true);
+    try {
+      await SupabaseService.updateBusinessProfile(
+        businessName: _businessNameController.text.trim(),
+        phone: _phoneController.text.trim().isEmpty ? null : _phoneController.text.trim(),
+        email: _emailController.text.trim().isEmpty ? null : _emailController.text.trim(),
+        address: _addressController.text.trim().isEmpty ? null : _addressController.text.trim(),
+        taxId: _taxIdController.text.trim().isEmpty ? null : _taxIdController.text.trim(),
+        bankName: _bankNameController.text.trim().isEmpty ? null : _bankNameController.text.trim(),
+        accountName: _accountNameController.text.trim().isEmpty ? null : _accountNameController.text.trim(),
+        accountNumber: _accountNumberController.text.trim().isEmpty ? null : _accountNumberController.text.trim(),
+      );
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Business profile updated successfully!'),
+            backgroundColor: AppConstants.primary,
+          ),
+        );
+        _loadProfile();
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Failed to update profile: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _handleSignOut() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(
+          'Log Out',
+          style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold),
+        ),
+        content: Text(
+          'Are you sure you want to log out of Invoice Naija?',
+          style: GoogleFonts.plusJakartaSans(color: AppConstants.slate600),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(
+              'Cancel',
+              style: GoogleFonts.plusJakartaSans(color: AppConstants.slate600),
+            ),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(
+              'Log Out',
+              style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed == true) {
+      await SupabaseService.signOut();
+      if (mounted) {
+        Navigator.of(context).pushAndRemoveUntil(
+          MaterialPageRoute(builder: (_) => const LoginScreen()),
+          (route) => false,
+        );
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppConstants.slate50,
+      appBar: AppBar(
+        title: Text(
+          'Settings & Profile',
+          style: GoogleFonts.plusJakartaSans(
+            fontWeight: FontWeight.bold,
+            color: AppConstants.slate900,
+          ),
+        ),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.refresh, color: AppConstants.slate600),
+            tooltip: 'Refresh',
+            onPressed: _loadProfile,
+          ),
+        ],
+      ),
+      body: _loading
+          ? const Center(
+              child: CircularProgressIndicator(color: AppConstants.primary),
+            )
+          : SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: Form(
+                key: _formKey,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _buildSubscriptionCard(),
+                    const SizedBox(height: 20),
+                    _buildBusinessInfoSection(),
+                    const SizedBox(height: 20),
+                    _buildBankingSection(),
+                    const SizedBox(height: 24),
+                    _buildSaveButton(),
+                    const SizedBox(height: 24),
+                    _buildLogOutButton(),
+                    const SizedBox(height: 32),
+                  ],
+                ),
+              ),
+            ),
+    );
+  }
+
+  Widget _buildSubscriptionCard() {
+    final isUnlimited = _profile?.isUnlimited ?? false;
+    final units = _profile?.paymentUnits ?? 0;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: isUnlimited
+              ? [const Color(0xFF1E293B), const Color(0xFF0F172A)]
+              : [AppConstants.primary, const Color(0xFF15803D)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: [
+          BoxShadow(
+            color: (isUnlimited ? Colors.black : AppConstants.primary).withValues(alpha: 0.2),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.2),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  isUnlimited ? 'PRO UNLIMITED' : 'STARTER PLAN',
+                  style: GoogleFonts.plusJakartaSans(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 12,
+                    letterSpacing: 0.5,
+                  ),
+                ),
+              ),
+              Text(
+                _profile?.email ?? '',
+                style: GoogleFonts.plusJakartaSans(
+                  color: Colors.white70,
+                  fontSize: 13,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Text(
+            isUnlimited ? 'Unlimited Invoicing' : '$units Invoices Remaining',
+            style: GoogleFonts.plusJakartaSans(
+              color: Colors.white,
+              fontSize: 22,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            isUnlimited
+                ? 'Your account has full unlimited access to generate invoices & quotations.'
+                : 'Starter tier includes 3 lifetime invoices. Top up anytime on web.',
+            style: GoogleFonts.plusJakartaSans(
+              color: Colors.white.withValues(alpha: 0.85),
+              fontSize: 13,
+            ),
+          ),
+          if (!isUnlimited) ...[
+            const SizedBox(height: 12),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: LinearProgressIndicator(
+                value: (units / 3).clamp(0.0, 1.0),
+                backgroundColor: Colors.white.withValues(alpha: 0.25),
+                valueColor: const AlwaysStoppedAnimation<Color>(Colors.white),
+                minHeight: 6,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBusinessInfoSection() {
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppConstants.slate200),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.business_center, color: AppConstants.primary, size: 20),
+              const SizedBox(width: 8),
+              Text(
+                'Business Profile',
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: AppConstants.slate900,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'This appears on all invoices and quotations sent to your clients.',
+            style: GoogleFonts.plusJakartaSans(
+              fontSize: 12,
+              color: AppConstants.slate500,
+            ),
+          ),
+          const Divider(height: 24, color: AppConstants.slate200),
+          _buildTextField(
+            controller: _businessNameController,
+            label: 'Business / Company Name *',
+            hint: 'e.g. Acme Tech Solutions Ltd',
+            validator: (v) => (v == null || v.trim().isEmpty) ? 'Business name is required' : null,
+          ),
+          const SizedBox(height: 14),
+          _buildTextField(
+            controller: _phoneController,
+            label: 'Official Phone Number',
+            hint: 'e.g. 08012345678',
+            keyboardType: TextInputType.phone,
+          ),
+          const SizedBox(height: 14),
+          _buildTextField(
+            controller: _emailController,
+            label: 'Official Business Email',
+            hint: 'e.g. billing@acme.ng',
+            keyboardType: TextInputType.emailAddress,
+          ),
+          const SizedBox(height: 14),
+          _buildTextField(
+            controller: _addressController,
+            label: 'Physical Address',
+            hint: 'e.g. 12 Marina Street, Lagos Island, Lagos',
+            maxLines: 2,
+          ),
+          const SizedBox(height: 14),
+          _buildTextField(
+            controller: _taxIdController,
+            label: 'RC / BN / Tax ID (TIN)',
+            hint: 'e.g. RC 1234567 or TIN 10023456-0001',
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBankingSection() {
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppConstants.slate200),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.account_balance, color: AppConstants.primary, size: 20),
+              const SizedBox(width: 8),
+              Text(
+                'Nigerian Bank Account Details',
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: AppConstants.slate900,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Rendered at the bottom of invoices for bank transfer payments.',
+            style: GoogleFonts.plusJakartaSans(
+              fontSize: 12,
+              color: AppConstants.slate500,
+            ),
+          ),
+          const Divider(height: 24, color: AppConstants.slate200),
+          _buildTextField(
+            controller: _bankNameController,
+            label: 'Bank Name',
+            hint: 'e.g. Zenith Bank, Access Bank, GTBank',
+          ),
+          const SizedBox(height: 14),
+          _buildTextField(
+            controller: _accountNumberController,
+            label: '10-Digit NUBAN Account Number',
+            hint: 'e.g. 0123456789',
+            keyboardType: TextInputType.number,
+          ),
+          const SizedBox(height: 14),
+          _buildTextField(
+            controller: _accountNameController,
+            label: 'Account Name',
+            hint: 'e.g. Acme Tech Solutions Limited',
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTextField({
+    required TextEditingController controller,
+    required String label,
+    required String hint,
+    String? Function(String?)? validator,
+    TextInputType? keyboardType,
+    int maxLines = 1,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: GoogleFonts.plusJakartaSans(
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+            color: AppConstants.slate700,
+          ),
+        ),
+        const SizedBox(height: 6),
+        TextFormField(
+          controller: controller,
+          validator: validator,
+          keyboardType: keyboardType,
+          maxLines: maxLines,
+          style: GoogleFonts.plusJakartaSans(
+            fontSize: 14,
+            color: AppConstants.slate900,
+          ),
+          decoration: InputDecoration(
+            hintText: hint,
+            hintStyle: GoogleFonts.plusJakartaSans(
+              fontSize: 13,
+              color: AppConstants.slate400,
+            ),
+            filled: true,
+            fillColor: AppConstants.slate50,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(10),
+              borderSide: const BorderSide(color: AppConstants.slate200),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(10),
+              borderSide: const BorderSide(color: AppConstants.slate200),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(10),
+              borderSide: const BorderSide(color: AppConstants.primary, width: 1.5),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSaveButton() {
+    return SizedBox(
+      width: double.infinity,
+      height: 50,
+      child: ElevatedButton.icon(
+        style: ElevatedButton.styleFrom(
+          backgroundColor: AppConstants.primary,
+          foregroundColor: Colors.white,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          elevation: 0,
+        ),
+        onPressed: _saving ? null : _saveProfile,
+        icon: _saving
+            ? const SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+              )
+            : const Icon(Icons.check_circle_outline, size: 20),
+        label: Text(
+          _saving ? 'Saving Changes...' : 'Save Business Details',
+          style: GoogleFonts.plusJakartaSans(
+            fontSize: 15,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLogOutButton() {
+    return SizedBox(
+      width: double.infinity,
+      height: 48,
+      child: OutlinedButton.icon(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: Colors.red.shade600,
+          side: BorderSide(color: Colors.red.shade200),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          backgroundColor: Colors.red.shade50.withValues(alpha: 0.4),
+        ),
+        onPressed: _handleSignOut,
+        icon: const Icon(Icons.logout, size: 18),
+        label: Text(
+          'Log Out of Account',
+          style: GoogleFonts.plusJakartaSans(
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
+    );
+  }
+}

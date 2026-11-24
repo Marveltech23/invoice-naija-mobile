@@ -1,0 +1,104 @@
+import 'invoice.dart';
+
+class Quotation {
+  final String id;
+  final String quotationNumber;
+  final String customerName;
+  final String? customerPhone;
+  final String? customerAddress;
+  final List<InvoiceItem> items;
+  final double subTotal;
+  final bool vatEnabled;
+  final double vatAmount;
+  final double totalAmount;
+  final String currency;
+  final DateTime? validUntil;
+  final String? notes;
+  final String status; // 'draft', 'sent', 'accepted', 'declined', 'converted'
+  final String? convertedInvoiceId;
+  final DateTime createdAt;
+  final String? userId;
+  final String? businessProfileId;
+
+  Quotation({
+    required this.id,
+    required this.quotationNumber,
+    required this.customerName,
+    this.customerPhone,
+    this.customerAddress,
+    required this.items,
+    required this.subTotal,
+    required this.vatEnabled,
+    required this.vatAmount,
+    required this.totalAmount,
+    this.currency = 'NGN',
+    this.validUntil,
+    this.notes,
+    this.status = 'sent',
+    this.convertedInvoiceId,
+    required this.createdAt,
+    this.userId,
+    this.businessProfileId,
+  });
+
+  factory Quotation.fromMap(Map<String, dynamic> map) {
+    List<InvoiceItem> parsedItems = [];
+    if (map['items'] != null) {
+      if (map['items'] is List) {
+        parsedItems = (map['items'] as List)
+            .map((item) => InvoiceItem.fromMap(item as Map<String, dynamic>))
+            .toList();
+      }
+    }
+
+    return Quotation(
+      id: map['id']?.toString() ?? '',
+      quotationNumber: map['quotation_number']?.toString() ?? 'QT-DRAFT',
+      customerName: map['customer_name']?.toString() ?? 'Customer',
+      customerPhone: map['customer_phone']?.toString(),
+      customerAddress: map['customer_address']?.toString(),
+      items: parsedItems,
+      subTotal: (map['sub_total'] as num?)?.toDouble() ?? 0.0,
+      vatEnabled: map['vat_enabled'] == true,
+      vatAmount: (map['vat_amount'] as num?)?.toDouble() ?? 0.0,
+      totalAmount: (map['total'] as num?)?.toDouble() ?? 0.0,
+      currency: map['currency']?.toString() ?? 'NGN',
+      validUntil: map['valid_until'] != null ? DateTime.tryParse(map['valid_until'].toString()) : null,
+      notes: map['notes']?.toString(),
+      status: map['status']?.toString() ?? 'sent',
+      convertedInvoiceId: map['converted_invoice_id']?.toString(),
+      createdAt: map['created_at'] != null
+          ? DateTime.tryParse(map['created_at'].toString()) ?? DateTime.now()
+          : DateTime.now(),
+      userId: map['user_id']?.toString(),
+      businessProfileId: map['business_profile_id']?.toString(),
+    );
+  }
+
+  Map<String, dynamic> toMap() {
+    return {
+      'id': id,
+      'quotation_number': quotationNumber,
+      'customer_name': customerName,
+      'customer_phone': customerPhone,
+      'customer_address': customerAddress,
+      'items': items.map((item) => item.toMap()).toList(),
+      'sub_total': subTotal,
+      'vat_enabled': vatEnabled,
+      'vat_amount': vatAmount,
+      'total': totalAmount,
+      'currency': currency,
+      'valid_until': validUntil?.toIso8601String().split('T').first,
+      'notes': notes,
+      'status': status,
+      'converted_invoice_id': convertedInvoiceId,
+      'created_at': createdAt.toIso8601String(),
+      'user_id': userId,
+      'business_profile_id': businessProfileId,
+    };
+  }
+
+  bool get isConverted => status == 'converted' || convertedInvoiceId != null;
+  bool get isSent => status == 'sent';
+  bool get isAccepted => status == 'accepted';
+}
