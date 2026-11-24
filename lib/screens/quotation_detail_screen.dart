@@ -126,10 +126,10 @@ class _QuotationDetailScreenState extends State<QuotationDetailScreen> {
 *Date:* ${AppConstants.formatDate(_quotation.createdAt)}
 
 *ITEMS:*
-${_quotation.items.map((i) => "• ${i.description} (x${i.quantity}) - ${AppConstants.formatNaira(i.total)}").join("\n")}
+${_quotation.items.map((i) => "• ${i.description} (x${i.quantity}) - ${_quotation.formatAmount(i.total)}").join("\n")}
 
-*Subtotal:* ${AppConstants.formatNaira(_quotation.subTotal)}
-${_quotation.vatEnabled ? "*VAT (7.5%):* ${AppConstants.formatNaira(_quotation.vatAmount)}\n" : ""}*TOTAL ESTIMATED:* *${AppConstants.formatNaira(_quotation.totalAmount)}*
+*Subtotal:* ${_quotation.formatAmount(_quotation.subTotal)}
+${_quotation.vatEnabled ? "*VAT (7.5%):* ${_quotation.formatAmount(_quotation.vatAmount)}\n" : ""}*TOTAL ESTIMATED:* *${_quotation.formatAmount(_quotation.totalAmount)}*
 
 ${_quotation.notes != null ? "\nNotes: ${_quotation.notes}\n" : ""}
 Thank you for your business!
@@ -285,11 +285,11 @@ Thank you for your business!
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      _buildDarkStat('Quoted Subtotal', AppConstants.formatNaira(_quotation.subTotal)),
-                      _buildDarkStat('Est. Cost', AppConstants.formatNaira(_quotation.totalCost), color: Colors.orangeAccent),
+                      _buildDarkStat('Quoted Subtotal', _quotation.formatAmount(_quotation.subTotal)),
+                      _buildDarkStat('Est. Cost', _quotation.formatAmount(_quotation.totalCost), color: Colors.orangeAccent),
                       _buildDarkStat(
                         'Projected Profit',
-                        AppConstants.formatNaira(_quotation.totalProfit),
+                        _quotation.formatAmount(_quotation.totalProfit),
                         color: _quotation.totalProfit >= 0 ? const Color(0xFF4ADE80) : Colors.redAccent,
                       ),
                     ],
@@ -479,12 +479,12 @@ Thank you for your business!
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(item.description, style: GoogleFonts.plusJakartaSans(fontSize: 14, fontWeight: FontWeight.w600, color: AppConstants.slate900)),
-                                Text('${item.quantity} x ${AppConstants.formatNaira(item.unitPrice)}',
+                                Text('${item.quantity} x ${_quotation.formatAmount(item.unitPrice)}',
                                     style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AppConstants.slate500)),
                               ],
                             ),
                           ),
-                          Text(AppConstants.formatNaira(item.total),
+                          Text(_quotation.formatAmount(item.total),
                               style: GoogleFonts.plusJakartaSans(fontSize: 14, fontWeight: FontWeight.bold, color: AppConstants.slate900)),
                         ],
                       ),
@@ -494,13 +494,13 @@ Thank you for your business!
                 const Divider(color: AppConstants.slate200),
                 const SizedBox(height: 10),
 
-                _buildSummaryRow('Subtotal', AppConstants.formatNaira(_quotation.subTotal)),
+                _buildSummaryRow('Subtotal', _quotation.formatAmount(_quotation.subTotal)),
                 if (_quotation.vatEnabled) ...[
                   const SizedBox(height: 6),
-                  _buildSummaryRow('VAT (7.5%)', AppConstants.formatNaira(_quotation.vatAmount), color: AppConstants.primaryDark),
+                  _buildSummaryRow('VAT (7.5%)', _quotation.formatAmount(_quotation.vatAmount), color: AppConstants.primaryDark),
                 ],
                 const SizedBox(height: 8),
-                _buildSummaryRow('Estimated Total', AppConstants.formatNaira(_quotation.totalAmount), isTotal: true),
+                _buildSummaryRow('Estimated Total', _quotation.formatAmount(_quotation.totalAmount), isTotal: true),
 
                 if (_quotation.notes != null && _quotation.notes!.isNotEmpty) ...[
                   const SizedBox(height: 16),

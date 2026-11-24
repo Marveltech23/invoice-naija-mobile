@@ -289,7 +289,7 @@ class _QuotationsScreenState extends State<QuotationsScreen> {
                     style: GoogleFonts.plusJakartaSans(fontSize: 11, color: AppConstants.slate500),
                   ),
                   Text(
-                    AppConstants.formatNaira(q.totalAmount),
+                    q.formatAmount(q.totalAmount),
                     style: GoogleFonts.plusJakartaSans(
                       fontSize: 16,
                       fontWeight: FontWeight.w900,

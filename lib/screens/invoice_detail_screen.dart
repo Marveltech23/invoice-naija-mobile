@@ -334,11 +334,11 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      _buildDarkStat('Billed Revenue', AppConstants.formatNaira(_invoice.subTotal)),
-                      _buildDarkStat('Internal Cost', AppConstants.formatNaira(_invoice.totalCost), color: Colors.orangeAccent),
+                      _buildDarkStat('Billed Revenue', _invoice.formatAmount(_invoice.subTotal)),
+                      _buildDarkStat('Internal Cost', _invoice.formatAmount(_invoice.totalCost), color: Colors.orangeAccent),
                       _buildDarkStat(
                         'Net Profit',
-                        AppConstants.formatNaira(_invoice.totalProfit),
+                        _invoice.formatAmount(_invoice.totalProfit),
                         color: _invoice.totalProfit >= 0 ? const Color(0xFF4ADE80) : Colors.redAccent,
                       ),
                     ],
@@ -470,12 +470,12 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(item.description, style: GoogleFonts.plusJakartaSans(fontSize: 13, fontWeight: FontWeight.w600, color: AppConstants.slate900)),
-                                Text('${item.quantity} x ${AppConstants.formatNaira(item.unitPrice)}',
+                                Text('${item.quantity} x ${_invoice.formatAmount(item.unitPrice)}',
                                     style: GoogleFonts.plusJakartaSans(fontSize: 11, color: AppConstants.slate500)),
                               ],
                             ),
                           ),
-                          Text(AppConstants.formatNaira(item.total),
+                          Text(_invoice.formatAmount(item.total),
                               style: GoogleFonts.plusJakartaSans(fontSize: 13, fontWeight: FontWeight.bold, color: AppConstants.slate900)),
                         ],
                       ),
@@ -486,13 +486,13 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
                 const SizedBox(height: 10),
 
                 // Financial Summary
-                _buildSummaryRow('Subtotal', AppConstants.formatNaira(_invoice.subTotal)),
+                _buildSummaryRow('Subtotal', _invoice.formatAmount(_invoice.subTotal)),
                 if (_invoice.vatEnabled) ...[
                   const SizedBox(height: 6),
-                  _buildSummaryRow('VAT (7.5%)', AppConstants.formatNaira(_invoice.vatAmount), color: AppConstants.primaryDark),
+                  _buildSummaryRow('VAT (7.5%)', _invoice.formatAmount(_invoice.vatAmount), color: AppConstants.primaryDark),
                 ],
                 const SizedBox(height: 8),
-                _buildSummaryRow('Total Amount', AppConstants.formatNaira(_invoice.totalAmount), isTotal: true),
+                _buildSummaryRow('Total Amount', _invoice.formatAmount(_invoice.totalAmount), isTotal: true),
 
                 if (_invoice.bankName != null || _invoice.accountNumber != null) ...[
                   const SizedBox(height: 20),

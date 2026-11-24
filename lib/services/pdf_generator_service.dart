@@ -235,12 +235,12 @@ class PdfGeneratorService {
                         ),
                         pw.Padding(
                           padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 7),
-                          child: pw.Text(AppConstants.formatNaira(item.unitPrice),
+                          child: pw.Text(invoice.formatAmount(item.unitPrice),
                               textAlign: pw.TextAlign.right, style: const pw.TextStyle(fontSize: 10)),
                         ),
                         pw.Padding(
                           padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 7),
-                          child: pw.Text(AppConstants.formatNaira(item.total),
+                          child: pw.Text(invoice.formatAmount(item.total),
                               textAlign: pw.TextAlign.right,
                               style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)),
                         ),
@@ -296,17 +296,17 @@ class PdfGeneratorService {
                     flex: 4,
                     child: pw.Column(
                       children: [
-                        _buildTotalRow('Subtotal', AppConstants.formatNaira(invoice.subTotal)),
+                        _buildTotalRow('Subtotal', invoice.formatAmount(invoice.subTotal)),
                         if (invoice.vatEnabled) ...[
                           pw.SizedBox(height: 4),
-                          _buildTotalRow('VAT (7.5%)', AppConstants.formatNaira(invoice.vatAmount)),
+                          _buildTotalRow('VAT (7.5%)', invoice.formatAmount(invoice.vatAmount)),
                         ],
                         pw.SizedBox(height: 6),
                         pw.Divider(color: PdfColor.fromHex('CBD5E1')),
                         pw.SizedBox(height: 4),
                         _buildTotalRow(
                           'Total Due',
-                          AppConstants.formatNaira(invoice.totalAmount),
+                          invoice.formatAmount(invoice.totalAmount),
                           isTotal: true,
                         ),
                       ],
@@ -381,7 +381,7 @@ class PdfGeneratorService {
     final message = '''
 Hello ${invoice.customerName},
 
-Please find attached your invoice *${invoice.invoiceNumber}* for *${AppConstants.formatNaira(invoice.totalAmount)}*.
+Please find attached your invoice *${invoice.invoiceNumber}* for *${invoice.formatAmount(invoice.totalAmount)}*.
 
 Due Date: ${invoice.dueDate != null ? AppConstants.formatDate(invoice.dueDate!) : 'Upon receipt'}
 

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import '../core/constants.dart';
 
 class InvoiceItem {
   String description;
@@ -53,6 +54,7 @@ class Invoice {
   final double totalAmount;
   final double amountPaid;
   final double balanceDue;
+  final String currency;
   final String status;
   final DateTime? dueDate;
   final DateTime createdAt;
@@ -80,6 +82,7 @@ class Invoice {
     required this.totalAmount,
     this.amountPaid = 0.0,
     this.balanceDue = 0.0,
+    this.currency = 'NGN',
     required this.status,
     this.dueDate,
     required this.createdAt,
@@ -101,6 +104,9 @@ class Invoice {
       (dueDate != null && dueDate!.isBefore(DateTime.now()) && !isPaid);
 
   // Financial analysis helpers
+  String get currencySymbol => AppConstants.getCurrencySymbol(currency);
+  String formatAmount(num amount) => AppConstants.formatCurrency(amount, currency: currency);
+
   double get totalCost => items.fold(0.0, (acc, item) => acc + item.totalCost);
   double get totalProfit =>
       (totalAmount - (vatEnabled ? vatAmount : 0.0)) - totalCost;
@@ -165,6 +171,7 @@ class Invoice {
       totalAmount: total,
       amountPaid: paid,
       balanceDue: dueBalance,
+      currency: map['currency']?.toString().toUpperCase() ?? 'NGN',
       status: map['status'] ?? 'pending',
       dueDate: due,
       createdAt: created,
@@ -195,6 +202,7 @@ class Invoice {
       'total': totalAmount,
       'amount_paid': amountPaid,
       'balance_due': balanceDue,
+      'currency': currency,
       'status': status,
       'due_date': dueDate?.toIso8601String().split('T').first,
       'created_at': createdAt.toIso8601String(),

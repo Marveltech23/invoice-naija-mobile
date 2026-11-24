@@ -1,3 +1,4 @@
+import '../core/constants.dart';
 import 'invoice.dart';
 
 class Quotation {
@@ -48,6 +49,9 @@ class Quotation {
   bool get isAccepted => status == 'accepted';
 
   // Cost and profit analysis
+  String get currencySymbol => AppConstants.getCurrencySymbol(currency);
+  String formatAmount(num amount) => AppConstants.formatCurrency(amount, currency: currency);
+
   double get totalCost => items.fold(0.0, (acc, item) => acc + item.totalCost);
   double get totalProfit =>
       (totalAmount - (vatEnabled ? vatAmount : 0.0)) - totalCost;

@@ -30,14 +30,48 @@ class AppConstants {
   static const int freeStarterLimit = 3;
   static const double vatRate = 0.075; // 7.5% Nigerian VAT
 
-  // Formatters
-  static String formatNaira(num amount) {
+  // Currency Support
+  static const Map<String, String> currencySymbols = {
+    'NGN': '₦',
+    'USD': '\$',
+    'GBP': '£',
+    'EUR': '€',
+    'CAD': 'CA\$',
+    'AUD': 'AU\$',
+    'KES': 'KSh',
+    'GHS': 'GH₵',
+    'XOF': 'CFA',
+  };
+
+  static const List<Map<String, String>> supportedCurrencies = [
+    {'code': 'NGN', 'symbol': '₦', 'name': 'Nigerian Naira (₦)'},
+    {'code': 'USD', 'symbol': '\$', 'name': 'US Dollar (\$)'},
+    {'code': 'GBP', 'symbol': '£', 'name': 'British Pound (£)'},
+    {'code': 'EUR', 'symbol': '€', 'name': 'Euro (€)'},
+    {'code': 'CAD', 'symbol': 'CA\$', 'name': 'Canadian Dollar (CA\$)'},
+    {'code': 'AUD', 'symbol': 'AU\$', 'name': 'Australian Dollar (AU\$)'},
+    {'code': 'KES', 'symbol': 'KSh', 'name': 'Kenyan Shilling (KSh)'},
+    {'code': 'GHS', 'symbol': 'GH₵', 'name': 'Ghanaian Cedi (GH₵)'},
+    {'code': 'XOF', 'symbol': 'CFA', 'name': 'West African CFA (CFA)'},
+  ];
+
+  static String getCurrencySymbol(String? code) {
+    if (code == null || code.isEmpty) return '₦';
+    return currencySymbols[code.toUpperCase()] ?? code;
+  }
+
+  static String formatCurrency(num amount, {String currency = 'NGN'}) {
+    final symbol = getCurrencySymbol(currency);
     final formatter = NumberFormat.currency(
-      locale: 'en_NG',
-      symbol: '₦',
+      symbol: symbol,
       decimalDigits: amount % 1 == 0 ? 0 : 2,
     );
     return formatter.format(amount);
+  }
+
+  // Formatters
+  static String formatNaira(num amount) {
+    return formatCurrency(amount, currency: 'NGN');
   }
 
   static String formatDate(DateTime date) {

@@ -239,8 +239,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
                               Text('Total Billed',
                                   style: GoogleFonts.plusJakartaSans(fontSize: 11, color: AppConstants.slate500, fontWeight: FontWeight.bold)),
                               const SizedBox(height: 4),
-                              Text(AppConstants.formatNaira(_totalBilled),
-                                  style: GoogleFonts.plusJakartaSans(fontSize: 17, fontWeight: FontWeight.w800, color: AppConstants.slate900)),
+                              FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: Alignment.centerLeft,
+                                child: Text(AppConstants.formatNaira(_totalBilled),
+                                    style: GoogleFonts.plusJakartaSans(fontSize: 17, fontWeight: FontWeight.w800, color: AppConstants.slate900)),
+                              ),
                             ],
                           ),
                         ),
@@ -394,7 +398,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           ),
                         ),
                         Text(
-                          AppConstants.formatNaira(inv.totalAmount),
+                          inv.formatAmount(inv.totalAmount),
                           style: GoogleFonts.plusJakartaSans(
                             fontSize: 14,
                             fontWeight: FontWeight.w800,

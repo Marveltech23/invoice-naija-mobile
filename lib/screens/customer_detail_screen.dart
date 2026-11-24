@@ -232,7 +232,11 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
                     children: [
                       Text('TOTAL BILLED', style: GoogleFonts.plusJakartaSans(fontSize: 10, fontWeight: FontWeight.bold, color: AppConstants.slate500)),
                       const SizedBox(height: 4),
-                      Text(AppConstants.formatNaira(_totalBilled), style: GoogleFonts.plusJakartaSans(fontSize: 16, fontWeight: FontWeight.w900, color: AppConstants.slate900)),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(AppConstants.formatNaira(_totalBilled), style: GoogleFonts.plusJakartaSans(fontSize: 16, fontWeight: FontWeight.w900, color: AppConstants.slate900)),
+                      ),
                     ],
                   ),
                 ),
@@ -251,12 +255,16 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
                     children: [
                       Text('BALANCE DUE', style: GoogleFonts.plusJakartaSans(fontSize: 10, fontWeight: FontWeight.bold, color: AppConstants.slate500)),
                       const SizedBox(height: 4),
-                      Text(
-                        AppConstants.formatNaira(_balanceDue),
-                        style: GoogleFonts.plusJakartaSans(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w900,
-                          color: _balanceDue > 0 ? const Color(0xFFB45309) : AppConstants.primaryDark,
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          AppConstants.formatNaira(_balanceDue),
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w900,
+                            color: _balanceDue > 0 ? const Color(0xFFB45309) : AppConstants.primaryDark,
+                          ),
                         ),
                       ),
                     ],
@@ -369,7 +377,7 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
                       mainAxisAlignment: MainAxisAlignment.center,
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
-                        Text(AppConstants.formatNaira(inv.totalAmount), style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w900, fontSize: 14)),
+                        Text(inv.formatAmount(inv.totalAmount), style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w900, fontSize: 14)),
                         Text(
                           inv.isPaid ? 'PAID' : 'PENDING',
                           style: TextStyle(

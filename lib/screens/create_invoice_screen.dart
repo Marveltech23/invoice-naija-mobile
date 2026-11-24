@@ -31,8 +31,12 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
   ];
 
   bool _vatEnabled = false;
+  String _selectedCurrency = 'NGN';
   final DateTime _dueDate = DateTime.now().add(const Duration(days: 14));
   bool _isSaving = false;
+
+  String get _currencySymbol => AppConstants.getCurrencySymbol(_selectedCurrency);
+  String _fmt(num amount) => AppConstants.formatCurrency(amount, currency: _selectedCurrency);
 
   double get _subTotal => _items.fold(0.0, (acc, item) => acc + item.total);
   double get _vatAmount => _vatEnabled ? (_subTotal * 0.075) : 0.0;
@@ -246,6 +250,7 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
         customerAddress: _customerAddressCtrl.text.trim().isEmpty ? null : _customerAddressCtrl.text.trim(),
         items: validItems,
         vatEnabled: _vatEnabled,
+        currency: _selectedCurrency,
         dueDate: _dueDate,
         bankName: _bankNameCtrl.text.trim().isEmpty ? null : _bankNameCtrl.text.trim(),
         accountNumber: _accountNumberCtrl.text.trim().isEmpty ? null : _accountNumberCtrl.text.trim(),
@@ -368,7 +373,88 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
 
           const SizedBox(height: 16),
 
-          // 2. Line Items Card with Owner Profit Tracking
+          // 2. Invoice Currency Selector
+          _buildCard(
+            title: 'Invoice Currency',
+            icon: Icons.currency_exchange,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Select Billing Currency',
+                  style: GoogleFonts.plusJakartaSans(fontSize: 12, fontWeight: FontWeight.bold, color: AppConstants.slate700),
+                ),
+                const SizedBox(height: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: AppConstants.slate300),
+                  ),
+                  child: DropdownButtonHideUnderline(
+                    child: DropdownButton<String>(
+                      value: _selectedCurrency,
+                      isExpanded: true,
+                      icon: const Icon(Icons.arrow_drop_down, color: AppConstants.primary),
+                      items: AppConstants.supportedCurrencies.map((curr) {
+                        return DropdownMenuItem<String>(
+                          value: curr['code'],
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 28,
+                                height: 28,
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  color: AppConstants.primaryLight,
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: Text(
+                                  curr['symbol']!,
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 13,
+                                    color: AppConstants.primary,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  curr['name']!,
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppConstants.slate800,
+                                  ),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      }).toList(),
+                      onChanged: (val) {
+                        if (val != null) {
+                          setState(() {
+                            _selectedCurrency = val;
+                            if (_selectedCurrency != 'NGN' && _vatEnabled) {
+                              _vatEnabled = false;
+                            }
+                          });
+                        }
+                      },
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 16),
+
+          // 3. Line Items Card with Owner Profit Tracking
           _buildCard(
             title: 'Line Items & Pricing',
             icon: Icons.format_list_bulleted,
@@ -463,7 +549,7 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
                                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
                                 style: GoogleFonts.plusJakartaSans(fontSize: 13, fontWeight: FontWeight.w600),
                                 decoration: InputDecoration(
-                                  labelText: 'Client Price (₦)',
+                                  labelText: 'Client Price ($_currencySymbol)',
                                   hintText: '0.00',
                                   filled: true,
                                   fillColor: Colors.white,
@@ -533,11 +619,11 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
                                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                   children: [
                                     Text(
-                                      'Item Cost: ${AppConstants.formatNaira(item.totalCost)}',
+                                      'Item Cost: ${_fmt(item.totalCost)}',
                                       style: GoogleFonts.plusJakartaSans(fontSize: 11, color: AppConstants.slate600),
                                     ),
                                     Text(
-                                      'Est. Profit: ${AppConstants.formatNaira(item.profit)} (${item.profitMarginPercent.toStringAsFixed(1)}%)',
+                                      'Est. Profit: ${_fmt(item.profit)} (${item.profitMarginPercent.toStringAsFixed(1)}%)',
                                       style: GoogleFonts.plusJakartaSans(
                                         fontSize: 11,
                                         fontWeight: FontWeight.bold,
@@ -555,7 +641,7 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
                         Align(
                           alignment: Alignment.centerRight,
                           child: Text(
-                            'Client Total: ${AppConstants.formatNaira(item.total)}',
+                            'Client Total: ${_fmt(item.total)}',
                             style: GoogleFonts.plusJakartaSans(fontSize: 12, fontWeight: FontWeight.bold, color: AppConstants.slate900),
                           ),
                         ),
@@ -663,7 +749,7 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
                         style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AppConstants.slate700),
                       ),
                       Text(
-                        '${AppConstants.formatNaira(_totalProfit)} (${_profitMargin.toStringAsFixed(1)}%)',
+                        '${_fmt(_totalProfit)} (${_profitMargin.toStringAsFixed(1)}%)',
                         style: GoogleFonts.plusJakartaSans(fontSize: 12, fontWeight: FontWeight.bold, color: AppConstants.primaryDark),
                       ),
                       const Spacer(),
@@ -680,10 +766,10 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Subtotal: ${AppConstants.formatNaira(_subTotal)}',
+                      Text('Subtotal: ${_fmt(_subTotal)}',
                           style: GoogleFonts.plusJakartaSans(fontSize: 11, color: AppConstants.slate500)),
                       if (_vatEnabled)
-                        Text('+ VAT: ${AppConstants.formatNaira(_vatAmount)}',
+                        Text('+ VAT: ${_fmt(_vatAmount)}',
                             style: GoogleFonts.plusJakartaSans(fontSize: 11, color: AppConstants.primaryDark, fontWeight: FontWeight.bold)),
                     ],
                   ),
@@ -692,7 +778,7 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
                     children: [
                       Text('CLIENT TOTAL DUE',
                           style: GoogleFonts.plusJakartaSans(fontSize: 10, fontWeight: FontWeight.bold, color: AppConstants.slate500)),
-                      Text(AppConstants.formatNaira(_totalAmount),
+                      Text(_fmt(_totalAmount),
                           style: GoogleFonts.plusJakartaSans(fontSize: 18, fontWeight: FontWeight.w900, color: AppConstants.slate900)),
                     ],
                   ),

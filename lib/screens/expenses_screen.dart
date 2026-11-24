@@ -650,14 +650,14 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text('Billed', style: GoogleFonts.plusJakartaSans(fontSize: 10, color: AppConstants.slate500)),
-                      Text(AppConstants.formatNaira(inv.totalAmount), style: GoogleFonts.plusJakartaSans(fontSize: 13, fontWeight: FontWeight.bold, color: AppConstants.slate800)),
+                      Text(inv.formatAmount(inv.totalAmount), style: GoogleFonts.plusJakartaSans(fontSize: 13, fontWeight: FontWeight.bold, color: AppConstants.slate800)),
                     ],
                   ),
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text('Item Cost', style: GoogleFonts.plusJakartaSans(fontSize: 10, color: AppConstants.slate500)),
-                      Text(AppConstants.formatNaira(inv.totalCost), style: GoogleFonts.plusJakartaSans(fontSize: 13, fontWeight: FontWeight.bold, color: Colors.orange.shade800)),
+                      Text(inv.formatAmount(inv.totalCost), style: GoogleFonts.plusJakartaSans(fontSize: 13, fontWeight: FontWeight.bold, color: Colors.orange.shade800)),
                     ],
                   ),
                   Column(
@@ -665,7 +665,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                     children: [
                       Text('Est. Profit', style: GoogleFonts.plusJakartaSans(fontSize: 10, color: AppConstants.slate500)),
                       Text(
-                        AppConstants.formatNaira(inv.totalProfit),
+                        inv.formatAmount(inv.totalProfit),
                         style: GoogleFonts.plusJakartaSans(
                           fontSize: 13,
                           fontWeight: FontWeight.w900,

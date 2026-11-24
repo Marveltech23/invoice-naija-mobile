@@ -174,4 +174,82 @@ void main() {
       expect(UserProfile.resolveLogoUrl('   '), isNull);
     });
   });
+
+  group('Multi-Currency Support & Formatting', () {
+    test('Resolves correct currency symbols for all supported currencies', () {
+      expect(AppConstants.getCurrencySymbol('NGN'), '₦');
+      expect(AppConstants.getCurrencySymbol('USD'), '\$');
+      expect(AppConstants.getCurrencySymbol('GBP'), '£');
+      expect(AppConstants.getCurrencySymbol('EUR'), '€');
+      expect(AppConstants.getCurrencySymbol('CAD'), 'CA\$');
+      expect(AppConstants.getCurrencySymbol('AUD'), 'AU\$');
+      expect(AppConstants.getCurrencySymbol('KES'), 'KSh');
+      expect(AppConstants.getCurrencySymbol('GHS'), 'GH₵');
+      expect(AppConstants.getCurrencySymbol('XOF'), 'CFA');
+      expect(AppConstants.getCurrencySymbol(null), '₦');
+    });
+
+    test('Formats currency amounts correctly with custom currency codes', () {
+      expect(AppConstants.formatCurrency(5000, currency: 'USD'), '\$5,000');
+      expect(AppConstants.formatCurrency(250.75, currency: 'GBP'), '£250.75');
+      expect(AppConstants.formatCurrency(1200000, currency: 'NGN'), '₦1,200,000');
+    });
+
+    test('Invoice model handles USD currency correctly in toMap and fromMap', () {
+      final invoice = Invoice(
+        id: 'inv-usd-1',
+        invoiceNumber: 'INV-2026-USD1',
+        customerName: 'Acme Global Inc',
+        items: [
+          InvoiceItem(description: 'Software License', quantity: 2, unitPrice: 1500, costPrice: 500),
+        ],
+        subTotal: 3000,
+        vatEnabled: false,
+        vatAmount: 0,
+        totalAmount: 3000,
+        currency: 'USD',
+        status: 'pending',
+        createdAt: DateTime.now(),
+      );
+
+      expect(invoice.currency, 'USD');
+      expect(invoice.currencySymbol, '\$');
+      expect(invoice.formatAmount(invoice.totalAmount), '\$3,000');
+
+      final map = invoice.toMap();
+      expect(map['currency'], 'USD');
+
+      final revived = Invoice.fromMap(map);
+      expect(revived.currency, 'USD');
+      expect(revived.formatAmount(revived.totalAmount), '\$3,000');
+      expect(revived.totalProfit, 2000);
+    });
+
+    test('Quotation model preserves selected currency through lifecycle', () {
+      final quote = Quotation(
+        id: 'qt-eur-1',
+        quotationNumber: 'QT-2026-EUR1',
+        customerName: 'Berlin Logistics GmbH',
+        items: [
+          InvoiceItem(description: 'Consulting', quantity: 10, unitPrice: 200, costPrice: 80),
+        ],
+        subTotal: 2000,
+        vatEnabled: false,
+        vatAmount: 0,
+        totalAmount: 2000,
+        currency: 'EUR',
+        status: 'sent',
+        createdAt: DateTime.now(),
+      );
+
+      expect(quote.currency, 'EUR');
+      expect(quote.currencySymbol, '€');
+      expect(quote.formatAmount(quote.totalAmount), '€2,000');
+
+      final map = quote.toMap();
+      final fromMap = Quotation.fromMap(map);
+      expect(fromMap.currency, 'EUR');
+      expect(fromMap.formatAmount(fromMap.totalProfit), '€1,200');
+    });
+  });
 }
