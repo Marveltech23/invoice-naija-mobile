@@ -2,8 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:share_plus/share_plus.dart';
 import '../core/constants.dart';
+import '../models/customer.dart';
 import '../models/quotation.dart';
+import '../models/user_profile.dart';
 import '../services/supabase_service.dart';
+import 'customer_detail_screen.dart';
 import 'invoice_detail_screen.dart';
 
 class QuotationDetailScreen extends StatefulWidget {
@@ -17,15 +20,55 @@ class QuotationDetailScreen extends StatefulWidget {
 
 class _QuotationDetailScreenState extends State<QuotationDetailScreen> {
   late Quotation _quotation;
+  UserProfile? _profile;
   bool _isConverting = false;
 
   @override
   void initState() {
     super.initState();
     _quotation = widget.quotation;
+    _loadProfile();
   }
 
-  Future<void> _handleConvertToInvoice() async {
+  Future<void> _loadProfile() async {
+    final p = await SupabaseService.getUserProfile();
+    if (mounted) setState(() => _profile = p);
+  }
+
+  Future<void> _navigateToCustomer() async {
+    Customer? targetCustomer;
+    final customers = await SupabaseService.getCustomers();
+    if (_quotation.customerId != null) {
+      targetCustomer = customers.where((c) => c.id == _quotation.customerId).firstOrNull;
+    }
+    targetCustomer ??= customers.where((c) => c.name.toLowerCase() == _quotation.customerName.toLowerCase()).firstOrNull;
+
+    targetCustomer ??= Customer(
+      id: _quotation.customerId ?? 'temp',
+      name: _quotation.customerName,
+      phone: _quotation.customerPhone,
+      address: _quotation.customerAddress,
+      createdAt: _quotation.createdAt,
+    );
+
+    if (mounted) {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => CustomerDetailScreen(customer: targetCustomer!),
+        ),
+      );
+    }
+  }
+
+  Future<void> _handleConvert() async {
+    if (_quotation.isConverted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('This quotation has already been converted to an invoice.')),
+      );
+      return;
+    }
+
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -75,7 +118,7 @@ class _QuotationDetailScreenState extends State<QuotationDetailScreen> {
   }
 
   Future<void> _handleShareWhatsApp() async {
-    final profile = await SupabaseService.getUserProfile();
+    final profile = _profile ?? await SupabaseService.getUserProfile();
     final message = '''
 *QUOTATION / PRICE ESTIMATE*
 *Quotation No:* ${_quotation.quotationNumber}
@@ -103,6 +146,8 @@ Thank you for your business!
 
   @override
   Widget build(BuildContext context) {
+    final logo = _profile?.logoUrl;
+
     return Scaffold(
       backgroundColor: AppConstants.slate50,
       appBar: AppBar(
@@ -170,9 +215,20 @@ Thank you for your business!
                     ),
                   ],
                 ),
-                Text(
-                  AppConstants.formatNaira(_quotation.totalAmount),
-                  style: GoogleFonts.plusJakartaSans(fontSize: 20, fontWeight: FontWeight.w900, color: AppConstants.slate900),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: _quotation.isConverted ? AppConstants.primaryLight : const Color(0xFFFEF3C7),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    _quotation.isConverted ? 'CONVERTED' : 'ESTIMATE',
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                      color: _quotation.isConverted ? AppConstants.primaryDark : const Color(0xFFB45309),
+                    ),
+                  ),
                 ),
               ],
             ),
@@ -180,39 +236,120 @@ Thank you for your business!
 
           const SizedBox(height: 16),
 
-          // Customer
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: AppConstants.slate200),
+          // Private Owner Cost / Profit Breakdown
+          if (_quotation.hasCostData) ...[
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  colors: [Color(0xFF0F172A), Color(0xFF1E293B)],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+                borderRadius: BorderRadius.circular(16),
+                boxShadow: [
+                  BoxShadow(color: Colors.black.withValues(alpha: 0.15), blurRadius: 10, offset: const Offset(0, 3)),
+                ],
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(Icons.lock, size: 15, color: Color(0xFF4ADE80)),
+                      const SizedBox(width: 6),
+                      Text(
+                        'OWNER PROFIT ESTIMATE',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                          color: const Color(0xFF4ADE80),
+                          letterSpacing: 0.5,
+                        ),
+                      ),
+                      const Spacer(),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: Text(
+                          'CONFIDENTIAL',
+                          style: GoogleFonts.plusJakartaSans(fontSize: 9, color: Colors.white70, fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      _buildDarkStat('Quoted Subtotal', AppConstants.formatNaira(_quotation.subTotal)),
+                      _buildDarkStat('Est. Cost', AppConstants.formatNaira(_quotation.totalCost), color: Colors.orangeAccent),
+                      _buildDarkStat(
+                        'Projected Profit',
+                        AppConstants.formatNaira(_quotation.totalProfit),
+                        color: _quotation.totalProfit >= 0 ? const Color(0xFF4ADE80) : Colors.redAccent,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    '🔒 Hidden from client. Only quoted unit prices are shown on exports.',
+                    style: GoogleFonts.plusJakartaSans(fontSize: 10, color: Colors.white54, fontStyle: FontStyle.italic),
+                  ),
+                ],
+              ),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('CUSTOMER DETAILS',
-                    style: GoogleFonts.plusJakartaSans(fontSize: 11, fontWeight: FontWeight.bold, color: AppConstants.slate500)),
-                const SizedBox(height: 8),
-                Text(_quotation.customerName,
-                    style: GoogleFonts.plusJakartaSans(fontSize: 16, fontWeight: FontWeight.bold, color: AppConstants.slate900)),
-                if (_quotation.customerPhone != null) ...[
-                  const SizedBox(height: 4),
-                  Text('📞 ${_quotation.customerPhone}', style: GoogleFonts.plusJakartaSans(fontSize: 13, color: AppConstants.slate700)),
-                ],
-                if (_quotation.customerAddress != null) ...[
-                  const SizedBox(height: 4),
-                  Text('📍 ${_quotation.customerAddress}', style: GoogleFonts.plusJakartaSans(fontSize: 13, color: AppConstants.slate700)),
-                ],
-              ],
+            const SizedBox(height: 16),
+          ],
+
+          // Actions
+          if (!_quotation.isConverted)
+            SizedBox(
+              width: double.infinity,
+              height: 48,
+              child: ElevatedButton.icon(
+                onPressed: _isConverting ? null : _handleConvert,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppConstants.primary,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+                icon: _isConverting
+                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                    : const Icon(Icons.transform, color: Colors.white),
+                label: Text(
+                  _isConverting ? 'Converting to Invoice...' : 'Convert to Official Invoice',
+                  style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold, color: Colors.white),
+                ),
+              ),
+            ),
+
+          const SizedBox(height: 10),
+
+          SizedBox(
+            width: double.infinity,
+            height: 48,
+            child: OutlinedButton.icon(
+              onPressed: _handleShareWhatsApp,
+              style: OutlinedButton.styleFrom(
+                side: const BorderSide(color: Color(0xFF25D366)),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+              icon: const Icon(Icons.share, color: Color(0xFF25D366)),
+              label: Text(
+                'Share via WhatsApp',
+                style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold, color: const Color(0xFF25D366)),
+              ),
             ),
           ),
 
           const SizedBox(height: 16),
 
-          // Line items
+          // Quotation Details Card
           Container(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
               color: Colors.white,
               borderRadius: BorderRadius.circular(16),
@@ -221,92 +358,192 @@ Thank you for your business!
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('QUOTED ITEMS',
-                    style: GoogleFonts.plusJakartaSans(fontSize: 11, fontWeight: FontWeight.bold, color: AppConstants.slate500)),
+                // Business Branding Header
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (logo != null && logo.isNotEmpty)
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: Image.network(
+                          logo,
+                          width: 48,
+                          height: 48,
+                          fit: BoxFit.cover,
+                          errorBuilder: (context, error, stackTrace) => const Icon(Icons.business, size: 32, color: AppConstants.primary),
+                        ),
+                      )
+                    else
+                      Container(
+                        width: 42,
+                        height: 42,
+                        decoration: BoxDecoration(
+                          color: AppConstants.primaryLight,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: const Icon(Icons.request_quote, color: AppConstants.primary, size: 22),
+                      ),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text(
+                          _profile?.businessName ?? AppConstants.appName,
+                          style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold, fontSize: 14, color: AppConstants.slate900),
+                        ),
+                        Text(
+                          'Created: ${AppConstants.formatDate(_quotation.createdAt)}',
+                          style: GoogleFonts.plusJakartaSans(fontSize: 11, color: AppConstants.slate500),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+
+                const SizedBox(height: 16),
+                const Divider(color: AppConstants.slate200),
                 const SizedBox(height: 12),
-                for (final item in _quotation.items) ...[
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+
+                // Customer info with direct CRM link
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('CUSTOMER DETAILS', style: GoogleFonts.plusJakartaSans(fontSize: 10, fontWeight: FontWeight.bold, color: AppConstants.slate500)),
+                          const SizedBox(height: 4),
+                          Text(_quotation.customerName, style: GoogleFonts.plusJakartaSans(fontSize: 16, fontWeight: FontWeight.bold, color: AppConstants.slate900)),
+                          if (_quotation.customerPhone != null) ...[
+                            const SizedBox(height: 2),
+                            Row(
+                              children: [
+                                const Icon(Icons.phone, size: 13, color: AppConstants.slate500),
+                                const SizedBox(width: 4),
+                                Text(_quotation.customerPhone!, style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AppConstants.slate600)),
+                              ],
+                            ),
+                          ],
+                          if (_quotation.customerAddress != null) ...[
+                            const SizedBox(height: 2),
+                            Row(
+                              children: [
+                                const Icon(Icons.location_on, size: 13, color: AppConstants.slate500),
+                                const SizedBox(width: 4),
+                                Text(_quotation.customerAddress!, style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AppConstants.slate600)),
+                              ],
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    InkWell(
+                      onTap: _navigateToCustomer,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: AppConstants.primaryLight,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Row(
                           children: [
-                            Text(item.description,
-                                style: GoogleFonts.plusJakartaSans(fontSize: 14, fontWeight: FontWeight.bold, color: AppConstants.slate800)),
-                            Text('${item.quantity} × ${AppConstants.formatNaira(item.unitPrice)}',
-                                style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AppConstants.slate500)),
+                            const Icon(Icons.person, size: 14, color: AppConstants.primary),
+                            const SizedBox(width: 4),
+                            Text(
+                              'CRM Profile',
+                              style: GoogleFonts.plusJakartaSans(fontSize: 11, fontWeight: FontWeight.bold, color: AppConstants.primary),
+                            ),
                           ],
                         ),
                       ),
-                      Text(AppConstants.formatNaira(item.total),
-                          style: GoogleFonts.plusJakartaSans(fontSize: 14, fontWeight: FontWeight.w800, color: AppConstants.slate900)),
-                    ],
-                  ),
-                  const Divider(height: 16),
-                ],
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text('Subtotal', style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AppConstants.slate500)),
-                    Text(AppConstants.formatNaira(_quotation.subTotal),
-                        style: GoogleFonts.plusJakartaSans(fontSize: 13, fontWeight: FontWeight.bold, color: AppConstants.slate800)),
+                    ),
                   ],
                 ),
+
+                const SizedBox(height: 20),
+                const Divider(color: AppConstants.slate200),
+                const SizedBox(height: 14),
+
+                Text('QUOTED ITEMS', style: GoogleFonts.plusJakartaSans(fontSize: 10, fontWeight: FontWeight.bold, color: AppConstants.slate500)),
+                const SizedBox(height: 10),
+
+                ..._quotation.items.map((item) => Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(item.description, style: GoogleFonts.plusJakartaSans(fontSize: 14, fontWeight: FontWeight.w600, color: AppConstants.slate900)),
+                                Text('${item.quantity} x ${AppConstants.formatNaira(item.unitPrice)}',
+                                    style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AppConstants.slate500)),
+                              ],
+                            ),
+                          ),
+                          Text(AppConstants.formatNaira(item.total),
+                              style: GoogleFonts.plusJakartaSans(fontSize: 14, fontWeight: FontWeight.bold, color: AppConstants.slate900)),
+                        ],
+                      ),
+                    )),
+
+                const SizedBox(height: 14),
+                const Divider(color: AppConstants.slate200),
+                const SizedBox(height: 10),
+
+                _buildSummaryRow('Subtotal', AppConstants.formatNaira(_quotation.subTotal)),
                 if (_quotation.vatEnabled) ...[
+                  const SizedBox(height: 6),
+                  _buildSummaryRow('VAT (7.5%)', AppConstants.formatNaira(_quotation.vatAmount), color: AppConstants.primaryDark),
+                ],
+                const SizedBox(height: 8),
+                _buildSummaryRow('Estimated Total', AppConstants.formatNaira(_quotation.totalAmount), isTotal: true),
+
+                if (_quotation.notes != null && _quotation.notes!.isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  const Divider(color: AppConstants.slate200),
+                  const SizedBox(height: 8),
+                  Text('NOTES / TERMS', style: GoogleFonts.plusJakartaSans(fontSize: 10, fontWeight: FontWeight.bold, color: AppConstants.slate500)),
                   const SizedBox(height: 4),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text('VAT (7.5%)', style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AppConstants.primaryDark)),
-                      Text(AppConstants.formatNaira(_quotation.vatAmount),
-                          style: GoogleFonts.plusJakartaSans(fontSize: 13, fontWeight: FontWeight.bold, color: AppConstants.primaryDark)),
-                    ],
-                  ),
+                  Text(_quotation.notes!, style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AppConstants.slate700)),
                 ],
               ],
             ),
           ),
-
-          const SizedBox(height: 24),
-
-          // Action Buttons
-          if (!_quotation.isConverted) ...[
-            ElevatedButton.icon(
-              onPressed: _isConverting ? null : _handleConvertToInvoice,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppConstants.primary,
-                padding: const EdgeInsets.symmetric(vertical: 14),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-              ),
-              icon: _isConverting
-                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                  : const Icon(Icons.transform, color: Colors.white),
-              label: Text(
-                _isConverting ? 'Converting...' : 'Convert to Official Invoice',
-                style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold, fontSize: 15, color: Colors.white),
-              ),
-            ),
-            const SizedBox(height: 12),
-          ],
-
-          OutlinedButton.icon(
-            onPressed: _handleShareWhatsApp,
-            style: OutlinedButton.styleFrom(
-              side: const BorderSide(color: Color(0xFF25D366), width: 1.5),
-              padding: const EdgeInsets.symmetric(vertical: 14),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-            ),
-            icon: const Icon(Icons.share, color: Color(0xFF25D366)),
-            label: Text(
-              'Share via WhatsApp',
-              style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold, fontSize: 15, color: const Color(0xFF25D366)),
-            ),
-          ),
-
-          const SizedBox(height: 40),
         ],
       ),
+    );
+  }
+
+  Widget _buildDarkStat(String label, String value, {Color? color}) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: GoogleFonts.plusJakartaSans(fontSize: 10, color: Colors.white60)),
+        const SizedBox(height: 2),
+        Text(value, style: GoogleFonts.plusJakartaSans(fontSize: 14, fontWeight: FontWeight.bold, color: color ?? Colors.white)),
+      ],
+    );
+  }
+
+  Widget _buildSummaryRow(String label, String value, {bool isTotal = false, Color? color}) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(label,
+            style: GoogleFonts.plusJakartaSans(
+                fontSize: isTotal ? 14 : 12,
+                fontWeight: isTotal ? FontWeight.bold : FontWeight.w500,
+                color: isTotal ? AppConstants.slate900 : AppConstants.slate500)),
+        Text(value,
+            style: GoogleFonts.plusJakartaSans(
+                fontSize: isTotal ? 16 : 12,
+                fontWeight: isTotal ? FontWeight.w900 : FontWeight.bold,
+                color: color ?? (isTotal ? AppConstants.primary : AppConstants.slate900))),
+      ],
     );
   }
 }

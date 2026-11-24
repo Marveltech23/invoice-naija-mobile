@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../core/constants.dart';
+import '../models/customer.dart';
 import '../models/invoice.dart';
 import '../models/user_profile.dart';
 import '../services/pdf_generator_service.dart';
 import '../services/supabase_service.dart';
+import 'customer_detail_screen.dart';
 
 class InvoiceDetailScreen extends StatefulWidget {
   final Invoice invoice;
@@ -22,18 +24,28 @@ class InvoiceDetailScreen extends StatefulWidget {
 
 class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
   late Invoice _invoice;
+  UserProfile? _profile;
   bool _isSharing = false;
 
   @override
   void initState() {
     super.initState();
     _invoice = widget.invoice;
+    _profile = widget.profile;
+    _fetchProfileIfNeeded();
+  }
+
+  Future<void> _fetchProfileIfNeeded() async {
+    if (_profile == null) {
+      final p = await SupabaseService.getUserProfile();
+      if (mounted) setState(() => _profile = p);
+    }
   }
 
   Future<void> _shareOnWhatsApp() async {
     setState(() => _isSharing = true);
     try {
-      final prof = widget.profile ?? await SupabaseService.getUserProfile();
+      final prof = _profile ?? await SupabaseService.getUserProfile();
       if (prof != null) {
         await PdfGeneratorService.shareInvoiceViaWhatsApp(
           invoice: _invoice,
@@ -53,7 +65,7 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
 
   Future<void> _printOrDownload() async {
     try {
-      final prof = widget.profile ?? await SupabaseService.getUserProfile();
+      final prof = _profile ?? await SupabaseService.getUserProfile();
       if (prof != null) {
         await PdfGeneratorService.printInvoice(
           invoice: _invoice,
@@ -69,6 +81,33 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
     }
   }
 
+  Future<void> _navigateToCustomer() async {
+    // Look up customer in CRM by id or by name
+    Customer? targetCustomer;
+    final customers = await SupabaseService.getCustomers();
+    if (_invoice.customerId != null) {
+      targetCustomer = customers.where((c) => c.id == _invoice.customerId).firstOrNull;
+    }
+    targetCustomer ??= customers.where((c) => c.name.toLowerCase() == _invoice.customerName.toLowerCase()).firstOrNull;
+
+    targetCustomer ??= Customer(
+      id: _invoice.customerId ?? 'temp',
+      name: _invoice.customerName,
+      phone: _invoice.customerPhone,
+      address: _invoice.customerAddress,
+      createdAt: _invoice.createdAt,
+    );
+
+    if (mounted) {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => CustomerDetailScreen(customer: targetCustomer!),
+        ),
+      );
+    }
+  }
+
   Future<void> _toggleStatus() async {
     final newStatus = _invoice.status.toLowerCase() == 'paid' ? 'pending' : 'paid';
     await SupabaseService.updateInvoiceStatus(_invoice.id, newStatus);
@@ -77,6 +116,7 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
         id: _invoice.id,
         invoiceNumber: _invoice.invoiceNumber,
         customerName: _invoice.customerName,
+        customerId: _invoice.customerId,
         customerPhone: _invoice.customerPhone,
         customerAddress: _invoice.customerAddress,
         items: _invoice.items,
@@ -84,12 +124,16 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
         vatEnabled: _invoice.vatEnabled,
         vatAmount: _invoice.vatAmount,
         totalAmount: _invoice.totalAmount,
+        amountPaid: newStatus == 'paid' ? _invoice.totalAmount : 0.0,
+        balanceDue: newStatus == 'paid' ? 0.0 : _invoice.totalAmount,
         status: newStatus,
         dueDate: _invoice.dueDate,
         createdAt: _invoice.createdAt,
         bankName: _invoice.bankName,
         accountNumber: _invoice.accountNumber,
         accountName: _invoice.accountName,
+        businessNameSnapshot: _invoice.businessNameSnapshot,
+        businessLogoUrl: _invoice.businessLogoUrl,
         notes: _invoice.notes,
         editCount: _invoice.editCount,
         userId: _invoice.userId,
@@ -101,6 +145,7 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final isPaid = _invoice.status.toLowerCase() == 'paid';
+    final logo = _invoice.businessLogoUrl ?? _profile?.logoUrl;
 
     return Scaffold(
       backgroundColor: AppConstants.slate50,
@@ -209,7 +254,7 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
                           style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.white),
                         ),
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF25D366), // WhatsApp Green
+                          backgroundColor: const Color(0xFF25D366),
                           padding: const EdgeInsets.symmetric(vertical: 12),
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                           elevation: 0,
@@ -240,7 +285,76 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
 
           const SizedBox(height: 16),
 
-          // 2. Invoice Document Preview Card
+          // 2. Private Owner Profit & Cost Card (Confidential)
+          if (_invoice.hasCostData) ...[
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  colors: [Color(0xFF0F172A), Color(0xFF1E293B)],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+                borderRadius: BorderRadius.circular(16),
+                boxShadow: [
+                  BoxShadow(color: Colors.black.withValues(alpha: 0.15), blurRadius: 10, offset: const Offset(0, 3)),
+                ],
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(Icons.lock, size: 15, color: Color(0xFF4ADE80)),
+                      const SizedBox(width: 6),
+                      Text(
+                        'OWNER FINANCIAL BREAKDOWN',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                          color: const Color(0xFF4ADE80),
+                          letterSpacing: 0.5,
+                        ),
+                      ),
+                      const Spacer(),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: Text(
+                          'PRIVATE / CONFIDENTIAL',
+                          style: GoogleFonts.plusJakartaSans(fontSize: 9, color: Colors.white70, fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      _buildDarkStat('Billed Revenue', AppConstants.formatNaira(_invoice.subTotal)),
+                      _buildDarkStat('Internal Cost', AppConstants.formatNaira(_invoice.totalCost), color: Colors.orangeAccent),
+                      _buildDarkStat(
+                        'Net Profit',
+                        AppConstants.formatNaira(_invoice.totalProfit),
+                        color: _invoice.totalProfit >= 0 ? const Color(0xFF4ADE80) : Colors.redAccent,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    '🔒 This cost/profit breakdown is strictly for your records and is NEVER printed on client receipts, invoices, or WhatsApp exports.',
+                    style: GoogleFonts.plusJakartaSans(fontSize: 10, color: Colors.white54, fontStyle: FontStyle.italic),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+          ],
+
+          // 3. Invoice Document Card Preview with Logo & CRM Link
           Container(
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
@@ -251,28 +365,90 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Top Meta
+                // Business Logo & Branding Header
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('INVOICED TO', style: GoogleFonts.plusJakartaSans(fontSize: 10, fontWeight: FontWeight.bold, color: AppConstants.slate500)),
-                        const SizedBox(height: 2),
-                        Text(_invoice.customerName, style: GoogleFonts.plusJakartaSans(fontSize: 16, fontWeight: FontWeight.bold, color: AppConstants.slate900)),
-                        if (_invoice.customerPhone != null)
-                          Text(_invoice.customerPhone!, style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AppConstants.slate500)),
-                      ],
-                    ),
+                    if (logo != null && logo.isNotEmpty)
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: Image.network(
+                          logo,
+                          width: 52,
+                          height: 52,
+                          fit: BoxFit.cover,
+                          errorBuilder: (context, error, stackTrace) => const Icon(Icons.business, size: 36, color: AppConstants.primary),
+                        ),
+                      )
+                    else
+                      Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          color: AppConstants.primaryLight,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: const Icon(Icons.receipt_long, color: AppConstants.primary, size: 24),
+                      ),
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
-                        Text('TOTAL DUE', style: GoogleFonts.plusJakartaSans(fontSize: 10, fontWeight: FontWeight.bold, color: AppConstants.slate500)),
-                        const SizedBox(height: 2),
-                        Text(AppConstants.formatNaira(_invoice.totalAmount),
-                            style: GoogleFonts.plusJakartaSans(fontSize: 17, fontWeight: FontWeight.w900, color: AppConstants.primary)),
+                        Text(
+                          _invoice.businessNameSnapshot ?? _profile?.businessName ?? AppConstants.appName,
+                          style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold, fontSize: 14, color: AppConstants.slate900),
+                        ),
+                        Text(
+                          'Date: ${AppConstants.formatDate(_invoice.createdAt)}',
+                          style: GoogleFonts.plusJakartaSans(fontSize: 11, color: AppConstants.slate500),
+                        ),
                       ],
+                    ),
+                  ],
+                ),
+
+                const SizedBox(height: 16),
+                const Divider(color: AppConstants.slate200),
+                const SizedBox(height: 12),
+
+                // Customer Details with Direct CRM Action
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('INVOICED TO', style: GoogleFonts.plusJakartaSans(fontSize: 10, fontWeight: FontWeight.bold, color: AppConstants.slate500)),
+                          const SizedBox(height: 2),
+                          Text(_invoice.customerName, style: GoogleFonts.plusJakartaSans(fontSize: 16, fontWeight: FontWeight.bold, color: AppConstants.slate900)),
+                          if (_invoice.customerPhone != null && _invoice.customerPhone!.isNotEmpty)
+                            Text(_invoice.customerPhone!, style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AppConstants.slate500)),
+                          if (_invoice.customerAddress != null && _invoice.customerAddress!.isNotEmpty)
+                            Text(_invoice.customerAddress!, style: GoogleFonts.plusJakartaSans(fontSize: 11, color: AppConstants.slate500)),
+                        ],
+                      ),
+                    ),
+                    InkWell(
+                      onTap: _navigateToCustomer,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: AppConstants.primaryLight,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.person, size: 14, color: AppConstants.primary),
+                            const SizedBox(width: 4),
+                            Text(
+                              'CRM Profile',
+                              style: GoogleFonts.plusJakartaSans(fontSize: 11, fontWeight: FontWeight.bold, color: AppConstants.primary),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                   ],
                 ),
@@ -336,6 +512,17 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildDarkStat(String label, String value, {Color? color}) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: GoogleFonts.plusJakartaSans(fontSize: 10, color: Colors.white60)),
+        const SizedBox(height: 2),
+        Text(value, style: GoogleFonts.plusJakartaSans(fontSize: 14, fontWeight: FontWeight.bold, color: color ?? Colors.white)),
+      ],
     );
   }
 

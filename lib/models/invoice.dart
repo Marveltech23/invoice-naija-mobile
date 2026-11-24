@@ -4,14 +4,20 @@ class InvoiceItem {
   String description;
   int quantity;
   double unitPrice;
+  double? costPrice; // Owner's internal expense / cost per unit (hidden from customer)
 
   InvoiceItem({
     required this.description,
     required this.quantity,
     required this.unitPrice,
+    this.costPrice,
   });
 
   double get total => quantity * unitPrice;
+  double get unitCost => costPrice ?? 0.0;
+  double get totalCost => quantity * unitCost;
+  double get profit => total - totalCost;
+  double get profitMarginPercent => total > 0 ? (profit / total) * 100 : 0.0;
 
   Map<String, dynamic> toMap() {
     return {
@@ -19,6 +25,7 @@ class InvoiceItem {
       'quantity': quantity,
       'unit_price': unitPrice,
       'total': total,
+      if (costPrice != null && costPrice! > 0) 'cost_price': costPrice,
     };
   }
 
@@ -27,6 +34,7 @@ class InvoiceItem {
       description: map['description'] ?? map['name'] ?? '',
       quantity: (map['quantity'] is num) ? (map['quantity'] as num).toInt() : 1,
       unitPrice: (map['unit_price'] ?? map['unitPrice'] ?? map['price'] ?? 0.0).toDouble(),
+      costPrice: (map['cost_price'] ?? map['costPrice'] ?? map['cost'] as num?)?.toDouble(),
     );
   }
 }
@@ -35,6 +43,7 @@ class Invoice {
   final String id;
   final String invoiceNumber;
   final String customerName;
+  final String? customerId;
   final String? customerPhone;
   final String? customerAddress;
   final List<InvoiceItem> items;
@@ -42,12 +51,16 @@ class Invoice {
   final bool vatEnabled;
   final double vatAmount;
   final double totalAmount;
+  final double amountPaid;
+  final double balanceDue;
   final String status;
   final DateTime? dueDate;
   final DateTime createdAt;
   final String? bankName;
   final String? accountNumber;
   final String? accountName;
+  final String? businessNameSnapshot;
+  final String? businessLogoUrl;
   final String? notes;
   final int editCount;
   final String? userId;
@@ -57,6 +70,7 @@ class Invoice {
     required this.id,
     required this.invoiceNumber,
     required this.customerName,
+    this.customerId,
     this.customerPhone,
     this.customerAddress,
     required this.items,
@@ -64,12 +78,16 @@ class Invoice {
     required this.vatEnabled,
     required this.vatAmount,
     required this.totalAmount,
+    this.amountPaid = 0.0,
+    this.balanceDue = 0.0,
     required this.status,
     this.dueDate,
     required this.createdAt,
     this.bankName,
     this.accountNumber,
     this.accountName,
+    this.businessNameSnapshot,
+    this.businessLogoUrl,
     this.notes,
     this.editCount = 0,
     this.userId,
@@ -78,7 +96,15 @@ class Invoice {
 
   bool get isPaid => status.toLowerCase() == 'paid';
   bool get isPending => status.toLowerCase() == 'pending';
-  bool get isOverdue => status.toLowerCase() == 'overdue' || (dueDate != null && dueDate!.isBefore(DateTime.now()) && !isPaid);
+  bool get isOverdue =>
+      status.toLowerCase() == 'overdue' ||
+      (dueDate != null && dueDate!.isBefore(DateTime.now()) && !isPaid);
+
+  // Financial analysis helpers
+  double get totalCost => items.fold(0.0, (acc, item) => acc + item.totalCost);
+  double get totalProfit =>
+      (totalAmount - (vatEnabled ? vatAmount : 0.0)) - totalCost;
+  bool get hasCostData => items.any((item) => (item.costPrice ?? 0) > 0);
 
   factory Invoice.fromMap(Map<String, dynamic> map) {
     List<InvoiceItem> parsedItems = [];
@@ -122,23 +148,31 @@ class Invoice {
             ? (map['total_amount'] as num).toDouble()
             : (sub + vatAmt);
 
+    final paid = (map['amount_paid'] is num) ? (map['amount_paid'] as num).toDouble() : 0.0;
+    final dueBalance = (map['balance_due'] is num) ? (map['balance_due'] as num).toDouble() : (total - paid);
+
     return Invoice(
       id: map['id']?.toString() ?? '',
       invoiceNumber: map['invoice_number'] ?? 'INV-001',
       customerName: map['customer_name'] ?? 'Customer',
-      customerPhone: map['customer_phone'],
-      customerAddress: map['customer_address'],
+      customerId: map['customer_id']?.toString(),
+      customerPhone: map['customer_phone']?.toString(),
+      customerAddress: map['customer_address']?.toString(),
       items: parsedItems,
       subTotal: sub,
       vatEnabled: vatOn,
       vatAmount: vatAmt,
       totalAmount: total,
+      amountPaid: paid,
+      balanceDue: dueBalance,
       status: map['status'] ?? 'pending',
       dueDate: due,
       createdAt: created,
-      bankName: map['bank_name'],
-      accountNumber: map['account_number'],
-      accountName: map['account_name'],
+      bankName: map['bank_name_snapshot'] ?? map['bank_name'],
+      accountNumber: map['account_number_snapshot'] ?? map['account_number'],
+      accountName: map['account_name_snapshot'] ?? map['account_name'],
+      businessNameSnapshot: map['business_name_snapshot'] ?? map['business_name'],
+      businessLogoUrl: map['business_logo_url_snapshot'] ?? map['logo_url'],
       notes: map['notes'],
       editCount: (map['edit_count'] is num) ? (map['edit_count'] as num).toInt() : 0,
       userId: map['user_id'],
@@ -151,18 +185,24 @@ class Invoice {
       'id': id,
       'invoice_number': invoiceNumber,
       'customer_name': customerName,
+      if (customerId != null) 'customer_id': customerId,
       'customer_phone': customerPhone,
       'customer_address': customerAddress,
       'items': jsonEncode(items.map((i) => i.toMap()).toList()),
       'sub_total': subTotal,
       'vat_enabled': vatEnabled,
+      'vat_amount': vatAmount,
       'total': totalAmount,
+      'amount_paid': amountPaid,
+      'balance_due': balanceDue,
       'status': status,
-      'due_date': dueDate?.toIso8601String(),
+      'due_date': dueDate?.toIso8601String().split('T').first,
       'created_at': createdAt.toIso8601String(),
-      'bank_name': bankName,
-      'account_number': accountNumber,
-      'account_name': accountName,
+      'bank_name_snapshot': bankName,
+      'account_number_snapshot': accountNumber,
+      'account_name_snapshot': accountName,
+      if (businessNameSnapshot != null) 'business_name_snapshot': businessNameSnapshot,
+      if (businessLogoUrl != null) 'business_logo_url_snapshot': businessLogoUrl,
       'notes': notes,
       'edit_count': editCount,
       if (userId != null) 'user_id': userId,

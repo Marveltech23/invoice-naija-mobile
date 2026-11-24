@@ -22,6 +22,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   final _phoneController = TextEditingController();
   final _emailController = TextEditingController();
   final _addressController = TextEditingController();
+  final _logoUrlController = TextEditingController();
   final _taxIdController = TextEditingController();
   final _bankNameController = TextEditingController();
   final _accountNameController = TextEditingController();
@@ -39,6 +40,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     _phoneController.dispose();
     _emailController.dispose();
     _addressController.dispose();
+    _logoUrlController.dispose();
     _taxIdController.dispose();
     _bankNameController.dispose();
     _accountNameController.dispose();
@@ -58,6 +60,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           _phoneController.text = profile.businessPhone ?? '';
           _emailController.text = profile.businessEmail ?? profile.email;
           _addressController.text = profile.businessAddress ?? '';
+          _logoUrlController.text = profile.logoUrl ?? '';
           _taxIdController.text = profile.taxId ?? '';
           _bankNameController.text = profile.bankName ?? '';
           _accountNameController.text = profile.accountName ?? '';
@@ -77,6 +80,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         phone: _phoneController.text.trim().isEmpty ? null : _phoneController.text.trim(),
         email: _emailController.text.trim().isEmpty ? null : _emailController.text.trim(),
         address: _addressController.text.trim().isEmpty ? null : _addressController.text.trim(),
+        logoUrl: _logoUrlController.text.trim().isEmpty ? null : _logoUrlController.text.trim(),
         taxId: _taxIdController.text.trim().isEmpty ? null : _taxIdController.text.trim(),
         bankName: _bankNameController.text.trim().isEmpty ? null : _bankNameController.text.trim(),
         accountName: _accountNameController.text.trim().isEmpty ? null : _accountNameController.text.trim(),
@@ -325,6 +329,58 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
           ),
           const Divider(height: 24, color: AppConstants.slate200),
+
+          // Business Logo Avatar & Preview
+          Row(
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: _profile?.logoUrl != null && _profile!.logoUrl!.isNotEmpty
+                    ? Image.network(
+                        _profile!.logoUrl!,
+                        width: 60,
+                        height: 60,
+                        fit: BoxFit.cover,
+                        errorBuilder: (context, error, stackTrace) => Container(
+                          width: 60,
+                          height: 60,
+                          color: AppConstants.primaryLight,
+                          child: const Icon(Icons.business, color: AppConstants.primary, size: 30),
+                        ),
+                      )
+                    : Container(
+                        width: 60,
+                        height: 60,
+                        color: AppConstants.primaryLight,
+                        child: const Icon(Icons.add_photo_alternate_outlined, color: AppConstants.primary, size: 28),
+                      ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Official Business Logo',
+                      style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold, fontSize: 13, color: AppConstants.slate900),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Shown at the top of all generated invoices & estimates.',
+                      style: GoogleFonts.plusJakartaSans(fontSize: 11, color: AppConstants.slate500),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          _buildTextField(
+            controller: _logoUrlController,
+            label: 'Logo Image URL or Cloud Storage Path',
+            hint: 'e.g. https://.../logo.png or logos/company.jpg',
+          ),
+          const SizedBox(height: 14),
           _buildTextField(
             controller: _businessNameController,
             label: 'Business / Company Name *',

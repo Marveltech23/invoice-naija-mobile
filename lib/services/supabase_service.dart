@@ -106,6 +106,7 @@ class SupabaseService {
     String? phone,
     String? email,
     String? address,
+    String? logoUrl,
     String? taxId,
     String? bankName,
     String? accountName,
@@ -117,7 +118,7 @@ class SupabaseService {
     final profile = await getUserProfile();
     final bizId = profile?.activeBusinessProfileId;
 
-    final data = {
+    final data = <String, dynamic>{
       'business_name': businessName,
       'phone': phone,
       'email': email,
@@ -129,6 +130,10 @@ class SupabaseService {
       'user_id': user.id,
       'updated_at': DateTime.now().toIso8601String(),
     };
+
+    if (logoUrl != null && logoUrl.trim().isNotEmpty) {
+      data['logo_url'] = logoUrl.trim();
+    }
 
     if (bizId != null) {
       await client.from('business_profiles').update(data).eq('id', bizId);
@@ -206,6 +211,7 @@ class SupabaseService {
 
   static Future<Invoice> createInvoice({
     required String customerName,
+    String? customerId,
     String? customerPhone,
     String? customerAddress,
     required List<InvoiceItem> items,
@@ -252,6 +258,7 @@ class SupabaseService {
       id: invoiceId,
       invoiceNumber: invoiceNumber,
       customerName: customerName,
+      customerId: customerId,
       customerPhone: customerPhone,
       customerAddress: customerAddress,
       items: items,
@@ -259,12 +266,16 @@ class SupabaseService {
       vatEnabled: vatEnabled,
       vatAmount: vatAmount,
       totalAmount: totalAmount,
+      amountPaid: 0.0,
+      balanceDue: totalAmount,
       status: 'pending',
       dueDate: dueDate ?? DateTime.now().add(const Duration(days: 14)),
       createdAt: DateTime.now(),
-      bankName: bankName,
-      accountNumber: accountNumber,
-      accountName: accountName,
+      bankName: bankName ?? profile.bankName,
+      accountNumber: accountNumber ?? profile.accountNumber,
+      accountName: accountName ?? profile.accountName,
+      businessNameSnapshot: profile.businessName,
+      businessLogoUrl: profile.logoUrl,
       notes: notes,
       userId: user.id,
       businessProfileId: profile.activeBusinessProfileId,
@@ -365,6 +376,7 @@ class SupabaseService {
 
   static Future<Quotation> createQuotation({
     required String customerName,
+    String? customerId,
     String? customerPhone,
     String? customerAddress,
     required List<InvoiceItem> items,
@@ -387,6 +399,7 @@ class SupabaseService {
       id: id,
       quotationNumber: quotationNumber,
       customerName: customerName,
+      customerId: customerId,
       customerPhone: customerPhone,
       customerAddress: customerAddress,
       items: items,
@@ -414,6 +427,7 @@ class SupabaseService {
     // 1. Create the new invoice
     final invoice = await createInvoice(
       customerName: quotation.customerName,
+      customerId: quotation.customerId,
       customerPhone: quotation.customerPhone,
       customerAddress: quotation.customerAddress,
       items: quotation.items,

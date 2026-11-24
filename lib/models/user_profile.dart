@@ -1,3 +1,5 @@
+import 'package:supabase_flutter/supabase_flutter.dart';
+
 class UserProfile {
   final String id;
   final String email;
@@ -9,6 +11,7 @@ class UserProfile {
   final String? businessPhone;
   final String? businessAddress;
   final String? businessEmail;
+  final String? logoUrl;
   final String? taxId;
   final String? bankName;
   final String? accountName;
@@ -27,6 +30,7 @@ class UserProfile {
     this.businessPhone,
     this.businessAddress,
     this.businessEmail,
+    this.logoUrl,
     this.taxId,
     this.bankName,
     this.accountName,
@@ -39,11 +43,28 @@ class UserProfile {
   bool get isPro => role == 'user_pro';
   bool get isStarter => role == 'user_free' && !isUnlimited && unitsPurchasedTotal == 0;
 
+  static String? resolveLogoUrl(String? raw) {
+    if (raw == null || raw.trim().isEmpty) return null;
+    final trimmed = raw.trim();
+    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+      return trimmed;
+    }
+    try {
+      final res = Supabase.instance.client.storage.from('invoice-assets').getPublicUrl(trimmed);
+      return res;
+    } catch (_) {
+      return null;
+    }
+  }
+
   factory UserProfile.fromMap(Map<String, dynamic> userMap, [Map<String, dynamic>? bizMap]) {
     DateTime? proEnd;
     if (userMap['pro_ends_at'] != null) {
       proEnd = DateTime.tryParse(userMap['pro_ends_at'].toString());
     }
+
+    final rawLogo = bizMap?['logo_url'] ?? bizMap?['logo']?.toString();
+    final resolvedLogo = resolveLogoUrl(rawLogo);
 
     return UserProfile(
       id: userMap['id'] ?? '',
@@ -56,6 +77,7 @@ class UserProfile {
       businessPhone: bizMap?['phone'],
       businessAddress: bizMap?['address'],
       businessEmail: bizMap?['email'],
+      logoUrl: resolvedLogo,
       taxId: bizMap?['tax_id'],
       bankName: bizMap?['bank_name'],
       accountName: bizMap?['account_name'],

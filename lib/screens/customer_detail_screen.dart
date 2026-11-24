@@ -6,6 +6,7 @@ import '../models/customer.dart';
 import '../models/invoice.dart';
 import '../services/supabase_service.dart';
 import 'create_invoice_screen.dart';
+import 'create_quotation_screen.dart';
 import 'invoice_detail_screen.dart';
 
 class CustomerDetailScreen extends StatefulWidget {
@@ -259,6 +260,49 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
                         ),
                       ),
                     ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 14),
+
+          // Quick Create Actions
+          Row(
+            children: [
+              Expanded(
+                child: ElevatedButton.icon(
+                  onPressed: () async {
+                    final res = await Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => CreateInvoiceScreen(preselectedCustomer: _customer)),
+                    );
+                    if (res == true) _loadInvoices();
+                  },
+                  icon: const Icon(Icons.add, size: 16, color: Colors.white),
+                  label: const Text('New Invoice', style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppConstants.primary,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () async {
+                    final res = await Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => CreateQuotationScreen(preselectedCustomer: _customer)),
+                    );
+                    if (res == true) _loadInvoices();
+                  },
+                  icon: const Icon(Icons.request_quote, size: 16, color: AppConstants.primary),
+                  label: const Text('New Quote', style: TextStyle(color: AppConstants.primary, fontSize: 12, fontWeight: FontWeight.bold)),
+                  style: OutlinedButton.styleFrom(
+                    side: const BorderSide(color: AppConstants.primary),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                   ),
                 ),
               ),

@@ -53,14 +53,33 @@ class _DashboardScreenState extends State<DashboardScreen> {
         elevation: 0,
         title: Row(
           children: [
-            Container(
-              padding: const EdgeInsets.all(6),
-              decoration: BoxDecoration(
-                color: AppConstants.primary,
+            if (profile?.logoUrl != null && profile!.logoUrl!.isNotEmpty)
+              ClipRRect(
                 borderRadius: BorderRadius.circular(8),
+                child: Image.network(
+                  profile.logoUrl!,
+                  width: 34,
+                  height: 34,
+                  fit: BoxFit.cover,
+                  errorBuilder: (context, error, stackTrace) => Container(
+                    padding: const EdgeInsets.all(6),
+                    decoration: BoxDecoration(
+                      color: AppConstants.primary,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: const Icon(Icons.business, color: Colors.white, size: 20),
+                  ),
+                ),
+              )
+            else
+              Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: AppConstants.primary,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: const Icon(Icons.receipt_long, color: Colors.white, size: 20),
               ),
-              child: const Icon(Icons.receipt_long, color: Colors.white, size: 20),
-            ),
             const SizedBox(width: 10),
             Text(
               profile?.businessName ?? AppConstants.appName,

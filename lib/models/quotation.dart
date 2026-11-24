@@ -4,6 +4,7 @@ class Quotation {
   final String id;
   final String quotationNumber;
   final String customerName;
+  final String? customerId;
   final String? customerPhone;
   final String? customerAddress;
   final List<InvoiceItem> items;
@@ -24,6 +25,7 @@ class Quotation {
     required this.id,
     required this.quotationNumber,
     required this.customerName,
+    this.customerId,
     this.customerPhone,
     this.customerAddress,
     required this.items,
@@ -41,6 +43,16 @@ class Quotation {
     this.businessProfileId,
   });
 
+  bool get isConverted => status == 'converted' || convertedInvoiceId != null;
+  bool get isSent => status == 'sent';
+  bool get isAccepted => status == 'accepted';
+
+  // Cost and profit analysis
+  double get totalCost => items.fold(0.0, (acc, item) => acc + item.totalCost);
+  double get totalProfit =>
+      (totalAmount - (vatEnabled ? vatAmount : 0.0)) - totalCost;
+  bool get hasCostData => items.any((item) => (item.costPrice ?? 0) > 0);
+
   factory Quotation.fromMap(Map<String, dynamic> map) {
     List<InvoiceItem> parsedItems = [];
     if (map['items'] != null) {
@@ -55,6 +67,7 @@ class Quotation {
       id: map['id']?.toString() ?? '',
       quotationNumber: map['quotation_number']?.toString() ?? 'QT-DRAFT',
       customerName: map['customer_name']?.toString() ?? 'Customer',
+      customerId: map['customer_id']?.toString(),
       customerPhone: map['customer_phone']?.toString(),
       customerAddress: map['customer_address']?.toString(),
       items: parsedItems,
@@ -80,6 +93,7 @@ class Quotation {
       'id': id,
       'quotation_number': quotationNumber,
       'customer_name': customerName,
+      if (customerId != null) 'customer_id': customerId,
       'customer_phone': customerPhone,
       'customer_address': customerAddress,
       'items': items.map((item) => item.toMap()).toList(),
@@ -97,8 +111,4 @@ class Quotation {
       'business_profile_id': businessProfileId,
     };
   }
-
-  bool get isConverted => status == 'converted' || convertedInvoiceId != null;
-  bool get isSent => status == 'sent';
-  bool get isAccepted => status == 'accepted';
 }

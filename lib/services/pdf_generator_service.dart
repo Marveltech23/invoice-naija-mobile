@@ -17,6 +17,14 @@ class PdfGeneratorService {
   }) async {
     final pdf = pw.Document();
 
+    pw.ImageProvider? logoImage;
+    final logoUrl = invoice.businessLogoUrl ?? profile.logoUrl;
+    if (logoUrl != null && logoUrl.isNotEmpty) {
+      try {
+        logoImage = await networkImage(logoUrl);
+      } catch (_) {}
+    }
+
     // Standard A4 page
     pdf.addPage(
       pw.Page(
@@ -33,38 +41,55 @@ class PdfGeneratorService {
                 mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                 crossAxisAlignment: pw.CrossAxisAlignment.start,
                 children: [
-                  pw.Column(
+                  pw.Row(
                     crossAxisAlignment: pw.CrossAxisAlignment.start,
                     children: [
-                      pw.Text(
-                        profile.businessName ?? 'Business Name',
-                        style: pw.TextStyle(
-                          fontSize: 20,
-                          fontWeight: pw.FontWeight.bold,
-                          color: PdfColor.fromHex('0F172A'),
+                      if (logoImage != null) ...[
+                        pw.Container(
+                          width: 48,
+                          height: 48,
+                          margin: const pw.EdgeInsets.only(right: 12),
+                          child: pw.ClipRRect(
+                            horizontalRadius: 6,
+                            verticalRadius: 6,
+                            child: pw.Image(logoImage, fit: pw.BoxFit.cover),
+                          ),
                         ),
+                      ],
+                      pw.Column(
+                        crossAxisAlignment: pw.CrossAxisAlignment.start,
+                        children: [
+                          pw.Text(
+                            profile.businessName ?? 'Business Name',
+                            style: pw.TextStyle(
+                              fontSize: 18,
+                              fontWeight: pw.FontWeight.bold,
+                              color: PdfColor.fromHex('0F172A'),
+                            ),
+                          ),
+                          if (profile.businessEmail != null) ...[
+                            pw.SizedBox(height: 2),
+                            pw.Text(
+                              profile.businessEmail!,
+                              style: const pw.TextStyle(fontSize: 10, color: PdfColors.grey700),
+                            ),
+                          ],
+                          if (profile.businessPhone != null) ...[
+                            pw.SizedBox(height: 2),
+                            pw.Text(
+                              profile.businessPhone!,
+                              style: const pw.TextStyle(fontSize: 10, color: PdfColors.grey700),
+                            ),
+                          ],
+                          if (profile.businessAddress != null) ...[
+                            pw.SizedBox(height: 2),
+                            pw.Text(
+                              profile.businessAddress!,
+                              style: const pw.TextStyle(fontSize: 10, color: PdfColors.grey700),
+                            ),
+                          ],
+                        ],
                       ),
-                      if (profile.businessEmail != null) ...[
-                        pw.SizedBox(height: 2),
-                        pw.Text(
-                          profile.businessEmail!,
-                          style: const pw.TextStyle(fontSize: 10, color: PdfColors.grey700),
-                        ),
-                      ],
-                      if (profile.businessPhone != null) ...[
-                        pw.SizedBox(height: 2),
-                        pw.Text(
-                          profile.businessPhone!,
-                          style: const pw.TextStyle(fontSize: 10, color: PdfColors.grey700),
-                        ),
-                      ],
-                      if (profile.businessAddress != null) ...[
-                        pw.SizedBox(height: 2),
-                        pw.Text(
-                          profile.businessAddress!,
-                          style: const pw.TextStyle(fontSize: 10, color: PdfColors.grey700),
-                        ),
-                      ],
                     ],
                   ),
                   pw.Column(

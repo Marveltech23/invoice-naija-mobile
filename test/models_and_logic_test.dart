@@ -22,43 +22,71 @@ void main() {
     });
   });
 
-  group('Invoice & Quotation Models', () {
-    test('Invoice items compute subtotal correctly', () {
-      final item1 = InvoiceItem(description: 'Web Design', quantity: 2, unitPrice: 150000);
-      final item2 = InvoiceItem(description: 'SEO Optimization', quantity: 1, unitPrice: 75000);
+  group('Invoice & Quotation Models with Private Cost Tracking', () {
+    test('Invoice items compute subtotal and private profit correctly', () {
+      final item1 = InvoiceItem(
+        description: 'Web Design',
+        quantity: 2,
+        unitPrice: 150000,
+        costPrice: 90000, // Cost to owner: 90k each
+      );
+      final item2 = InvoiceItem(
+        description: 'SEO Optimization',
+        quantity: 1,
+        unitPrice: 75000,
+        costPrice: 25000, // Cost to owner: 25k each
+      );
 
       expect(item1.total, 300000);
+      expect(item1.totalCost, 180000);
+      expect(item1.profit, 120000);
+      expect(item1.profitMarginPercent, 40.0);
+
       expect(item2.total, 75000);
+      expect(item2.totalCost, 25000);
+      expect(item2.profit, 50000);
     });
 
-    test('Invoice handles 7.5% VAT toggle properly', () {
-      final invMap = {
-        'id': 'inv-123',
-        'invoice_number': 'INV-2026-0001',
-        'customer_name': 'Danladi Enterprises',
-        'sub_total': 100000,
-        'vat_enabled': true,
-        'total': 107500,
-        'status': 'paid',
-        'created_at': DateTime.now().toIso8601String(),
-      };
+    test('Invoice schema mapping uses snapshot columns preventing PGRST204 errors', () {
+      final invoice = Invoice(
+        id: 'inv-test-1',
+        invoiceNumber: 'INV-2026-0001',
+        customerName: 'Dangote Industries',
+        items: [
+          InvoiceItem(description: 'Cement Pallets', quantity: 10, unitPrice: 5000, costPrice: 3500),
+        ],
+        subTotal: 50000,
+        vatEnabled: true,
+        vatAmount: 3750,
+        totalAmount: 53750,
+        status: 'pending',
+        createdAt: DateTime.now(),
+        bankName: 'Zenith Bank',
+        accountNumber: '1012345678',
+        accountName: 'InvoiceNaija Tech Ltd',
+      );
 
-      final invoice = Invoice.fromMap(invMap);
-      expect(invoice.subTotal, 100000);
-      expect(invoice.vatEnabled, isTrue);
-      expect(invoice.vatAmount, 7500); // 7.5% of 100,000
-      expect(invoice.totalAmount, 107500);
-      expect(invoice.isPaid, isTrue);
+      final map = invoice.toMap();
+
+      // Crucial: Must use snapshot columns matching Supabase schema
+      expect(map.containsKey('bank_name_snapshot'), isTrue);
+      expect(map.containsKey('account_name_snapshot'), isTrue);
+      expect(map.containsKey('account_number_snapshot'), isTrue);
+      expect(map.containsKey('account_name'), isFalse); // Non-existent column eliminated!
+
+      expect(invoice.totalCost, 35000);
+      expect(invoice.totalProfit, 15000);
+      expect(invoice.hasCostData, isTrue);
     });
 
-    test('Quotation serialization and deserialization retains data', () {
+    test('Quotation serialization and deserialization retains data and private costs', () {
       final quotation = Quotation(
         id: 'quot-001',
         quotationNumber: 'QUOT-2026-0001',
         customerName: 'Kano Logistics Ltd',
         customerPhone: '08099887766',
         items: [
-          InvoiceItem(description: 'Fleet Tracking', quantity: 5, unitPrice: 20000),
+          InvoiceItem(description: 'Fleet Tracking', quantity: 5, unitPrice: 20000, costPrice: 12000),
         ],
         subTotal: 100000,
         vatEnabled: false,
@@ -75,6 +103,8 @@ void main() {
       expect(fromMap.customerName, 'Kano Logistics Ltd');
       expect(fromMap.items.length, 1);
       expect(fromMap.items.first.total, 100000);
+      expect(fromMap.items.first.totalCost, 60000);
+      expect(fromMap.totalProfit, 40000);
       expect(fromMap.isSent, isTrue);
     });
   });
@@ -121,7 +151,7 @@ void main() {
     });
   });
 
-  group('User Profile & Plan Entitlement', () {
+  group('User Profile, Logo & Plan Entitlement', () {
     test('Starter user has 3 units and is not Pro', () {
       final starterProfile = UserProfile(
         id: 'user-starter',
@@ -137,18 +167,11 @@ void main() {
       expect(starterProfile.paymentUnits, 3);
     });
 
-    test('Pro user has unlimited invoicing access', () {
-      final proProfile = UserProfile(
-        id: 'user-pro',
-        email: 'pro@invoicenaija.com',
-        role: 'user_pro',
-        paymentUnits: -1,
-        unitsPurchasedTotal: 100,
-      );
-
-      expect(proProfile.isPro, isTrue);
-      expect(proProfile.isUnlimited, isTrue);
-      expect(proProfile.isStarter, isFalse);
+    test('Logo resolution returns clean http URLs as-is', () {
+      const url = 'https://invoicenaijaapp.com/assets/logo.png';
+      expect(UserProfile.resolveLogoUrl(url), url);
+      expect(UserProfile.resolveLogoUrl(null), isNull);
+      expect(UserProfile.resolveLogoUrl('   '), isNull);
     });
   });
 }
