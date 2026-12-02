@@ -3,12 +3,20 @@ import 'package:google_fonts/google_fonts.dart';
 import '../core/constants.dart';
 import '../models/customer.dart';
 import '../models/invoice.dart';
+import '../models/quotation.dart';
 import '../services/supabase_service.dart';
+import '../widgets/network_error_dialog.dart';
+import 'quotation_detail_screen.dart';
 
 class CreateQuotationScreen extends StatefulWidget {
   final Customer? preselectedCustomer;
+  final Quotation? quotationToEdit;
 
-  const CreateQuotationScreen({super.key, this.preselectedCustomer});
+  const CreateQuotationScreen({
+    super.key,
+    this.preselectedCustomer,
+    this.quotationToEdit,
+  });
 
   @override
   State<CreateQuotationScreen> createState() => _CreateQuotationScreenState();
@@ -28,7 +36,7 @@ class _CreateQuotationScreenState extends State<CreateQuotationScreen> {
 
   bool _vatEnabled = false;
   String _selectedCurrency = 'NGN';
-  final DateTime _validUntil = DateTime.now().add(const Duration(days: 30));
+  DateTime _validUntil = DateTime.now().add(const Duration(days: 30));
   bool _isSaving = false;
 
   String get _currencySymbol => AppConstants.getCurrencySymbol(_selectedCurrency);
@@ -44,7 +52,24 @@ class _CreateQuotationScreenState extends State<CreateQuotationScreen> {
   @override
   void initState() {
     super.initState();
-    if (widget.preselectedCustomer != null) {
+    if (widget.quotationToEdit != null) {
+      final q = widget.quotationToEdit!;
+      _customerNameCtrl.text = q.customerName;
+      _customerPhoneCtrl.text = q.customerPhone ?? '';
+      _customerAddressCtrl.text = q.customerAddress ?? '';
+      _selectedCustomerId = q.customerId;
+      _notesCtrl.text = q.notes ?? '';
+      _vatEnabled = q.vatEnabled;
+      _selectedCurrency = q.currency;
+      _validUntil = q.validUntil ?? DateTime.now().add(const Duration(days: 30));
+      _items.clear();
+      _items.addAll(q.items.map((i) => InvoiceItem(
+        description: i.description,
+        quantity: i.quantity,
+        unitPrice: i.unitPrice,
+        costPrice: i.costPrice,
+      )));
+    } else if (widget.preselectedCustomer != null) {
       _applyCustomer(widget.preselectedCustomer!);
     }
   }
@@ -229,35 +254,65 @@ class _CreateQuotationScreenState extends State<CreateQuotationScreen> {
         } catch (_) {}
       }
 
-      await SupabaseService.createQuotation(
-        customerName: customerName,
-        customerId: customerId,
-        customerPhone: _customerPhoneCtrl.text.trim().isEmpty ? null : _customerPhoneCtrl.text.trim(),
-        customerAddress: _customerAddressCtrl.text.trim().isEmpty ? null : _customerAddressCtrl.text.trim(),
-        items: validItems,
-        vatEnabled: _vatEnabled,
-        currency: _selectedCurrency,
-        validUntil: _validUntil,
-        notes: _notesCtrl.text.trim().isEmpty ? null : _notesCtrl.text.trim(),
-      );
+      if (widget.quotationToEdit != null) {
+        final updated = await SupabaseService.updateQuotation(
+          quotationId: widget.quotationToEdit!.id,
+          customerName: customerName,
+          customerId: customerId,
+          customerPhone: _customerPhoneCtrl.text.trim().isEmpty ? null : _customerPhoneCtrl.text.trim(),
+          customerAddress: _customerAddressCtrl.text.trim().isEmpty ? null : _customerAddressCtrl.text.trim(),
+          items: validItems,
+          vatEnabled: _vatEnabled,
+          currency: _selectedCurrency,
+          validUntil: _validUntil,
+          notes: _notesCtrl.text.trim().isEmpty ? null : _notesCtrl.text.trim(),
+        );
 
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('✅ Quotation created successfully!'),
-            backgroundColor: AppConstants.primary,
-          ),
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('✅ Quotation ${updated.quotationNumber} updated successfully!'),
+              backgroundColor: AppConstants.primary,
+            ),
+          );
+          Navigator.of(context).pop(updated);
+        }
+      } else {
+        final newQuotation = await SupabaseService.createQuotation(
+          customerName: customerName,
+          customerId: customerId,
+          customerPhone: _customerPhoneCtrl.text.trim().isEmpty ? null : _customerPhoneCtrl.text.trim(),
+          customerAddress: _customerAddressCtrl.text.trim().isEmpty ? null : _customerAddressCtrl.text.trim(),
+          items: validItems,
+          vatEnabled: _vatEnabled,
+          currency: _selectedCurrency,
+          validUntil: _validUntil,
+          notes: _notesCtrl.text.trim().isEmpty ? null : _notesCtrl.text.trim(),
         );
-        Navigator.of(context).pop(true);
+
+        if (mounted) {
+          Navigator.of(context).pushReplacement(
+            MaterialPageRoute(builder: (_) => QuotationDetailScreen(quotation: newQuotation)),
+          );
+        }
       }
-    } catch (e) {
+    } catch (e, st) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Error: ${e.toString().replaceAll('Exception: ', '')}'),
-            backgroundColor: Colors.red,
-          ),
-        );
+        if (NetworkErrorHelper.isNetworkError(e)) {
+          NetworkErrorHelper.showOfflineModal(context, onRetry: _handleSave);
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(NetworkErrorHelper.getFriendlyMessage(
+                e,
+                stackTrace: st,
+                context: 'save_quotation',
+                fallbackMessage: 'Unable to save quotation right now. Please try again.',
+              )),
+              backgroundColor: Colors.red,
+            ),
+          );
+        }
       }
     } finally {
       if (mounted) setState(() => _isSaving = false);
@@ -276,7 +331,7 @@ class _CreateQuotationScreenState extends State<CreateQuotationScreen> {
           onPressed: () => Navigator.of(context).pop(),
         ),
         title: Text(
-          'New Quotation',
+          widget.quotationToEdit != null ? 'Edit ${widget.quotationToEdit!.quotationNumber}' : 'New Quotation',
           style: GoogleFonts.plusJakartaSans(
             color: AppConstants.slate900,
             fontWeight: FontWeight.w800,
@@ -593,16 +648,29 @@ class _CreateQuotationScreenState extends State<CreateQuotationScreen> {
                                 Row(
                                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                   children: [
-                                    Text(
-                                      'Item Cost: ${_fmt(item.totalCost)}',
-                                      style: GoogleFonts.plusJakartaSans(fontSize: 11, color: AppConstants.slate600),
+                                    Expanded(
+                                      child: FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        alignment: Alignment.centerLeft,
+                                        child: Text(
+                                          'Item Cost: ${_fmt(item.totalCost)}',
+                                          style: GoogleFonts.plusJakartaSans(fontSize: 11, color: AppConstants.slate600),
+                                        ),
+                                      ),
                                     ),
-                                    Text(
-                                      'Est. Profit: ${_fmt(item.profit)} (${item.profitMarginPercent.toStringAsFixed(1)}%)',
-                                      style: GoogleFonts.plusJakartaSans(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.bold,
-                                        color: item.profit >= 0 ? AppConstants.primaryDark : Colors.red,
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        alignment: Alignment.centerRight,
+                                        child: Text(
+                                          'Est. Profit: ${_fmt(item.profit)} (${item.profitMarginPercent.toStringAsFixed(1)}%)',
+                                          style: GoogleFonts.plusJakartaSans(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.bold,
+                                            color: item.profit >= 0 ? AppConstants.primaryDark : Colors.red,
+                                          ),
+                                        ),
                                       ),
                                     ),
                                   ],
@@ -717,11 +785,21 @@ class _CreateQuotationScreenState extends State<CreateQuotationScreen> {
                         'Your Private Profit: ',
                         style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AppConstants.slate700),
                       ),
-                      Text(
-                        '${_fmt(_totalProfit)} (${_profitMargin.toStringAsFixed(1)}%)',
-                        style: GoogleFonts.plusJakartaSans(fontSize: 12, fontWeight: FontWeight.bold, color: AppConstants.primaryDark),
+                      Expanded(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            '${_fmt(_totalProfit)} (${_profitMargin.toStringAsFixed(1)}%)',
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                              color: AppConstants.primaryDark,
+                            ),
+                          ),
+                        ),
                       ),
-                      const Spacer(),
+                      const SizedBox(width: 4),
                       Text(
                         '(Hidden from Client)',
                         style: GoogleFonts.plusJakartaSans(fontSize: 10, color: AppConstants.slate500, fontStyle: FontStyle.italic),
@@ -732,24 +810,47 @@ class _CreateQuotationScreenState extends State<CreateQuotationScreen> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Subtotal: ${_fmt(_subTotal)}',
-                          style: GoogleFonts.plusJakartaSans(fontSize: 11, color: AppConstants.slate500)),
-                      if (_vatEnabled)
-                        Text('+ VAT: ${_fmt(_vatAmount)}',
-                            style: GoogleFonts.plusJakartaSans(fontSize: 11, color: AppConstants.primaryDark, fontWeight: FontWeight.bold)),
-                    ],
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            'Subtotal: ${_fmt(_subTotal)}',
+                            style: GoogleFonts.plusJakartaSans(fontSize: 11, color: AppConstants.slate500),
+                          ),
+                        ),
+                        if (_vatEnabled)
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              '+ VAT: ${_fmt(_vatAmount)}',
+                              style: GoogleFonts.plusJakartaSans(fontSize: 11, color: AppConstants.primaryDark, fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Text('ESTIMATED QUOTE TOTAL',
-                          style: GoogleFonts.plusJakartaSans(fontSize: 10, fontWeight: FontWeight.bold, color: AppConstants.slate500)),
-                      Text(_fmt(_totalAmount),
-                          style: GoogleFonts.plusJakartaSans(fontSize: 18, fontWeight: FontWeight.w900, color: AppConstants.slate900)),
-                    ],
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text('ESTIMATED QUOTE TOTAL',
+                            style: GoogleFonts.plusJakartaSans(fontSize: 10, fontWeight: FontWeight.bold, color: AppConstants.slate500)),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerRight,
+                          child: Text(
+                            _fmt(_totalAmount),
+                            style: GoogleFonts.plusJakartaSans(fontSize: 18, fontWeight: FontWeight.w900, color: AppConstants.slate900),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),
@@ -766,7 +867,7 @@ class _CreateQuotationScreenState extends State<CreateQuotationScreen> {
                   ),
                   child: _isSaving
                       ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                      : Text('Generate & Save Quotation',
+                      : Text(widget.quotationToEdit != null ? 'Save Changes' : 'Generate & Save Quotation',
                           style: GoogleFonts.plusJakartaSans(fontSize: 15, fontWeight: FontWeight.bold, color: Colors.white)),
                 ),
               ),

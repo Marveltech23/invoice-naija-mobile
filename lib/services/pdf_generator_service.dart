@@ -7,15 +7,23 @@ import 'package:printing/printing.dart';
 import 'package:share_plus/share_plus.dart';
 import '../core/constants.dart';
 import '../models/invoice.dart';
+import '../models/quotation.dart';
+import '../models/receipt.dart';
 import '../models/user_profile.dart';
 
 class PdfGeneratorService {
-  /// Generates the raw PDF bytes for an invoice
+  /// Generates the raw PDF bytes for an invoice (or quotation via labels)
   static Future<Uint8List> generateInvoicePdf({
     required Invoice invoice,
     required UserProfile profile,
+    String documentBadge = 'INVOICE',
+    String recipientHeading = 'BILL TO',
+    String dueDateLabel = 'Due',
+    String totalLabel = 'Total Due',
+    String accentHex = '16A34A',
   }) async {
     final pdf = pw.Document();
+    final currencyCode = invoice.currency.toUpperCase();
 
     pw.ImageProvider? logoImage;
     final logoUrl = invoice.businessLogoUrl ?? profile.logoUrl;
@@ -98,11 +106,11 @@ class PdfGeneratorService {
                       pw.Container(
                         padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                         decoration: pw.BoxDecoration(
-                          color: PdfColor.fromHex('16A34A'),
+                          color: PdfColor.fromHex(accentHex),
                           borderRadius: const pw.BorderRadius.all(pw.Radius.circular(4)),
                         ),
                         child: pw.Text(
-                          'INVOICE',
+                          documentBadge,
                           style: pw.TextStyle(
                             color: PdfColors.white,
                             fontWeight: pw.FontWeight.bold,
@@ -127,7 +135,7 @@ class PdfGeneratorService {
                       if (invoice.dueDate != null) ...[
                         pw.SizedBox(height: 2),
                         pw.Text(
-                          'Due: ${AppConstants.formatDate(invoice.dueDate!)}',
+                          '$dueDateLabel: ${AppConstants.formatDate(invoice.dueDate!)}',
                           style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey700),
                         ),
                       ],
@@ -141,10 +149,10 @@ class PdfGeneratorService {
               pw.SizedBox(height: 16),
 
               // -------------------------------------------------------------
-              // 2. CLIENT "BILL TO" SECTION
+              // 2. CLIENT SECTION
               // -------------------------------------------------------------
               pw.Text(
-                'BILL TO',
+                recipientHeading,
                 style: pw.TextStyle(
                   fontSize: 9,
                   fontWeight: pw.FontWeight.bold,
@@ -209,13 +217,13 @@ class PdfGeneratorService {
                       ),
                       pw.Padding(
                         padding: const pw.EdgeInsets.all(8),
-                        child: pw.Text('UNIT PRICE (NGN)',
+                        child: pw.Text('UNIT PRICE ($currencyCode)',
                             textAlign: pw.TextAlign.right,
                             style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold, color: PdfColor.fromHex('475569'))),
                       ),
                       pw.Padding(
                         padding: const pw.EdgeInsets.all(8),
-                        child: pw.Text('TOTAL (NGN)',
+                        child: pw.Text('TOTAL ($currencyCode)',
                             textAlign: pw.TextAlign.right,
                             style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold, color: PdfColor.fromHex('475569'))),
                       ),
@@ -235,12 +243,12 @@ class PdfGeneratorService {
                         ),
                         pw.Padding(
                           padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 7),
-                          child: pw.Text(invoice.formatAmount(item.unitPrice),
+                          child: pw.Text(AppConstants.formatDocCurrency(item.unitPrice, currency: invoice.currency),
                               textAlign: pw.TextAlign.right, style: const pw.TextStyle(fontSize: 10)),
                         ),
                         pw.Padding(
                           padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 7),
-                          child: pw.Text(invoice.formatAmount(item.total),
+                          child: pw.Text(AppConstants.formatDocCurrency(item.total, currency: invoice.currency),
                               textAlign: pw.TextAlign.right,
                               style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)),
                         ),
@@ -296,17 +304,17 @@ class PdfGeneratorService {
                     flex: 4,
                     child: pw.Column(
                       children: [
-                        _buildTotalRow('Subtotal', invoice.formatAmount(invoice.subTotal)),
+                        _buildTotalRow('Subtotal', AppConstants.formatDocCurrency(invoice.subTotal, currency: invoice.currency)),
                         if (invoice.vatEnabled) ...[
                           pw.SizedBox(height: 4),
-                          _buildTotalRow('VAT (7.5%)', invoice.formatAmount(invoice.vatAmount)),
+                          _buildTotalRow('VAT (7.5%)', AppConstants.formatDocCurrency(invoice.vatAmount, currency: invoice.currency)),
                         ],
                         pw.SizedBox(height: 6),
                         pw.Divider(color: PdfColor.fromHex('CBD5E1')),
                         pw.SizedBox(height: 4),
                         _buildTotalRow(
-                          'Total Due',
-                          invoice.formatAmount(invoice.totalAmount),
+                          totalLabel,
+                          AppConstants.formatDocCurrency(invoice.totalAmount, currency: invoice.currency),
                           isTotal: true,
                         ),
                       ],
@@ -409,4 +417,561 @@ Thank you for your business!
       name: '${invoice.invoiceNumber}.pdf',
     );
   }
+
+  /// Direct download of invoice PDF to phone storage (Downloads directory)
+  static Future<String> downloadInvoicePdf({
+    required Invoice invoice,
+    required UserProfile profile,
+  }) async {
+    final bytes = await generateInvoicePdf(invoice: invoice, profile: profile);
+    final filename = '${invoice.invoiceNumber}.pdf';
+    return await saveFileToPhone(bytes: bytes, filename: filename);
+  }
+
+  /// Generates high-resolution PNG image bytes for an invoice
+  static Future<Uint8List> generateInvoiceImageBytes({
+    required Invoice invoice,
+    required UserProfile profile,
+    double dpi = 200,
+  }) async {
+    final pdfBytes = await generateInvoicePdf(invoice: invoice, profile: profile);
+    await for (final page in Printing.raster(pdfBytes, pages: [0], dpi: dpi)) {
+      return await page.toPng();
+    }
+    throw Exception('Failed to rasterize invoice into image');
+  }
+
+  /// Direct download of invoice image (.png) to phone storage (Downloads directory)
+  static Future<String> downloadInvoiceImage({
+    required Invoice invoice,
+    required UserProfile profile,
+  }) async {
+    final bytes = await generateInvoiceImageBytes(invoice: invoice, profile: profile);
+    final filename = '${invoice.invoiceNumber}.png';
+    return await saveFileToPhone(bytes: bytes, filename: filename);
+  }
+
+  /// Generates the raw PDF bytes for a quotation / estimate
+  static Future<Uint8List> generateQuotationPdf({
+    required Quotation quotation,
+    required UserProfile profile,
+  }) async {
+    final mockInvoice = Invoice(
+      id: quotation.id,
+      invoiceNumber: quotation.quotationNumber,
+      customerName: quotation.customerName,
+      customerId: quotation.customerId,
+      customerPhone: quotation.customerPhone,
+      customerAddress: quotation.customerAddress,
+      items: quotation.items,
+      subTotal: quotation.subTotal,
+      vatEnabled: quotation.vatEnabled,
+      vatAmount: quotation.vatAmount,
+      totalAmount: quotation.totalAmount,
+      currency: quotation.currency,
+      status: quotation.status,
+      dueDate: quotation.validUntil,
+      createdAt: quotation.createdAt,
+      bankName: profile.bankName,
+      accountNumber: profile.accountNumber,
+      accountName: profile.accountName,
+      businessNameSnapshot: profile.businessName,
+      businessLogoUrl: profile.logoUrl,
+      notes: quotation.notes,
+    );
+    return generateInvoicePdf(
+      invoice: mockInvoice,
+      profile: profile,
+      documentBadge: 'PRICE QUOTATION',
+      recipientHeading: 'QUOTATION PREPARED FOR',
+      dueDateLabel: 'Valid Until',
+      totalLabel: 'Estimated Total',
+      accentHex: '16A34A',
+    );
+  }
+
+  /// 1-Click WhatsApp Share with Quotation PDF Attached
+  static Future<void> shareQuotationViaWhatsApp({
+    required Quotation quotation,
+    required UserProfile profile,
+  }) async {
+    final bytes = await generateQuotationPdf(quotation: quotation, profile: profile);
+    final tempDir = await getTemporaryDirectory();
+    final file = File('${tempDir.path}/${quotation.quotationNumber}.pdf');
+    await file.writeAsBytes(bytes);
+
+    final validUntilStr = quotation.validUntil != null
+        ? 'Valid Until: ${AppConstants.formatDate(quotation.validUntil!)}\n'
+        : '';
+
+    final message = '''
+Hello ${quotation.customerName},
+
+Please find attached your price quotation *${quotation.quotationNumber}* for *${quotation.formatAmount(quotation.totalAmount)}*.
+
+Date: ${AppConstants.formatDate(quotation.createdAt)}
+${validUntilStr}Thank you for considering our services!
+— ${profile.businessName ?? 'InvoiceNaija'}
+''';
+
+    await SharePlus.instance.share(
+      ShareParams(
+        files: [XFile(file.path)],
+        text: message,
+        subject: 'Quotation ${quotation.quotationNumber}',
+      ),
+    );
+  }
+
+  /// Direct download of quotation PDF to phone storage (Downloads directory)
+  static Future<String> downloadQuotationPdf({
+    required Quotation quotation,
+    required UserProfile profile,
+  }) async {
+    final bytes = await generateQuotationPdf(quotation: quotation, profile: profile);
+    final filename = '${quotation.quotationNumber}.pdf';
+    return await saveFileToPhone(bytes: bytes, filename: filename);
+  }
+
+  /// Generates high-resolution PNG image bytes for a quotation
+  static Future<Uint8List> generateQuotationImageBytes({
+    required Quotation quotation,
+    required UserProfile profile,
+    double dpi = 200,
+  }) async {
+    final pdfBytes = await generateQuotationPdf(quotation: quotation, profile: profile);
+    await for (final page in Printing.raster(pdfBytes, pages: [0], dpi: dpi)) {
+      return await page.toPng();
+    }
+    throw Exception('Failed to rasterize quotation into image');
+  }
+
+  /// Direct download of quotation image (.png) to phone storage (Downloads directory)
+  static Future<String> downloadQuotationImage({
+    required Quotation quotation,
+    required UserProfile profile,
+  }) async {
+    final bytes = await generateQuotationImageBytes(quotation: quotation, profile: profile);
+    final filename = '${quotation.quotationNumber}.png';
+    return await saveFileToPhone(bytes: bytes, filename: filename);
+  }
+
+  /// Print or Preview Quotation PDF directly in Flutter
+  static Future<void> printQuotation({
+    required Quotation quotation,
+    required UserProfile profile,
+  }) async {
+    final bytes = await generateQuotationPdf(quotation: quotation, profile: profile);
+    await Printing.layoutPdf(
+      onLayout: (PdfPageFormat format) async => bytes,
+      name: '${quotation.quotationNumber}.pdf',
+    );
+  }
+
+  /// Generates the raw PDF bytes for an official payment receipt
+  static Future<Uint8List> generateReceiptPdf({
+    required Receipt receipt,
+    required Invoice invoice,
+    required UserProfile profile,
+  }) async {
+    final pdf = pw.Document();
+
+    pw.ImageProvider? logoImage;
+    final logoUrl = receipt.businessLogoUrl ?? invoice.businessLogoUrl ?? profile.logoUrl;
+    if (logoUrl != null && logoUrl.isNotEmpty) {
+      try {
+        logoImage = await networkImage(logoUrl);
+      } catch (_) {}
+    }
+
+    pdf.addPage(
+      pw.Page(
+        pageFormat: PdfPageFormat.a4,
+        margin: const pw.EdgeInsets.all(36),
+        build: (pw.Context context) {
+          return pw.Column(
+            crossAxisAlignment: pw.CrossAxisAlignment.start,
+            children: [
+              // Header: Brand & Meta
+              pw.Row(
+                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: [
+                  pw.Row(
+                    crossAxisAlignment: pw.CrossAxisAlignment.start,
+                    children: [
+                      if (logoImage != null) ...[
+                        pw.Container(
+                          width: 48,
+                          height: 48,
+                          margin: const pw.EdgeInsets.only(right: 12),
+                          child: pw.ClipRRect(
+                            horizontalRadius: 6,
+                            verticalRadius: 6,
+                            child: pw.Image(logoImage, fit: pw.BoxFit.cover),
+                          ),
+                        ),
+                      ],
+                      pw.Column(
+                        crossAxisAlignment: pw.CrossAxisAlignment.start,
+                        children: [
+                          pw.Text(
+                            profile.businessName ?? receipt.businessNameSnapshot ?? 'Business Name',
+                            style: pw.TextStyle(
+                              fontSize: 18,
+                              fontWeight: pw.FontWeight.bold,
+                              color: PdfColor.fromHex('0F172A'),
+                            ),
+                          ),
+                          if (profile.businessEmail != null) ...[
+                            pw.SizedBox(height: 2),
+                            pw.Text(
+                              profile.businessEmail!,
+                              style: const pw.TextStyle(fontSize: 10, color: PdfColors.grey700),
+                            ),
+                          ],
+                          if (profile.businessPhone != null) ...[
+                            pw.SizedBox(height: 2),
+                            pw.Text(
+                              profile.businessPhone!,
+                              style: const pw.TextStyle(fontSize: 10, color: PdfColors.grey700),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ],
+                  ),
+                  pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.end,
+                    children: [
+                      pw.Container(
+                        padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        decoration: pw.BoxDecoration(
+                          color: PdfColor.fromHex('DCFCE7'),
+                          borderRadius: const pw.BorderRadius.all(pw.Radius.circular(6)),
+                        ),
+                        child: pw.Text(
+                          'OFFICIAL RECEIPT',
+                          style: pw.TextStyle(
+                            fontSize: 12,
+                            fontWeight: pw.FontWeight.bold,
+                            color: PdfColor.fromHex('15803D'),
+                          ),
+                        ),
+                      ),
+                      pw.SizedBox(height: 6),
+                      pw.Text(
+                        receipt.receiptNumber,
+                        style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold, color: PdfColor.fromHex('0F172A')),
+                      ),
+                      pw.SizedBox(height: 2),
+                      pw.Text(
+                        'Invoice Ref: ${receipt.invoiceNumber}',
+                        style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey700),
+                      ),
+                      pw.SizedBox(height: 2),
+                      pw.Text(
+                        'Date: ${AppConstants.formatDate(receipt.paymentDate)}',
+                        style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey700),
+                      ),
+                      pw.SizedBox(height: 2),
+                      pw.Text(
+                        'Method: ${receipt.formattedPaymentMethod}',
+                        style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey700),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+
+              pw.SizedBox(height: 20),
+
+              // Payment Confirmed Stamp Badge
+              pw.Container(
+                width: double.infinity,
+                padding: const pw.EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                decoration: pw.BoxDecoration(
+                  color: PdfColor.fromHex('F0FDF4'),
+                  border: pw.Border.all(color: PdfColor.fromHex('86EFAC'), width: 1.5),
+                  borderRadius: const pw.BorderRadius.all(pw.Radius.circular(8)),
+                ),
+                child: pw.Row(
+                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                  children: [
+                    pw.Text(
+                      'PAYMENT CONFIRMED & RECEIVED',
+                      style: pw.TextStyle(
+                        fontSize: 11,
+                        fontWeight: pw.FontWeight.bold,
+                        color: PdfColor.fromHex('166534'),
+                      ),
+                    ),
+                    pw.Text(
+                      AppConstants.formatDocCurrency(receipt.amount, currency: receipt.currency),
+                      style: pw.TextStyle(
+                        fontSize: 14,
+                        fontWeight: pw.FontWeight.bold,
+                        color: PdfColor.fromHex('166534'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              pw.SizedBox(height: 20),
+
+              // Customer Info
+              pw.Container(
+                padding: const pw.EdgeInsets.all(12),
+                decoration: pw.BoxDecoration(
+                  color: PdfColor.fromHex('F8FAFC'),
+                  borderRadius: const pw.BorderRadius.all(pw.Radius.circular(6)),
+                ),
+                child: pw.Column(
+                  crossAxisAlignment: pw.CrossAxisAlignment.start,
+                  children: [
+                    pw.Text(
+                      'RECEIVED WITH THANKS FROM:',
+                      style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold, color: PdfColor.fromHex('64748B')),
+                    ),
+                    pw.SizedBox(height: 4),
+                    pw.Text(
+                      receipt.customerName,
+                      style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold, color: PdfColor.fromHex('0F172A')),
+                    ),
+                    if (receipt.customerPhone != null && receipt.customerPhone!.isNotEmpty) ...[
+                      pw.SizedBox(height: 2),
+                      pw.Text('Phone: ${receipt.customerPhone!}', style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey700)),
+                    ],
+                    if (receipt.customerAddress != null && receipt.customerAddress!.isNotEmpty) ...[
+                      pw.SizedBox(height: 2),
+                      pw.Text('Address: ${receipt.customerAddress!}', style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey700)),
+                    ],
+                  ],
+                ),
+              ),
+
+              pw.SizedBox(height: 20),
+
+              // Items Table
+              pw.Table(
+                border: pw.TableBorder(
+                  bottom: pw.BorderSide(color: PdfColor.fromHex('E2E8F0'), width: 1),
+                  horizontalInside: pw.BorderSide(color: PdfColor.fromHex('F1F5F9'), width: 1),
+                ),
+                columnWidths: {
+                  0: const pw.FlexColumnWidth(5),
+                  1: const pw.FlexColumnWidth(1.5),
+                  2: const pw.FlexColumnWidth(2.5),
+                  3: const pw.FlexColumnWidth(2.5),
+                },
+                children: [
+                  pw.TableRow(
+                    decoration: pw.BoxDecoration(color: PdfColor.fromHex('F1F5F9')),
+                    children: [
+                      pw.Padding(
+                        padding: const pw.EdgeInsets.all(6),
+                        child: pw.Text('DESCRIPTION', style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold)),
+                      ),
+                      pw.Padding(
+                        padding: const pw.EdgeInsets.all(6),
+                        child: pw.Text('QTY', textAlign: pw.TextAlign.center, style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold)),
+                      ),
+                      pw.Padding(
+                        padding: const pw.EdgeInsets.all(6),
+                        child: pw.Text('PRICE', textAlign: pw.TextAlign.right, style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold)),
+                      ),
+                      pw.Padding(
+                        padding: const pw.EdgeInsets.all(6),
+                        child: pw.Text('TOTAL', textAlign: pw.TextAlign.right, style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold)),
+                      ),
+                    ],
+                  ),
+                  ...receipt.items.map((item) {
+                    return pw.TableRow(
+                      children: [
+                        pw.Padding(
+                          padding: const pw.EdgeInsets.all(6),
+                          child: pw.Text(item.description, style: const pw.TextStyle(fontSize: 9)),
+                        ),
+                        pw.Padding(
+                          padding: const pw.EdgeInsets.all(6),
+                          child: pw.Text('${item.quantity}', textAlign: pw.TextAlign.center, style: const pw.TextStyle(fontSize: 9)),
+                        ),
+                        pw.Padding(
+                          padding: const pw.EdgeInsets.all(6),
+                          child: pw.Text(AppConstants.formatDocCurrency(item.unitPrice, currency: receipt.currency), textAlign: pw.TextAlign.right, style: const pw.TextStyle(fontSize: 9)),
+                        ),
+                        pw.Padding(
+                          padding: const pw.EdgeInsets.all(6),
+                          child: pw.Text(AppConstants.formatDocCurrency(item.total, currency: receipt.currency), textAlign: pw.TextAlign.right, style: const pw.TextStyle(fontSize: 9)),
+                        ),
+                      ],
+                    );
+                  }),
+                ],
+              ),
+
+              pw.SizedBox(height: 16),
+
+              // Summary
+              pw.Row(
+                mainAxisAlignment: pw.MainAxisAlignment.end,
+                children: [
+                  pw.Container(
+                    width: 220,
+                    child: pw.Column(
+                      children: [
+                        _buildTotalRow('Total Invoiced', AppConstants.formatDocCurrency(invoice.totalAmount, currency: receipt.currency)),
+                        pw.SizedBox(height: 4),
+                        _buildTotalRow('Amount Paid', AppConstants.formatDocCurrency(receipt.amount, currency: receipt.currency), isTotal: true),
+                        pw.SizedBox(height: 4),
+                        _buildTotalRow(
+                          'Balance Remaining',
+                          AppConstants.formatDocCurrency(
+                            (invoice.totalAmount - receipt.amount).clamp(0.0, double.infinity),
+                            currency: receipt.currency,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+
+              pw.Spacer(),
+
+              // Footer
+              pw.Divider(color: PdfColor.fromHex('CBD5E1')),
+              pw.Row(
+                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                children: [
+                  pw.Text('Thank you for your prompt payment!', style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey600)),
+                  pw.Text('Generated electronically via InvoiceNaija', style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey500)),
+                ],
+              ),
+            ],
+          );
+        },
+      ),
+    );
+
+    return pdf.save();
+  }
+
+  /// Direct download of receipt PDF to phone storage (Downloads directory)
+  static Future<String> downloadReceiptPdf({
+    required Receipt receipt,
+    required Invoice invoice,
+    required UserProfile profile,
+  }) async {
+    final bytes = await generateReceiptPdf(receipt: receipt, invoice: invoice, profile: profile);
+    final filename = '${receipt.receiptNumber}.pdf';
+    return await saveFileToPhone(bytes: bytes, filename: filename);
+  }
+
+  /// Generates high-resolution PNG image bytes for a receipt
+  static Future<Uint8List> generateReceiptImageBytes({
+    required Receipt receipt,
+    required Invoice invoice,
+    required UserProfile profile,
+    double dpi = 200,
+  }) async {
+    final pdfBytes = await generateReceiptPdf(receipt: receipt, invoice: invoice, profile: profile);
+    await for (final page in Printing.raster(pdfBytes, pages: [0], dpi: dpi)) {
+      return await page.toPng();
+    }
+    throw Exception('Failed to rasterize receipt into image');
+  }
+
+  /// Direct download of receipt image (.png) to phone storage (Downloads directory)
+  static Future<String> downloadReceiptImage({
+    required Receipt receipt,
+    required Invoice invoice,
+    required UserProfile profile,
+  }) async {
+    final bytes = await generateReceiptImageBytes(receipt: receipt, invoice: invoice, profile: profile);
+    final filename = '${receipt.receiptNumber}.png';
+    return await saveFileToPhone(bytes: bytes, filename: filename);
+  }
+
+  /// Print or Preview Receipt PDF directly in Flutter
+  static Future<void> printReceipt({
+    required Receipt receipt,
+    required Invoice invoice,
+    required UserProfile profile,
+  }) async {
+    final bytes = await generateReceiptPdf(receipt: receipt, invoice: invoice, profile: profile);
+    await Printing.layoutPdf(
+      onLayout: (PdfPageFormat format) async => bytes,
+      name: '${receipt.receiptNumber}.pdf',
+    );
+  }
+
+  /// Share Receipt via WhatsApp
+  static Future<void> shareReceiptViaWhatsApp({
+    required Receipt receipt,
+    required Invoice invoice,
+    required UserProfile profile,
+  }) async {
+    final bytes = await generateReceiptPdf(receipt: receipt, invoice: invoice, profile: profile);
+    final tempDir = await getTemporaryDirectory();
+    final file = File('${tempDir.path}/${receipt.receiptNumber}.pdf');
+    await file.writeAsBytes(bytes);
+
+    final message = '''
+Hello ${receipt.customerName},
+
+Thank you for your payment! Please find attached your official payment receipt *${receipt.receiptNumber}* for *${receipt.formatAmount(receipt.amount)}*.
+
+Invoice Ref: ${receipt.invoiceNumber}
+Date: ${AppConstants.formatDate(receipt.paymentDate)}
+Status: PAID IN FULL
+
+Thank you for your business!
+— ${profile.businessName ?? receipt.businessNameSnapshot ?? 'InvoiceNaija'}
+''';
+
+    await SharePlus.instance.share(
+      ShareParams(
+        files: [XFile(file.path)],
+        text: message,
+        subject: 'Payment Receipt ${receipt.receiptNumber}',
+      ),
+    );
+  }
+
+  /// Generic phone storage saver (saves directly to Downloads folder on Android)
+  static Future<String> saveFileToPhone({
+    required Uint8List bytes,
+    required String filename,
+  }) async {
+    try {
+      Directory? targetDir;
+      if (Platform.isAndroid) {
+        final publicDownload = Directory('/storage/emulated/0/Download');
+        if (await publicDownload.exists()) {
+          targetDir = publicDownload;
+        } else {
+          targetDir = await getExternalStorageDirectory();
+        }
+      }
+      targetDir ??= await getApplicationDocumentsDirectory();
+
+      final file = File('${targetDir.path}/$filename');
+      await file.writeAsBytes(bytes);
+      return file.path;
+    } catch (_) {
+      final appDir = await getApplicationDocumentsDirectory();
+      final file = File('${appDir.path}/$filename');
+      await file.writeAsBytes(bytes);
+      return file.path;
+    }
+  }
+
+  /// Backward-compatible alias for saveFileToPhone
+  static Future<String> savePdfToPhone({
+    required Uint8List bytes,
+    required String filename,
+  }) => saveFileToPhone(bytes: bytes, filename: filename);
 }

@@ -1,9 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../core/constants.dart';
+import '../models/invoice.dart';
 import '../models/user_profile.dart';
+import '../models/workspace_team.dart';
 import '../services/supabase_service.dart';
+import '../services/workspace_service.dart';
+import '../services/local_cache_service.dart';
+import '../services/notification_service.dart';
+import '../services/reconciliation_service.dart';
+import '../widgets/network_error_dialog.dart';
 import 'login_screen.dart';
+import 'pending_reconciliation_screen.dart';
+import 'team_workspace_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -14,8 +23,12 @@ class ProfileScreen extends StatefulWidget {
 
 class _ProfileScreenState extends State<ProfileScreen> {
   UserProfile? _profile;
+  WorkspaceSummary? _activeWorkspace;
+  List<Invoice> _invoices = [];
   bool _loading = true;
   bool _saving = false;
+  bool _notificationsEnabled = true;
+  bool _sendingTestAlert = false;
 
   final _formKey = GlobalKey<FormState>();
   final _businessNameController = TextEditingController();
@@ -31,11 +44,28 @@ class _ProfileScreenState extends State<ProfileScreen> {
   @override
   void initState() {
     super.initState();
-    _loadProfile();
+    WeeklyReconciliationService.auditVersion.addListener(_onAuditVersionChanged);
+    _notificationsEnabled = LocalCacheService.getNotificationsEnabled();
+    _invoices = LocalCacheService.getCachedInvoices();
+    final cached = LocalCacheService.getCachedUserProfile();
+    if (cached != null) {
+      _profile = cached;
+      _loading = false;
+      _populateFields(cached);
+    }
+    _loadProfile(silent: cached != null);
+  }
+
+  void _onAuditVersionChanged() {
+    if (!mounted) return;
+    setState(() {
+      _invoices = LocalCacheService.getCachedInvoices();
+    });
   }
 
   @override
   void dispose() {
+    WeeklyReconciliationService.auditVersion.removeListener(_onAuditVersionChanged);
     _businessNameController.dispose();
     _phoneController.dispose();
     _emailController.dispose();
@@ -48,25 +78,131 @@ class _ProfileScreenState extends State<ProfileScreen> {
     super.dispose();
   }
 
-  Future<void> _loadProfile() async {
-    setState(() => _loading = true);
-    final profile = await SupabaseService.getUserProfile();
+  void _populateFields(UserProfile profile) {
+    _businessNameController.text = profile.businessName ?? '';
+    _phoneController.text = profile.businessPhone ?? '';
+    _emailController.text = profile.businessEmail ?? profile.email;
+    _addressController.text = profile.businessAddress ?? '';
+    _logoUrlController.text = profile.logoUrl ?? '';
+    _taxIdController.text = profile.taxId ?? '';
+    _bankNameController.text = profile.bankName ?? '';
+    _accountNameController.text = profile.accountName ?? '';
+    _accountNumberController.text = profile.accountNumber ?? '';
+  }
+
+  Future<void> _loadProfile({bool silent = false}) async {
+    if (!silent) setState(() => _loading = true);
+    final results = await Future.wait([
+      SupabaseService.getUserProfile(),
+      SupabaseService.getInvoices(),
+      WorkspaceService.getActiveWorkspace().catchError((_) => null),
+    ]);
     if (mounted) {
+      final profile = results[0] as UserProfile?;
+      final invoices = results[1] as List<Invoice>;
+      final workspace = results[2] as WorkspaceSummary?;
       setState(() {
         _profile = profile;
+        _invoices = invoices;
+        _activeWorkspace = workspace;
+        _notificationsEnabled = LocalCacheService.getNotificationsEnabled();
         _loading = false;
         if (profile != null) {
-          _businessNameController.text = profile.businessName ?? '';
-          _phoneController.text = profile.businessPhone ?? '';
-          _emailController.text = profile.businessEmail ?? profile.email;
-          _addressController.text = profile.businessAddress ?? '';
-          _logoUrlController.text = profile.logoUrl ?? '';
-          _taxIdController.text = profile.taxId ?? '';
-          _bankNameController.text = profile.bankName ?? '';
-          _accountNameController.text = profile.accountName ?? '';
-          _accountNumberController.text = profile.accountNumber ?? '';
+          _populateFields(profile);
         }
       });
+    }
+  }
+
+  Future<void> _openTeamWorkspace() async {
+    final switched = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => const TeamWorkspaceScreen()),
+    );
+    if (mounted) {
+      _loadProfile(silent: switched != true);
+    }
+  }
+
+  Future<void> _toggleNotifications(bool enabled) async {
+    setState(() => _notificationsEnabled = enabled);
+    await LocalCacheService.setNotificationsEnabled(enabled);
+    final userId = SupabaseService.currentUser?.id ?? '';
+    if (enabled) {
+      await InvoiceNotificationService.requestPermissions();
+      if (userId.isNotEmpty) {
+        await InvoiceNotificationService.syncInvoiceNotifications(
+          invoices: _invoices,
+          userId: userId,
+        );
+      }
+    } else {
+      await InvoiceNotificationService.cancelAllScheduled();
+    }
+  }
+
+  Future<void> _runPendingCheckNow() async {
+    final userId = SupabaseService.currentUser?.id ?? '';
+    final eval = WeeklyReconciliationService.evaluateForUser(
+      userId: userId,
+      invoices: _invoices,
+    );
+    final pendingList = <Invoice>[
+      ...eval.dueOrOverdueInvoices,
+      ...eval.otherPendingInvoices,
+    ];
+
+    if (pendingList.isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('✅ All invoices are paid! Nothing pending to check.'),
+            backgroundColor: AppConstants.primary,
+          ),
+        );
+      }
+      return;
+    }
+
+    final updated = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => PendingReconciliationScreen(
+          invoicesToReview: pendingList,
+          isForced: false,
+          isWeeklyAudit: true,
+          headline: 'Weekly Record Check',
+          reason:
+              'Review your pending invoices and confirm which ones have been paid to keep your records up to date.',
+          profile: _profile,
+        ),
+      ),
+    );
+    if (updated == true && mounted) {
+      _loadProfile(silent: true);
+    }
+  }
+
+  Future<void> _sendTestAlert() async {
+    setState(() => _sendingTestAlert = true);
+    try {
+      final userId = SupabaseService.currentUser?.id ?? '';
+      final eval = WeeklyReconciliationService.evaluateForUser(
+        userId: userId,
+        invoices: _invoices,
+      );
+      await InvoiceNotificationService.sendTestNotification(
+        dueCount: eval.dueCount,
+        totalPendingCount: eval.totalUnpaidCount,
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('🔔 Notification sent! Check your phone notification tray.'),
+            backgroundColor: AppConstants.primary,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _sendingTestAlert = false);
     }
   }
 
@@ -96,14 +232,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
         );
         _loadProfile();
       }
-    } catch (e) {
+    } catch (e, st) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Failed to update profile: $e'),
-            backgroundColor: Colors.red,
-          ),
-        );
+        if (NetworkErrorHelper.isNetworkError(e)) {
+          NetworkErrorHelper.showOfflineModal(context, onRetry: _saveProfile);
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(NetworkErrorHelper.getFriendlyMessage(
+                e,
+                stackTrace: st,
+                context: 'update_business_profile',
+                fallbackMessage: 'Unable to update your profile right now. Please try again.',
+              )),
+              backgroundColor: Colors.red,
+            ),
+          );
+        }
       }
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -188,6 +333,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     _buildSubscriptionCard(),
+                    const SizedBox(height: 20),
+                    _buildTeamWorkspaceCard(),
+                    const SizedBox(height: 20),
+                    _buildWeeklyAuditAndAlertsCard(),
                     const SizedBox(height: 20),
                     _buildBusinessInfoSection(),
                     const SizedBox(height: 20),
@@ -290,6 +439,339 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ),
             ),
           ],
+          const SizedBox(height: 16),
+          SizedBox(
+            width: double.infinity,
+            height: 44,
+            child: ElevatedButton.icon(
+              onPressed: () => AppConstants.launchWebPricing(),
+              icon: const Icon(Icons.open_in_new_rounded, size: 16, color: Colors.white),
+              label: Text(
+                isUnlimited ? 'Manage Subscription on Web' : 'Upgrade Plan / Buy Units ↗',
+                style: GoogleFonts.plusJakartaSans(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 13,
+                  color: Colors.white,
+                ),
+              ),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: isUnlimited ? const Color(0xFF334155) : const Color(0xFF0F172A),
+                elevation: 0,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTeamWorkspaceCard() {
+    final wsName = _activeWorkspace?.businessName ?? _profile?.businessName ?? 'Your Business Workspace';
+    final roleLabel = _activeWorkspace?.displayRole ?? 'Owner';
+
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppConstants.slate200),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.groups_rounded, color: AppConstants.primary, size: 22),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Team Workspace & Staff',
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: AppConstants.slate900,
+                  ),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: AppConstants.primaryLight,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  roleLabel.toUpperCase(),
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                    color: AppConstants.primaryDark,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Active workspace: $wsName. Invite staff, manage roles, or switch between company workspaces.',
+            style: GoogleFonts.plusJakartaSans(
+              fontSize: 12,
+              color: AppConstants.slate500,
+            ),
+          ),
+          const SizedBox(height: 14),
+          SizedBox(
+            width: double.infinity,
+            height: 44,
+            child: ElevatedButton.icon(
+              onPressed: _openTeamWorkspace,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppConstants.slate900,
+                foregroundColor: Colors.white,
+                elevation: 0,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              ),
+              icon: const Icon(Icons.manage_accounts_rounded, size: 18),
+              label: Text(
+                'Manage Team & Workspaces',
+                style: GoogleFonts.plusJakartaSans(fontSize: 13, fontWeight: FontWeight.w800),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildWeeklyAuditAndAlertsCard() {
+    final userId = SupabaseService.currentUser?.id ?? '';
+    final eval = WeeklyReconciliationService.evaluateForUser(
+      userId: userId,
+      invoices: _invoices,
+    );
+    final lastAuditText = eval.lastAuditAt != null
+        ? AppConstants.formatDate(eval.lastAuditAt!)
+        : 'Not completed yet';
+    final nextCheckText = AppConstants.formatDate(eval.nextAuditDueAt);
+
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppConstants.slate200),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.notifications_active_rounded,
+                  color: AppConstants.primary, size: 20),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Weekly Record Check & Alerts',
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: AppConstants.slate900,
+                  ),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: eval.isRequired
+                      ? const Color(0xFFFEF2F2)
+                      : const Color(0xFFDCFCE7),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  eval.isRequired ? 'ACTION NEEDED' : 'VERIFIED',
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                    color: eval.isRequired
+                        ? const Color(0xFFDC2626)
+                        : AppConstants.primaryDark,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Get notified when pending invoices reach their due date and enforce a weekly Paid/Pending record audit.',
+            style: GoogleFonts.plusJakartaSans(
+              fontSize: 12,
+              color: AppConstants.slate500,
+            ),
+          ),
+          const Divider(height: 22, color: AppConstants.slate200),
+          Row(
+            children: [
+              Expanded(
+                child: _buildAuditMiniMetric(
+                  'Due / Overdue',
+                  '${eval.dueCount}',
+                  eval.dueCount > 0 ? const Color(0xFFDC2626) : AppConstants.slate900,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _buildAuditMiniMetric(
+                  'Total Pending',
+                  '${eval.totalUnpaidCount}',
+                  AppConstants.slate900,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'Last check: $lastAuditText',
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 11,
+                  color: AppConstants.slate600,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              Text(
+                'Next check: $nextCheckText',
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 11,
+                  color: AppConstants.primaryDark,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            decoration: BoxDecoration(
+              color: AppConstants.slate50,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: AppConstants.slate200),
+            ),
+            child: SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              activeThumbColor: AppConstants.primary,
+              title: Text(
+                'Due-Date & Weekly Phone Alerts',
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: AppConstants.slate900,
+                ),
+              ),
+              subtitle: Text(
+                'Notify when invoice due dates arrive & every week',
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 11,
+                  color: AppConstants.slate500,
+                ),
+              ),
+              value: _notificationsEnabled,
+              onChanged: _toggleNotifications,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: SizedBox(
+                  height: 44,
+                  child: ElevatedButton.icon(
+                    onPressed: _runPendingCheckNow,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppConstants.primary,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                    icon: const Icon(Icons.fact_check_rounded, size: 17),
+                    label: Text(
+                      'Check Now',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: SizedBox(
+                  height: 44,
+                  child: OutlinedButton.icon(
+                    onPressed: _sendingTestAlert ? null : _sendTestAlert,
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppConstants.slate800,
+                      side: const BorderSide(color: AppConstants.slate300),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                    icon: _sendingTestAlert
+                        ? const SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.notifications_none_rounded, size: 17),
+                    label: Text(
+                      'Test Alert',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAuditMiniMetric(String label, String value, Color valueColor) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: AppConstants.slate50,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppConstants.slate200),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: GoogleFonts.plusJakartaSans(
+              fontSize: 11,
+              color: AppConstants.slate500,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            value,
+            style: GoogleFonts.plusJakartaSans(
+              fontSize: 18,
+              fontWeight: FontWeight.w900,
+              color: valueColor,
+            ),
+          ),
         ],
       ),
     );

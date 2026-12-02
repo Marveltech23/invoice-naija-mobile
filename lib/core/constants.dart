@@ -1,9 +1,24 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 class AppConstants {
   static const String appName = 'InvoiceNaija';
   static const String appTagline = 'Modern Invoicing for Nigerian Businesses';
+
+  // Web App & Pricing URLs
+  static const String webBaseUrl = 'https://www.invoicenaijaapp.com';
+  static const String webPricingUrl = 'https://www.invoicenaijaapp.com/pricing';
+
+  /// Redirect user to the web application pricing / billing page
+  static Future<bool> launchWebPricing() async {
+    final uri = Uri.parse(webPricingUrl);
+    try {
+      return await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      return false;
+    }
+  }
 
   // Supabase Configuration (Connecting to existing InvoiceNaija database)
   static const String supabaseUrl = 'https://ulzrmihrbavxupqpxgch.supabase.co';
@@ -62,6 +77,17 @@ class AppConstants {
 
   static String formatCurrency(num amount, {String currency = 'NGN'}) {
     final symbol = getCurrencySymbol(currency);
+    final formatter = NumberFormat.currency(
+      symbol: symbol,
+      decimalDigits: amount % 1 == 0 ? 0 : 2,
+    );
+    return formatter.format(amount);
+  }
+
+  /// Safe currency formatter for PDF / Image generation with Type-1 fonts
+  static String formatDocCurrency(num amount, {String currency = 'NGN'}) {
+    final code = currency.toUpperCase();
+    final symbol = code == 'NGN' ? 'NGN ' : getCurrencySymbol(currency);
     final formatter = NumberFormat.currency(
       symbol: symbol,
       decimalDigits: amount % 1 == 0 ? 0 : 2,

@@ -1,0 +1,367 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:timezone/data/latest_all.dart' as tz_data;
+import 'package:timezone/timezone.dart' as tz;
+import '../core/constants.dart';
+import '../models/invoice.dart';
+import 'local_cache_service.dart';
+import 'reconciliation_service.dart';
+
+/// Manages native local notifications for:
+/// 1. Pending invoices whose due date has arrived or passed.
+/// 2. Scheduled due-date alerts (9:00 AM on each invoice's due date).
+/// 3. Weekly mandatory record-check reminders to keep bookkeeping accurate.
+class InvoiceNotificationService {
+  static final FlutterLocalNotificationsPlugin _plugin =
+      FlutterLocalNotificationsPlugin();
+
+  static bool _initialized = false;
+
+  /// Emits payload strings when a user taps a notification (foreground, background, or cold start).
+  static final ValueNotifier<String?> tappedPayload = ValueNotifier<String?>(null);
+
+  static const String _dueChannelId = 'invoice_due_alerts';
+  static const String _dueChannelName = 'Due & Overdue Invoices';
+  static const String _dueChannelDesc =
+      'Alerts when pending invoices reach their payment due date.';
+
+  static const String _weeklyChannelId = 'weekly_record_audit';
+  static const String _weeklyChannelName = 'Weekly Record Check';
+  static const String _weeklyChannelDesc =
+      'Weekly reminders to verify pending invoices and confirm paid vs unpaid records.';
+
+  static const int _immediateDueNotifId = 1001;
+  static const int _weeklyAuditNotifId = 1002;
+  static const int _testNotifId = 1003;
+  static const int _scheduledDueBaseId = 2000;
+  static const int _maxScheduledInvoiceAlerts = 20;
+
+  static Future<void> init() async {
+    if (_initialized) return;
+
+    try {
+      tz_data.initializeTimeZones();
+      _configureLocalTimezone();
+    } catch (_) {}
+
+    const androidSettings = AndroidInitializationSettings('@drawable/ic_stat_invoice');
+    const darwinSettings = DarwinInitializationSettings(
+      requestAlertPermission: false,
+      requestBadgePermission: false,
+      requestSoundPermission: false,
+    );
+
+    const initSettings = InitializationSettings(
+      android: androidSettings,
+      iOS: darwinSettings,
+      macOS: darwinSettings,
+    );
+
+    try {
+      await _plugin.initialize(
+        settings: initSettings,
+        onDidReceiveNotificationResponse: (NotificationResponse response) {
+          if (response.payload != null && response.payload!.isNotEmpty) {
+            tappedPayload.value = response.payload;
+          } else {
+            tappedPayload.value = 'weekly_audit';
+          }
+        },
+      );
+
+      // Check if the app was launched cold by tapping a notification
+      final launchDetails = await _plugin.getNotificationAppLaunchDetails();
+      if (launchDetails != null && launchDetails.didNotificationLaunchApp) {
+        final payload = launchDetails.notificationResponse?.payload;
+        tappedPayload.value =
+            (payload != null && payload.isNotEmpty) ? payload : 'weekly_audit';
+      }
+
+      _initialized = true;
+    } catch (e) {
+      debugPrint('InvoiceNotificationService.init skipped: $e');
+    }
+  }
+
+  /// Resolves a timezone location matching the device's local UTC offset safely
+  /// without requiring an extra native timezone channel plugin.
+  static void _configureLocalTimezone() {
+    final now = DateTime.now();
+    final offset = now.timeZoneOffset;
+
+    // Fast path for Nigeria / West Africa Time (UTC+1)
+    if (offset.inHours == 1 && offset.inMinutes == 60) {
+      try {
+        tz.setLocalLocation(tz.getLocation('Africa/Lagos'));
+        return;
+      } catch (_) {}
+    }
+
+    for (final location in tz.timeZoneDatabase.locations.values) {
+      if (location.currentTimeZone.offset == offset) {
+        tz.setLocalLocation(location);
+        return;
+      }
+    }
+    tz.setLocalLocation(tz.UTC);
+  }
+
+  /// Requests Android 13+ / iOS notification permissions cleanly.
+  static Future<bool> requestPermissions() async {
+    if (!_initialized) await init();
+    try {
+      if (defaultTargetPlatform == TargetPlatform.android) {
+        final android = _plugin.resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin>();
+        final granted = await android?.requestNotificationsPermission();
+        return granted ?? true;
+      } else if (defaultTargetPlatform == TargetPlatform.iOS) {
+        final ios = _plugin.resolvePlatformSpecificImplementation<
+            IOSFlutterLocalNotificationsPlugin>();
+        final granted = await ios?.requestPermissions(
+          alert: true,
+          badge: true,
+          sound: true,
+        );
+        return granted ?? true;
+      }
+    } catch (e) {
+      debugPrint('Permission request error: $e');
+    }
+    return false;
+  }
+
+  static NotificationDetails _dueNotificationDetails({String? bigText}) {
+    return NotificationDetails(
+      android: AndroidNotificationDetails(
+        _dueChannelId,
+        _dueChannelName,
+        channelDescription: _dueChannelDesc,
+        importance: Importance.max,
+        priority: Priority.high,
+        icon: '@drawable/ic_stat_invoice',
+        color: AppConstants.primary,
+        styleInformation:
+            bigText != null ? BigTextStyleInformation(bigText) : null,
+      ),
+      iOS: const DarwinNotificationDetails(
+        presentAlert: true,
+        presentBadge: true,
+        presentSound: true,
+      ),
+    );
+  }
+
+  static NotificationDetails _weeklyNotificationDetails({String? bigText}) {
+    return NotificationDetails(
+      android: AndroidNotificationDetails(
+        _weeklyChannelId,
+        _weeklyChannelName,
+        channelDescription: _weeklyChannelDesc,
+        importance: Importance.high,
+        priority: Priority.high,
+        icon: '@drawable/ic_stat_invoice',
+        color: AppConstants.primary,
+        styleInformation:
+            bigText != null ? BigTextStyleInformation(bigText) : null,
+      ),
+      iOS: const DarwinNotificationDetails(
+        presentAlert: true,
+        presentBadge: true,
+        presentSound: true,
+      ),
+    );
+  }
+
+  /// Synchronizes immediate due-date alerts, upcoming due-date schedules,
+  /// and the weekly mandatory bookkeeping check notification.
+  static Future<void> syncInvoiceNotifications({
+    required List<Invoice> invoices,
+    required String userId,
+    bool forceImmediateDueAlert = false,
+  }) async {
+    if (!_initialized) await init();
+    if (!_initialized) return;
+
+    if (!LocalCacheService.getNotificationsEnabled()) {
+      await cancelAllScheduled();
+      return;
+    }
+
+    final now = DateTime.now();
+    final result = WeeklyReconciliationService.evaluateForUser(
+      userId: userId,
+      invoices: invoices,
+      now: now,
+    );
+
+    // 1. Clear old scheduled per-invoice & weekly notifications before rescheduling
+    await cancelAllScheduled();
+
+    final unpaid = invoices.where((i) => !i.isPaid).toList();
+    if (unpaid.isEmpty) {
+      await _plugin.cancel(id: _immediateDueNotifId);
+      return;
+    }
+
+    // 2. Immediate system notification if any pending invoice has reached its due date
+    if (result.dueOrOverdueInvoices.isNotEmpty) {
+      final todayKey =
+          '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+      final dueIds = result.dueOrOverdueInvoices.map((i) => i.id).toList()..sort();
+      final signature = '$todayKey:${dueIds.join(",")}';
+      final lastSig = LocalCacheService.getLastDueNotifiedSignature(userId);
+
+      if (forceImmediateDueAlert || lastSig != signature) {
+        final first = result.dueOrOverdueInvoices.first;
+        final dueCount = result.dueOrOverdueInvoices.length;
+        final totalAmt = AppConstants.formatCurrency(
+          result.dueTotalAmount,
+          currency: first.currency,
+        );
+
+        final title = dueCount == 1
+            ? 'Pending Invoice Due: ${first.invoiceNumber}'
+            : '$dueCount Pending Invoices Reached Due Date';
+
+        final body = dueCount == 1
+            ? '${first.customerName} (${first.formatAmount(first.balanceDue > 0 ? first.balanceDue : first.totalAmount)}) is due. Tap to confirm Paid or Still Pending.'
+            : '${first.invoiceNumber} (${first.customerName}) and ${dueCount - 1} other${dueCount - 1 == 1 ? '' : 's'} totaling $totalAmt need status confirmation.';
+
+        try {
+          await _plugin.show(
+            id: _immediateDueNotifId,
+            title: title,
+            body: body,
+            notificationDetails: _dueNotificationDetails(bigText: body),
+            payload: 'due_invoices',
+          );
+          await LocalCacheService.setLastDueNotifiedSignature(userId, signature);
+        } catch (e) {
+          debugPrint('Failed showing due notification: $e');
+        }
+      }
+    }
+
+    // 3. Schedule 9:00 AM due-date alerts for upcoming pending invoices
+    final upcoming = result.otherPendingInvoices
+        .take(_maxScheduledInvoiceAlerts)
+        .toList();
+
+    for (var i = 0; i < upcoming.length; i++) {
+      final inv = upcoming[i];
+      final due = WeeklyReconciliationService.effectiveDueDate(inv);
+      final scheduled = tz.TZDateTime(
+        tz.local,
+        due.year,
+        due.month,
+        due.day,
+        9,
+        0,
+      );
+      if (!scheduled.isAfter(tz.TZDateTime.now(tz.local))) continue;
+
+      final body =
+          '${inv.customerName} (${inv.formatAmount(inv.balanceDue > 0 ? inv.balanceDue : inv.totalAmount)}) is due today. Confirm if Paid or Still Pending.';
+
+      try {
+        await _plugin.zonedSchedule(
+          id: _scheduledDueBaseId + i,
+          title: 'Invoice Due Today: ${inv.invoiceNumber}',
+          body: body,
+          scheduledDate: scheduled,
+          notificationDetails: _dueNotificationDetails(bigText: body),
+          androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+          payload: 'due_invoice:${inv.id}',
+        );
+      } catch (e) {
+        debugPrint('Failed scheduling due alert for ${inv.invoiceNumber}: $e');
+      }
+    }
+
+    // 4. Schedule mandatory weekly record-check reminder (7 days from last audit, repeating weekly)
+    final nextCheckBase = result.nextAuditDueAt.isAfter(now)
+        ? result.nextAuditDueAt
+        : now.add(const Duration(days: 7));
+
+    var weeklyTime = tz.TZDateTime(
+      tz.local,
+      nextCheckBase.year,
+      nextCheckBase.month,
+      nextCheckBase.day,
+      9,
+      0,
+    );
+    if (!weeklyTime.isAfter(tz.TZDateTime.now(tz.local))) {
+      weeklyTime = tz.TZDateTime.now(tz.local).add(const Duration(days: 7));
+    }
+
+    final weeklyBody =
+        'Time for your weekly bookkeeping audit! You have ${unpaid.length} pending invoice${unpaid.length == 1 ? '' : 's'} to confirm as Paid or Still Pending.';
+
+    try {
+      await _plugin.zonedSchedule(
+        id: _weeklyAuditNotifId,
+        title: 'Weekly Invoice Record Check Required',
+        body: weeklyBody,
+        scheduledDate: weeklyTime,
+        notificationDetails: _weeklyNotificationDetails(bigText: weeklyBody),
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        matchDateTimeComponents: DateTimeComponents.dayOfWeekAndTime,
+        payload: 'weekly_audit',
+      );
+    } catch (e) {
+      debugPrint('Failed scheduling weekly notification: $e');
+    }
+  }
+
+  /// Sends an immediate test notification so the user can verify phone alerts anytime from Settings.
+  static Future<bool> sendTestNotification({
+    required int dueCount,
+    required int totalPendingCount,
+  }) async {
+    final permitted = await requestPermissions();
+    if (!_initialized) return false;
+
+    final title = dueCount > 0
+        ? '$dueCount Pending Invoice${dueCount == 1 ? '' : 's'} Due — Confirm Now'
+        : 'Weekly Invoice Record Check Reminder';
+
+    final body = dueCount > 0
+        ? 'You have $dueCount invoice${dueCount == 1 ? '' : 's'} past/at due date ($totalPendingCount total pending). Tap to confirm Paid or Still Pending.'
+        : totalPendingCount > 0
+            ? 'Weekly bookkeeping check: Review your $totalPendingCount pending invoice${totalPendingCount == 1 ? '' : 's'} to keep records accurate.'
+            : 'Notifications are active! You will be alerted whenever a pending invoice hits its due date and for your weekly record check.';
+
+    try {
+      await _plugin.show(
+        id: _testNotifId,
+        title: title,
+        body: body,
+        notificationDetails: _dueNotificationDetails(bigText: body),
+        payload: 'weekly_audit',
+      );
+      return permitted;
+    } catch (e) {
+      debugPrint('Test notification error: $e');
+      return false;
+    }
+  }
+
+  static Future<void> cancelAllScheduled() async {
+    if (!_initialized) return;
+    try {
+      await _plugin.cancel(id: _weeklyAuditNotifId);
+      for (var i = 0; i < _maxScheduledInvoiceAlerts; i++) {
+        await _plugin.cancel(id: _scheduledDueBaseId + i);
+      }
+    } catch (_) {}
+  }
+
+  static Future<void> cancelAll() async {
+    if (!_initialized) return;
+    try {
+      await _plugin.cancelAll();
+    } catch (_) {}
+  }
+}

@@ -1,0 +1,388 @@
+import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
+import '../core/constants.dart';
+import '../models/invoice.dart';
+import '../models/user_profile.dart';
+import '../services/supabase_service.dart';
+import '../services/local_cache_service.dart';
+import 'create_invoice_screen.dart';
+import 'invoice_detail_screen.dart';
+
+class InvoicesScreen extends StatefulWidget {
+  const InvoicesScreen({super.key});
+
+  @override
+  State<InvoicesScreen> createState() => _InvoicesScreenState();
+}
+
+class _InvoicesScreenState extends State<InvoicesScreen> {
+  UserProfile? _profile;
+  List<Invoice> _invoices = [];
+  bool _isLoading = true;
+  String _searchQuery = '';
+  String _statusFilter = 'all'; // all, paid, pending, overdue
+
+  @override
+  void initState() {
+    super.initState();
+    // Instant cache hydration: 0ms delay on opening Invoices tab
+    _profile = LocalCacheService.getCachedUserProfile();
+    _invoices = LocalCacheService.getCachedInvoices();
+    final hasData = _invoices.isNotEmpty;
+    _isLoading = !hasData;
+    _loadData(silent: hasData);
+  }
+
+  Future<void> _loadData({bool silent = false}) async {
+    if (!silent) setState(() => _isLoading = true);
+    final profile = await SupabaseService.getUserProfile();
+    final invoices = await SupabaseService.getInvoices();
+    if (mounted) {
+      setState(() {
+        _profile = profile;
+        _invoices = invoices;
+        _isLoading = false;
+      });
+    }
+  }
+
+  List<Invoice> get _filteredInvoices {
+    return _invoices.where((inv) {
+      // Status filter
+      if (_statusFilter == 'paid' && !inv.isPaid) return false;
+      if (_statusFilter == 'pending' && !inv.isPending) return false;
+      if (_statusFilter == 'overdue' && !inv.isOverdue) return false;
+
+      // Search query
+      if (_searchQuery.trim().isNotEmpty) {
+        final q = _searchQuery.toLowerCase().trim();
+        final matchNum = inv.invoiceNumber.toLowerCase().contains(q);
+        final matchName = inv.customerName.toLowerCase().contains(q);
+        final matchPhone = (inv.customerPhone ?? '').toLowerCase().contains(q);
+        if (!matchNum && !matchName && !matchPhone) return false;
+      }
+
+      return true;
+    }).toList();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppConstants.slate50,
+      appBar: AppBar(
+        title: Text(
+          'Invoices',
+          style: GoogleFonts.plusJakartaSans(
+            fontWeight: FontWeight.w800,
+            fontSize: 20,
+            color: AppConstants.slate900,
+          ),
+        ),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.refresh, color: AppConstants.slate600),
+            tooltip: 'Refresh Invoices',
+            onPressed: _loadData,
+          ),
+        ],
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () async {
+          final res = await Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => const CreateInvoiceScreen()),
+          );
+          if (res == true) _loadData();
+        },
+        backgroundColor: AppConstants.primary,
+        icon: const Icon(Icons.add, color: Colors.white),
+        label: Text(
+          'New Invoice',
+          style: GoogleFonts.plusJakartaSans(
+            fontWeight: FontWeight.bold,
+            color: Colors.white,
+          ),
+        ),
+      ),
+      body: _isLoading
+          ? const Center(child: CircularProgressIndicator(color: AppConstants.primary))
+          : RefreshIndicator(
+              onRefresh: _loadData,
+              color: AppConstants.primary,
+              child: Column(
+                children: [
+                  // Search & Filter Header
+                  Container(
+                    color: Colors.white,
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                    child: Column(
+                      children: [
+                        // Search bar
+                        TextField(
+                          onChanged: (val) => setState(() => _searchQuery = val),
+                          decoration: InputDecoration(
+                            hintText: 'Search customer, INV-#, phone...',
+                            hintStyle: GoogleFonts.plusJakartaSans(fontSize: 13, color: AppConstants.slate400),
+                            prefixIcon: const Icon(Icons.search, color: AppConstants.slate500, size: 20),
+                            suffixIcon: _searchQuery.isNotEmpty
+                                ? IconButton(
+                                    icon: const Icon(Icons.clear, size: 18, color: AppConstants.slate400),
+                                    onPressed: () => setState(() => _searchQuery = ''),
+                                  )
+                                : null,
+                            filled: true,
+                            fillColor: AppConstants.slate50,
+                            isDense: true,
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide: const BorderSide(color: AppConstants.slate200),
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide: const BorderSide(color: AppConstants.slate200),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        // Status Filter Chips
+                        SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            children: [
+                              _buildFilterChip('all', 'All (${_invoices.length})'),
+                              const SizedBox(width: 8),
+                              _buildFilterChip('paid', 'Paid (${_invoices.where((i) => i.isPaid).length})'),
+                              const SizedBox(width: 8),
+                              _buildFilterChip('pending', 'Pending (${_invoices.where((i) => i.isPending).length})'),
+                              const SizedBox(width: 8),
+                              _buildFilterChip('overdue', 'Overdue (${_invoices.where((i) => i.isOverdue).length})'),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  // Invoices List
+                  Expanded(
+                    child: _filteredInvoices.isEmpty
+                        ? Center(
+                            child: SingleChildScrollView(
+                              padding: const EdgeInsets.all(32),
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.all(20),
+                                    decoration: BoxDecoration(
+                                      color: AppConstants.slate100,
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: const Icon(Icons.receipt_long_outlined, size: 48, color: AppConstants.slate400),
+                                  ),
+                                  const SizedBox(height: 16),
+                                  Text(
+                                    _searchQuery.isNotEmpty || _statusFilter != 'all'
+                                        ? 'No matching invoices'
+                                        : 'No invoices created yet',
+                                    style: GoogleFonts.plusJakartaSans(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 16,
+                                      color: AppConstants.slate700,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    _searchQuery.isNotEmpty
+                                        ? 'Try searching with another keyword or clear filters'
+                                        : 'Tap "+ New Invoice" below to issue your first commercial invoice.',
+                                    textAlign: TextAlign.center,
+                                    style: GoogleFonts.plusJakartaSans(
+                                      fontSize: 13,
+                                      color: AppConstants.slate500,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          )
+                        : ListView.separated(
+                            padding: const EdgeInsets.fromLTRB(16, 12, 16, 80),
+                            itemCount: _filteredInvoices.length,
+                            separatorBuilder: (context, index) => const SizedBox(height: 10),
+                            itemBuilder: (ctx, i) {
+                              final inv = _filteredInvoices[i];
+                              return _buildInvoiceCard(inv);
+                            },
+                          ),
+                  ),
+                ],
+              ),
+            ),
+    );
+  }
+
+  Widget _buildFilterChip(String value, String label) {
+    final isSelected = _statusFilter == value;
+    return GestureDetector(
+      onTap: () => setState(() => _statusFilter = value),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+        decoration: BoxDecoration(
+          color: isSelected ? AppConstants.primary : AppConstants.slate100,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: isSelected ? AppConstants.primary : AppConstants.slate200,
+          ),
+        ),
+        child: Text(
+          label,
+          style: GoogleFonts.plusJakartaSans(
+            fontSize: 12,
+            fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+            color: isSelected ? Colors.white : AppConstants.slate700,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildInvoiceCard(Invoice inv) {
+    Color statusColor;
+    Color statusBg;
+    String statusLabel = inv.status.toUpperCase();
+
+    if (inv.isPaid) {
+      statusColor = AppConstants.primary;
+      statusBg = const Color(0xFFDCFCE7);
+      statusLabel = 'PAID';
+    } else if (inv.isOverdue) {
+      statusColor = AppConstants.errorRed;
+      statusBg = const Color(0xFFFEE2E2);
+      statusLabel = 'OVERDUE';
+    } else {
+      statusColor = const Color(0xFFD97706);
+      statusBg = const Color(0xFFFEF3C7);
+      statusLabel = 'PENDING';
+    }
+
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppConstants.slate200),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.02),
+            blurRadius: 4,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: () async {
+            await Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => InvoiceDetailScreen(invoice: inv, profile: _profile),
+              ),
+            );
+            _loadData();
+          },
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Row(
+              children: [
+                // Status icon badge
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: statusBg,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(
+                    inv.isPaid ? Icons.check_circle_rounded : Icons.schedule_rounded,
+                    color: statusColor,
+                    size: 22,
+                  ),
+                ),
+                const SizedBox(width: 12),
+
+                // Customer & Invoice Details
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        inv.customerName,
+                        style: GoogleFonts.plusJakartaSans(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14,
+                          color: AppConstants.slate900,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        '${inv.invoiceNumber} • ${AppConstants.formatDate(inv.createdAt)}',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 11,
+                          color: AppConstants.slate500,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                const SizedBox(width: 10),
+
+                // Amount & Status Badge
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 130),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerRight,
+                        child: Text(
+                          inv.formatAmount(inv.totalAmount),
+                          style: GoogleFonts.plusJakartaSans(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 15,
+                            color: AppConstants.slate900,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: statusBg,
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        statusLabel,
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                          color: statusColor,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

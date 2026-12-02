@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../core/constants.dart';
 import '../services/supabase_service.dart';
+import '../widgets/network_error_dialog.dart';
 import 'main_navigation_screen.dart';
 
 class SignupScreen extends StatefulWidget {
@@ -62,8 +63,19 @@ class _SignupScreenState extends State<SignupScreen> {
           Navigator.of(context).pop();
         }
       }
-    } catch (e) {
-      setState(() => _errorMessage = e.toString().replaceAll('Exception:', '').trim());
+    } catch (e, st) {
+      if (NetworkErrorHelper.isNetworkError(e)) {
+        if (mounted) {
+          NetworkErrorHelper.showOfflineModal(context, onRetry: _handleSignup);
+        }
+      } else {
+        setState(() => _errorMessage = NetworkErrorHelper.getFriendlyMessage(
+              e,
+              stackTrace: st,
+              context: 'signup',
+              fallbackMessage: 'Unable to create your account right now. Please try again.',
+            ));
+      }
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }

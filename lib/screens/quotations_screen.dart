@@ -3,6 +3,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../core/constants.dart';
 import '../models/quotation.dart';
 import '../services/supabase_service.dart';
+import '../services/local_cache_service.dart';
 import 'create_quotation_screen.dart';
 import 'quotation_detail_screen.dart';
 
@@ -20,11 +21,15 @@ class _QuotationsScreenState extends State<QuotationsScreen> {
   @override
   void initState() {
     super.initState();
-    _loadData();
+    // Instant cache hydration: 0ms delay on opening Quotations
+    _quotations = LocalCacheService.getCachedQuotations();
+    final hasData = _quotations.isNotEmpty;
+    _isLoading = !hasData;
+    _loadData(silent: hasData);
   }
 
-  Future<void> _loadData() async {
-    setState(() => _isLoading = true);
+  Future<void> _loadData({bool silent = false}) async {
+    if (!silent) setState(() => _isLoading = true);
     final quotations = await SupabaseService.getQuotations();
     if (mounted) {
       setState(() {
@@ -89,12 +94,16 @@ class _QuotationsScreenState extends State<QuotationsScreen> {
                                 ),
                               ),
                               const SizedBox(height: 4),
-                              Text(
-                                AppConstants.formatNaira(_totalQuoted),
-                                style: GoogleFonts.plusJakartaSans(
-                                  fontSize: 20,
-                                  fontWeight: FontWeight.w900,
-                                  color: AppConstants.slate900,
+                              FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: Alignment.centerLeft,
+                                child: Text(
+                                  AppConstants.formatNaira(_totalQuoted),
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 20,
+                                    fontWeight: FontWeight.w900,
+                                    color: AppConstants.slate900,
+                                  ),
                                 ),
                               ),
                             ],
@@ -284,16 +293,27 @@ class _QuotationsScreenState extends State<QuotationsScreen> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    '${q.items.length} ${q.items.length == 1 ? 'item' : 'items'} • ${AppConstants.formatDate(q.createdAt)}',
-                    style: GoogleFonts.plusJakartaSans(fontSize: 11, color: AppConstants.slate500),
+                  Expanded(
+                    child: Text(
+                      '${q.items.length} ${q.items.length == 1 ? 'item' : 'items'} • ${AppConstants.formatDate(q.createdAt)}',
+                      style: GoogleFonts.plusJakartaSans(fontSize: 11, color: AppConstants.slate500),
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
-                  Text(
-                    q.formatAmount(q.totalAmount),
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w900,
-                      color: AppConstants.slate900,
+                  const SizedBox(width: 8),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 130),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerRight,
+                      child: Text(
+                        q.formatAmount(q.totalAmount),
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w900,
+                          color: AppConstants.slate900,
+                        ),
+                      ),
                     ),
                   ),
                 ],

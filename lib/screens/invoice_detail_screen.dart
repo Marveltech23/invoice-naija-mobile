@@ -3,10 +3,17 @@ import 'package:google_fonts/google_fonts.dart';
 import '../core/constants.dart';
 import '../models/customer.dart';
 import '../models/invoice.dart';
+import '../models/receipt.dart';
 import '../models/user_profile.dart';
 import '../services/pdf_generator_service.dart';
 import '../services/supabase_service.dart';
+import '../services/local_cache_service.dart';
+import '../services/notification_service.dart';
+import 'create_invoice_screen.dart';
 import 'customer_detail_screen.dart';
+import 'receipt_detail_screen.dart';
+import '../widgets/network_error_dialog.dart';
+import 'package:open_filex/open_filex.dart';
 
 class InvoiceDetailScreen extends StatefulWidget {
   final Invoice invoice;
@@ -26,6 +33,9 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
   late Invoice _invoice;
   UserProfile? _profile;
   bool _isSharing = false;
+  bool _isDownloading = false;
+  bool _isDownloadingImage = false;
+  bool _isConvertingToReceipt = false;
 
   @override
   void initState() {
@@ -52,10 +62,18 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
           profile: prof,
         );
       }
-    } catch (e) {
+    } catch (e, st) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error sharing invoice: $e')),
+          SnackBar(
+            content: Text(NetworkErrorHelper.getFriendlyMessage(
+              e,
+              stackTrace: st,
+              context: 'share_invoice',
+              fallbackMessage: 'Unable to share invoice right now. Please try again.',
+            )),
+            backgroundColor: Colors.red,
+          ),
         );
       }
     } finally {
@@ -72,12 +90,206 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
           profile: prof,
         );
       }
-    } catch (e) {
+    } catch (e, st) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error rendering PDF: $e')),
+          SnackBar(
+            content: Text(NetworkErrorHelper.getFriendlyMessage(
+              e,
+              stackTrace: st,
+              context: 'print_invoice',
+              fallbackMessage: 'Unable to print invoice right now. Please try again.',
+            )),
+            backgroundColor: Colors.red,
+          ),
         );
       }
+    }
+  }
+
+  Future<void> _downloadPdf() async {
+    setState(() => _isDownloading = true);
+    try {
+      final prof = _profile ?? await SupabaseService.getUserProfile();
+      if (prof != null) {
+        final path = await PdfGeneratorService.downloadInvoicePdf(
+          invoice: _invoice,
+          profile: prof,
+        );
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('✅ Invoice PDF saved: ${path.split('/').last}'),
+              backgroundColor: AppConstants.primary,
+              duration: const Duration(seconds: 8),
+              action: SnackBarAction(
+                label: 'OPEN',
+                textColor: Colors.amberAccent,
+                onPressed: () => OpenFilex.open(path),
+              ),
+            ),
+          );
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        if (NetworkErrorHelper.isNetworkError(e)) {
+          NetworkErrorHelper.showOfflineModal(context, onRetry: _downloadPdf);
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(NetworkErrorHelper.getFriendlyMessage(e)), backgroundColor: Colors.red),
+          );
+        }
+      }
+    } finally {
+      if (mounted) setState(() => _isDownloading = false);
+    }
+  }
+
+  Future<void> _downloadImage() async {
+    setState(() => _isDownloadingImage = true);
+    try {
+      final prof = _profile ?? await SupabaseService.getUserProfile();
+      if (prof != null) {
+        final path = await PdfGeneratorService.downloadInvoiceImage(
+          invoice: _invoice,
+          profile: prof,
+        );
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('✅ Invoice Image saved: ${path.split('/').last}'),
+              backgroundColor: AppConstants.primary,
+              duration: const Duration(seconds: 8),
+              action: SnackBarAction(
+                label: 'OPEN',
+                textColor: Colors.amberAccent,
+                onPressed: () => OpenFilex.open(path),
+              ),
+            ),
+          );
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        if (NetworkErrorHelper.isNetworkError(e)) {
+          NetworkErrorHelper.showOfflineModal(context, onRetry: _downloadImage);
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(NetworkErrorHelper.getFriendlyMessage(e)), backgroundColor: Colors.red),
+          );
+        }
+      }
+    } finally {
+      if (mounted) setState(() => _isDownloadingImage = false);
+    }
+  }
+
+  Future<void> _handleConvertToReceipt() async {
+    // Check if receipt already exists
+    Receipt? existing = await SupabaseService.getReceiptForInvoice(_invoice.id);
+    if (existing != null && mounted) {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => ReceiptDetailScreen(receipt: existing, invoice: _invoice),
+        ),
+      );
+      return;
+    }
+
+    // If not paid, confirm with user
+    if (!_invoice.isPaid) {
+      if (!mounted) return;
+      final confirm = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: Row(
+            children: [
+              const Icon(Icons.receipt_long, color: AppConstants.primary),
+              const SizedBox(width: 8),
+              Text('Convert to Receipt', style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold, fontSize: 16)),
+            ],
+          ),
+          content: Text(
+            'Mark this invoice as PAID IN FULL (${_invoice.formatAmount(_invoice.totalAmount)}) and generate an official stamped payment receipt for your customer?',
+            style: GoogleFonts.plusJakartaSans(fontSize: 13, color: AppConstants.slate700),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: Text('Cancel', style: GoogleFonts.plusJakartaSans(color: AppConstants.slate500)),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppConstants.primary,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              ),
+              child: Text('Issue Official Receipt', style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold, color: Colors.white)),
+            ),
+          ],
+        ),
+      );
+      if (confirm != true || !mounted) return;
+    }
+
+    setState(() => _isConvertingToReceipt = true);
+    try {
+      final receipt = await SupabaseService.createReceiptForInvoice(_invoice);
+      setState(() {
+        _invoice = Invoice(
+          id: _invoice.id,
+          invoiceNumber: _invoice.invoiceNumber,
+          customerName: _invoice.customerName,
+          customerId: _invoice.customerId,
+          customerPhone: _invoice.customerPhone,
+          customerAddress: _invoice.customerAddress,
+          items: _invoice.items,
+          subTotal: _invoice.subTotal,
+          vatEnabled: _invoice.vatEnabled,
+          vatAmount: _invoice.vatAmount,
+          totalAmount: _invoice.totalAmount,
+          amountPaid: _invoice.totalAmount,
+          balanceDue: 0.0,
+          currency: _invoice.currency,
+          status: 'paid',
+          dueDate: _invoice.dueDate,
+          createdAt: _invoice.createdAt,
+          bankName: _invoice.bankName,
+          accountNumber: _invoice.accountNumber,
+          accountName: _invoice.accountName,
+          businessNameSnapshot: _invoice.businessNameSnapshot,
+          businessLogoUrl: _invoice.businessLogoUrl,
+          notes: _invoice.notes,
+          editCount: _invoice.editCount,
+          userId: _invoice.userId,
+          businessProfileId: _invoice.businessProfileId,
+        );
+      });
+
+      if (mounted) {
+        Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => ReceiptDetailScreen(
+              receipt: receipt,
+              invoice: _invoice,
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        if (NetworkErrorHelper.isNetworkError(e)) {
+          NetworkErrorHelper.showOfflineModal(context, onRetry: _handleConvertToReceipt);
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(NetworkErrorHelper.getFriendlyMessage(e)), backgroundColor: Colors.red),
+          );
+        }
+      }
+    } finally {
+      if (mounted) setState(() => _isConvertingToReceipt = false);
     }
   }
 
@@ -110,7 +322,18 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
 
   Future<void> _toggleStatus() async {
     final newStatus = _invoice.status.toLowerCase() == 'paid' ? 'pending' : 'paid';
-    await SupabaseService.updateInvoiceStatus(_invoice.id, newStatus);
+    await SupabaseService.updateInvoiceStatus(
+      _invoice.id,
+      newStatus,
+      totalAmount: _invoice.totalAmount,
+    );
+    final userId = SupabaseService.currentUser?.id ?? '';
+    if (userId.isNotEmpty) {
+      InvoiceNotificationService.syncInvoiceNotifications(
+        invoices: LocalCacheService.getCachedInvoices(),
+        userId: userId,
+      );
+    }
     setState(() {
       _invoice = Invoice(
         id: _invoice.id,
@@ -165,6 +388,20 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
           ),
         ),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.edit_outlined, color: AppConstants.primary),
+            tooltip: 'Edit Invoice',
+            onPressed: () async {
+              final updated = await Navigator.of(context).push<Invoice>(
+                MaterialPageRoute(
+                  builder: (_) => CreateInvoiceScreen(invoiceToEdit: _invoice),
+                ),
+              );
+              if (updated != null && mounted) {
+                setState(() => _invoice = updated);
+              }
+            },
+          ),
           IconButton(
             icon: const Icon(Icons.delete_outline, color: Colors.red),
             onPressed: () async {
@@ -248,36 +485,105 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
                     Expanded(
                       child: ElevatedButton.icon(
                         onPressed: _isSharing ? null : _shareOnWhatsApp,
-                        icon: const Icon(Icons.share, size: 18, color: Colors.white),
+                        icon: const Icon(Icons.share, size: 16, color: Colors.white),
                         label: Text(
-                          _isSharing ? 'Preparing...' : 'Send WhatsApp',
-                          style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.white),
+                          _isSharing ? 'Preparing...' : 'WhatsApp',
+                          style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold, fontSize: 12, color: Colors.white),
                         ),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: const Color(0xFF25D366),
-                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          padding: const EdgeInsets.symmetric(vertical: 11),
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                           elevation: 0,
                         ),
                       ),
                     ),
-                    const SizedBox(width: 10),
+                    const SizedBox(width: 8),
                     Expanded(
                       child: OutlinedButton.icon(
                         onPressed: _printOrDownload,
-                        icon: const Icon(Icons.print, size: 18, color: AppConstants.slate900),
+                        icon: const Icon(Icons.print, size: 16, color: AppConstants.slate800),
                         label: Text(
-                          'View PDF',
-                          style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold, fontSize: 13, color: AppConstants.slate900),
+                          'Print',
+                          style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold, fontSize: 12, color: AppConstants.slate800),
                         ),
                         style: OutlinedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          padding: const EdgeInsets.symmetric(vertical: 11),
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                          side: const BorderSide(color: AppConstants.slate200),
+                          side: const BorderSide(color: AppConstants.slate300),
                         ),
                       ),
                     ),
                   ],
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        onPressed: _isDownloading ? null : _downloadPdf,
+                        icon: _isDownloading
+                            ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                            : const Icon(Icons.picture_as_pdf_outlined, size: 16, color: Colors.white),
+                        label: Text(
+                          _isDownloading ? 'Saving PDF...' : 'Download PDF',
+                          style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold, fontSize: 12, color: Colors.white),
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppConstants.slate900,
+                          padding: const EdgeInsets.symmetric(vertical: 11),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          elevation: 0,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        onPressed: _isDownloadingImage ? null : _downloadImage,
+                        icon: _isDownloadingImage
+                            ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                            : const Icon(Icons.image_outlined, size: 16, color: Colors.white),
+                        label: Text(
+                          _isDownloadingImage ? 'Saving Image...' : 'Download Image',
+                          style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold, fontSize: 12, color: Colors.white),
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppConstants.primary,
+                          padding: const EdgeInsets.symmetric(vertical: 11),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          elevation: 0,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    onPressed: _isConvertingToReceipt ? null : _handleConvertToReceipt,
+                    icon: _isConvertingToReceipt
+                        ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                        : const Icon(Icons.receipt_long_rounded, size: 18, color: Colors.white),
+                    label: Text(
+                      _isConvertingToReceipt
+                          ? 'Generating Official Receipt...'
+                          : (_invoice.isPaid ? 'View Official Stamped Receipt' : 'Convert Invoice to Official Receipt'),
+                      style: GoogleFonts.plusJakartaSans(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 13,
+                        color: Colors.white,
+                      ),
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF7C3AED),
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      elevation: 0,
+                    ),
+                  ),
                 ),
               ],
             ),
@@ -475,8 +781,15 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
                               ],
                             ),
                           ),
-                          Text(_invoice.formatAmount(item.total),
-                              style: GoogleFonts.plusJakartaSans(fontSize: 13, fontWeight: FontWeight.bold, color: AppConstants.slate900)),
+                          const SizedBox(width: 8),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerRight,
+                            child: Text(
+                              _invoice.formatAmount(item.total),
+                              style: GoogleFonts.plusJakartaSans(fontSize: 13, fontWeight: FontWeight.bold, color: AppConstants.slate900),
+                            ),
+                          ),
                         ],
                       ),
                     )),
@@ -516,13 +829,26 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
   }
 
   Widget _buildDarkStat(String label, String value, {Color? color}) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(label, style: GoogleFonts.plusJakartaSans(fontSize: 10, color: Colors.white60)),
-        const SizedBox(height: 2),
-        Text(value, style: GoogleFonts.plusJakartaSans(fontSize: 14, fontWeight: FontWeight.bold, color: color ?? Colors.white)),
-      ],
+    return Expanded(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: GoogleFonts.plusJakartaSans(fontSize: 10, color: Colors.white60)),
+          const SizedBox(height: 2),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              value,
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: 14,
+                fontWeight: FontWeight.bold,
+                color: color ?? Colors.white,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -530,16 +856,29 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(label,
-            style: GoogleFonts.plusJakartaSans(
-                fontSize: isTotal ? 14 : 12,
-                fontWeight: isTotal ? FontWeight.bold : FontWeight.w500,
-                color: isTotal ? AppConstants.slate900 : AppConstants.slate500)),
-        Text(value,
-            style: GoogleFonts.plusJakartaSans(
+        Text(
+          label,
+          style: GoogleFonts.plusJakartaSans(
+            fontSize: isTotal ? 14 : 12,
+            fontWeight: isTotal ? FontWeight.bold : FontWeight.w500,
+            color: isTotal ? AppConstants.slate900 : AppConstants.slate500,
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerRight,
+            child: Text(
+              value,
+              style: GoogleFonts.plusJakartaSans(
                 fontSize: isTotal ? 16 : 12,
                 fontWeight: isTotal ? FontWeight.w900 : FontWeight.bold,
-                color: color ?? (isTotal ? AppConstants.primary : AppConstants.slate900))),
+                color: color ?? (isTotal ? AppConstants.primary : AppConstants.slate900),
+              ),
+            ),
+          ),
+        ),
       ],
     );
   }

@@ -4,11 +4,21 @@ import '../core/constants.dart';
 import '../models/customer.dart';
 import '../models/invoice.dart';
 import '../services/supabase_service.dart';
+import '../services/local_cache_service.dart';
+import '../services/notification_service.dart';
+import '../widgets/network_error_dialog.dart';
+import '../widgets/plan_upgrade_dialog.dart';
+import 'invoice_detail_screen.dart';
 
 class CreateInvoiceScreen extends StatefulWidget {
   final Customer? preselectedCustomer;
+  final Invoice? invoiceToEdit;
 
-  const CreateInvoiceScreen({super.key, this.preselectedCustomer});
+  const CreateInvoiceScreen({
+    super.key,
+    this.preselectedCustomer,
+    this.invoiceToEdit,
+  });
 
   @override
   State<CreateInvoiceScreen> createState() => _CreateInvoiceScreenState();
@@ -32,7 +42,7 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
 
   bool _vatEnabled = false;
   String _selectedCurrency = 'NGN';
-  final DateTime _dueDate = DateTime.now().add(const Duration(days: 14));
+  DateTime _dueDate = DateTime.now().add(const Duration(days: 14));
   bool _isSaving = false;
 
   String get _currencySymbol => AppConstants.getCurrencySymbol(_selectedCurrency);
@@ -48,9 +58,31 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
   @override
   void initState() {
     super.initState();
-    _loadProfileAndDefaults();
-    if (widget.preselectedCustomer != null) {
-      _applyCustomer(widget.preselectedCustomer!);
+    if (widget.invoiceToEdit != null) {
+      final inv = widget.invoiceToEdit!;
+      _customerNameCtrl.text = inv.customerName;
+      _customerPhoneCtrl.text = inv.customerPhone ?? '';
+      _customerAddressCtrl.text = inv.customerAddress ?? '';
+      _selectedCustomerId = inv.customerId;
+      _bankNameCtrl.text = inv.bankName ?? '';
+      _accountNumberCtrl.text = inv.accountNumber ?? '';
+      _accountNameCtrl.text = inv.accountName ?? '';
+      _notesCtrl.text = inv.notes ?? '';
+      _vatEnabled = inv.vatEnabled;
+      _selectedCurrency = inv.currency;
+      _dueDate = inv.dueDate ?? DateTime.now().add(const Duration(days: 14));
+      _items.clear();
+      _items.addAll(inv.items.map((i) => InvoiceItem(
+        description: i.description,
+        quantity: i.quantity,
+        unitPrice: i.unitPrice,
+        costPrice: i.costPrice,
+      )));
+    } else {
+      _loadProfileAndDefaults();
+      if (widget.preselectedCustomer != null) {
+        _applyCustomer(widget.preselectedCustomer!);
+      }
     }
   }
 
@@ -243,46 +275,98 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
         } catch (_) {}
       }
 
-      await SupabaseService.createInvoice(
-        customerName: customer,
-        customerId: customerId,
-        customerPhone: _customerPhoneCtrl.text.trim().isEmpty ? null : _customerPhoneCtrl.text.trim(),
-        customerAddress: _customerAddressCtrl.text.trim().isEmpty ? null : _customerAddressCtrl.text.trim(),
-        items: validItems,
-        vatEnabled: _vatEnabled,
-        currency: _selectedCurrency,
-        dueDate: _dueDate,
-        bankName: _bankNameCtrl.text.trim().isEmpty ? null : _bankNameCtrl.text.trim(),
-        accountNumber: _accountNumberCtrl.text.trim().isEmpty ? null : _accountNumberCtrl.text.trim(),
-        accountName: _accountNameCtrl.text.trim().isEmpty ? null : _accountNameCtrl.text.trim(),
-        notes: _notesCtrl.text.trim().isEmpty ? null : _notesCtrl.text.trim(),
-      );
-
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('✅ Invoice generated successfully!'),
-            backgroundColor: AppConstants.primary,
-          ),
+      if (widget.invoiceToEdit != null) {
+        final updated = await SupabaseService.updateInvoice(
+          invoiceId: widget.invoiceToEdit!.id,
+          customerName: customer,
+          customerId: customerId,
+          customerPhone: _customerPhoneCtrl.text.trim().isEmpty ? null : _customerPhoneCtrl.text.trim(),
+          customerAddress: _customerAddressCtrl.text.trim().isEmpty ? null : _customerAddressCtrl.text.trim(),
+          items: validItems,
+          vatEnabled: _vatEnabled,
+          currency: _selectedCurrency,
+          dueDate: _dueDate,
+          notes: _notesCtrl.text.trim().isEmpty ? null : _notesCtrl.text.trim(),
         );
-        Navigator.of(context).pop(true);
+
+        final userId = SupabaseService.currentUser?.id ?? '';
+        if (userId.isNotEmpty) {
+          InvoiceNotificationService.syncInvoiceNotifications(
+            invoices: LocalCacheService.getCachedInvoices(),
+            userId: userId,
+          );
+        }
+
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('✅ Invoice ${updated.invoiceNumber} updated successfully!'),
+              backgroundColor: AppConstants.primary,
+            ),
+          );
+          Navigator.of(context).pop(updated);
+        }
+      } else {
+        final newInvoice = await SupabaseService.createInvoice(
+          customerName: customer,
+          customerId: customerId,
+          customerPhone: _customerPhoneCtrl.text.trim().isEmpty ? null : _customerPhoneCtrl.text.trim(),
+          customerAddress: _customerAddressCtrl.text.trim().isEmpty ? null : _customerAddressCtrl.text.trim(),
+          items: validItems,
+          vatEnabled: _vatEnabled,
+          currency: _selectedCurrency,
+          dueDate: _dueDate,
+          bankName: _bankNameCtrl.text.trim().isEmpty ? null : _bankNameCtrl.text.trim(),
+          accountNumber: _accountNumberCtrl.text.trim().isEmpty ? null : _accountNumberCtrl.text.trim(),
+          accountName: _accountNameCtrl.text.trim().isEmpty ? null : _accountNameCtrl.text.trim(),
+          notes: _notesCtrl.text.trim().isEmpty ? null : _notesCtrl.text.trim(),
+        );
+
+        final userId = SupabaseService.currentUser?.id ?? '';
+        if (userId.isNotEmpty) {
+          InvoiceNotificationService.syncInvoiceNotifications(
+            invoices: LocalCacheService.getCachedInvoices(),
+            userId: userId,
+          );
+        }
+
+        if (mounted) {
+          Navigator.of(context).pushReplacement(
+            MaterialPageRoute(builder: (_) => InvoiceDetailScreen(invoice: newInvoice)),
+          );
+        }
       }
     } catch (e) {
       if (mounted) {
-        showDialog(
-          context: context,
-          builder: (ctx) => AlertDialog(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-            title: Text('Invoice Notice', style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold)),
-            content: Text(e.toString().replaceAll('Exception:', '').trim()),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(ctx).pop(),
-                child: const Text('OK', style: TextStyle(color: AppConstants.primary, fontWeight: FontWeight.bold)),
+        if (NetworkErrorHelper.isNetworkError(e)) {
+          NetworkErrorHelper.showOfflineModal(context, onRetry: _handleSave);
+        } else {
+          final errStr = NetworkErrorHelper.getFriendlyMessage(e);
+          if (errStr.contains('3 free starter') ||
+              errStr.contains('out of invoice units') ||
+              errStr.contains('Upgrade to Pro')) {
+            PlanUpgradeDialog.show(
+              context,
+              title: 'Invoice Limit Reached',
+              message: errStr,
+            );
+          } else {
+            showDialog(
+              context: context,
+              builder: (ctx) => AlertDialog(
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                title: Text('Invoice Notice', style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold)),
+                content: Text(errStr),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.of(ctx).pop(),
+                    child: const Text('OK', style: TextStyle(color: AppConstants.primary, fontWeight: FontWeight.bold)),
+                  ),
+                ],
               ),
-            ],
-          ),
-        );
+            );
+          }
+        }
       }
     } finally {
       if (mounted) setState(() => _isSaving = false);
@@ -301,7 +385,7 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
           onPressed: () => Navigator.of(context).pop(),
         ),
         title: Text(
-          'New Invoice',
+          widget.invoiceToEdit != null ? 'Edit ${widget.invoiceToEdit!.invoiceNumber}' : 'New Invoice',
           style: GoogleFonts.plusJakartaSans(
             color: AppConstants.slate900,
             fontWeight: FontWeight.w800,
@@ -618,16 +702,29 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
                                 Row(
                                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                   children: [
-                                    Text(
-                                      'Item Cost: ${_fmt(item.totalCost)}',
-                                      style: GoogleFonts.plusJakartaSans(fontSize: 11, color: AppConstants.slate600),
+                                    Expanded(
+                                      child: FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        alignment: Alignment.centerLeft,
+                                        child: Text(
+                                          'Item Cost: ${_fmt(item.totalCost)}',
+                                          style: GoogleFonts.plusJakartaSans(fontSize: 11, color: AppConstants.slate600),
+                                        ),
+                                      ),
                                     ),
-                                    Text(
-                                      'Est. Profit: ${_fmt(item.profit)} (${item.profitMarginPercent.toStringAsFixed(1)}%)',
-                                      style: GoogleFonts.plusJakartaSans(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.bold,
-                                        color: item.profit >= 0 ? AppConstants.primaryDark : Colors.red,
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        alignment: Alignment.centerRight,
+                                        child: Text(
+                                          'Est. Profit: ${_fmt(item.profit)} (${item.profitMarginPercent.toStringAsFixed(1)}%)',
+                                          style: GoogleFonts.plusJakartaSans(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.bold,
+                                            color: item.profit >= 0 ? AppConstants.primaryDark : Colors.red,
+                                          ),
+                                        ),
                                       ),
                                     ),
                                   ],
@@ -748,11 +845,21 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
                         'Your Private Profit: ',
                         style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AppConstants.slate700),
                       ),
-                      Text(
-                        '${_fmt(_totalProfit)} (${_profitMargin.toStringAsFixed(1)}%)',
-                        style: GoogleFonts.plusJakartaSans(fontSize: 12, fontWeight: FontWeight.bold, color: AppConstants.primaryDark),
+                      Expanded(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            '${_fmt(_totalProfit)} (${_profitMargin.toStringAsFixed(1)}%)',
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                              color: AppConstants.primaryDark,
+                            ),
+                          ),
+                        ),
                       ),
-                      const Spacer(),
+                      const SizedBox(width: 4),
                       Text(
                         '(Hidden from Client)',
                         style: GoogleFonts.plusJakartaSans(fontSize: 10, color: AppConstants.slate500, fontStyle: FontStyle.italic),
@@ -763,24 +870,47 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Subtotal: ${_fmt(_subTotal)}',
-                          style: GoogleFonts.plusJakartaSans(fontSize: 11, color: AppConstants.slate500)),
-                      if (_vatEnabled)
-                        Text('+ VAT: ${_fmt(_vatAmount)}',
-                            style: GoogleFonts.plusJakartaSans(fontSize: 11, color: AppConstants.primaryDark, fontWeight: FontWeight.bold)),
-                    ],
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            'Subtotal: ${_fmt(_subTotal)}',
+                            style: GoogleFonts.plusJakartaSans(fontSize: 11, color: AppConstants.slate500),
+                          ),
+                        ),
+                        if (_vatEnabled)
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              '+ VAT: ${_fmt(_vatAmount)}',
+                              style: GoogleFonts.plusJakartaSans(fontSize: 11, color: AppConstants.primaryDark, fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Text('CLIENT TOTAL DUE',
-                          style: GoogleFonts.plusJakartaSans(fontSize: 10, fontWeight: FontWeight.bold, color: AppConstants.slate500)),
-                      Text(_fmt(_totalAmount),
-                          style: GoogleFonts.plusJakartaSans(fontSize: 18, fontWeight: FontWeight.w900, color: AppConstants.slate900)),
-                    ],
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text('CLIENT TOTAL DUE',
+                            style: GoogleFonts.plusJakartaSans(fontSize: 10, fontWeight: FontWeight.bold, color: AppConstants.slate500)),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerRight,
+                          child: Text(
+                            _fmt(_totalAmount),
+                            style: GoogleFonts.plusJakartaSans(fontSize: 18, fontWeight: FontWeight.w900, color: AppConstants.slate900),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),
@@ -797,7 +927,7 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
                   ),
                   child: _isSaving
                       ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                      : Text('Generate & Save Invoice',
+                      : Text(widget.invoiceToEdit != null ? 'Save Changes' : 'Generate & Save Invoice',
                           style: GoogleFonts.plusJakartaSans(fontSize: 15, fontWeight: FontWeight.bold, color: Colors.white)),
                 ),
               ),

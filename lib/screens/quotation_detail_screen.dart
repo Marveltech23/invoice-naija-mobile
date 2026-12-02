@@ -6,8 +6,13 @@ import '../models/customer.dart';
 import '../models/quotation.dart';
 import '../models/user_profile.dart';
 import '../services/supabase_service.dart';
+import 'create_quotation_screen.dart';
 import 'customer_detail_screen.dart';
 import 'invoice_detail_screen.dart';
+import '../services/pdf_generator_service.dart';
+import '../widgets/plan_upgrade_dialog.dart';
+import '../widgets/network_error_dialog.dart';
+import 'package:open_filex/open_filex.dart';
 
 class QuotationDetailScreen extends StatefulWidget {
   final Quotation quotation;
@@ -22,6 +27,9 @@ class _QuotationDetailScreenState extends State<QuotationDetailScreen> {
   late Quotation _quotation;
   UserProfile? _profile;
   bool _isConverting = false;
+  bool _isDownloading = false;
+  bool _isDownloadingImage = false;
+  bool _isSharing = false;
 
   @override
   void initState() {
@@ -103,14 +111,34 @@ class _QuotationDetailScreenState extends State<QuotationDetailScreen> {
           MaterialPageRoute(builder: (_) => InvoiceDetailScreen(invoice: invoice)),
         );
       }
-    } catch (e) {
+    } catch (e, st) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Error: ${e.toString().replaceAll('Exception: ', '')}'),
-            backgroundColor: Colors.red,
-          ),
+        if (NetworkErrorHelper.isNetworkError(e)) {
+          NetworkErrorHelper.showOfflineModal(context, onRetry: _handleConvert);
+          return;
+        }
+        final friendly = NetworkErrorHelper.getFriendlyMessage(
+          e,
+          stackTrace: st,
+          context: 'convert_quotation_to_invoice',
+          fallbackMessage: 'Unable to convert quotation right now. Please try again.',
         );
+        if (friendly.contains('3 free starter') ||
+            friendly.contains('out of invoice units') ||
+            friendly.contains('Upgrade to Pro')) {
+          PlanUpgradeDialog.show(
+            context,
+            title: 'Invoice Limit Reached',
+            message: friendly,
+          );
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(friendly),
+              backgroundColor: Colors.red,
+            ),
+          );
+        }
       }
     } finally {
       if (mounted) setState(() => _isConverting = false);
@@ -118,8 +146,17 @@ class _QuotationDetailScreenState extends State<QuotationDetailScreen> {
   }
 
   Future<void> _handleShareWhatsApp() async {
-    final profile = _profile ?? await SupabaseService.getUserProfile();
-    final message = '''
+    setState(() => _isSharing = true);
+    try {
+      final profile = _profile ?? await SupabaseService.getUserProfile();
+      if (profile != null) {
+        await PdfGeneratorService.shareQuotationViaWhatsApp(
+          quotation: _quotation,
+          profile: profile,
+        );
+        return;
+      }
+      final message = '''
 *QUOTATION / PRICE ESTIMATE*
 *Quotation No:* ${_quotation.quotationNumber}
 *For:* ${_quotation.customerName}
@@ -136,12 +173,133 @@ Thank you for your business!
 — ${profile?.businessName ?? 'InvoiceNaija'}
 ''';
 
-    await SharePlus.instance.share(
-      ShareParams(
-        text: message,
-        subject: 'Quotation ${_quotation.quotationNumber}',
-      ),
-    );
+      await SharePlus.instance.share(
+        ShareParams(
+          text: message,
+          subject: 'Quotation ${_quotation.quotationNumber}',
+        ),
+      );
+    } catch (e, st) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(NetworkErrorHelper.getFriendlyMessage(
+              e,
+              stackTrace: st,
+              context: 'share_quotation',
+              fallbackMessage: 'Unable to share quotation right now. Please try again.',
+            )),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isSharing = false);
+    }
+  }
+
+  Future<void> _printQuotation() async {
+    try {
+      final prof = _profile ?? await SupabaseService.getUserProfile();
+      if (prof != null) {
+        await PdfGeneratorService.printQuotation(
+          quotation: _quotation,
+          profile: prof,
+        );
+      }
+    } catch (e, st) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(NetworkErrorHelper.getFriendlyMessage(
+              e,
+              stackTrace: st,
+              context: 'print_quotation',
+              fallbackMessage: 'Unable to print quotation right now. Please try again.',
+            )),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _downloadPdf() async {
+    setState(() => _isDownloading = true);
+    try {
+      final prof = _profile ?? await SupabaseService.getUserProfile();
+      if (prof != null) {
+        final path = await PdfGeneratorService.downloadQuotationPdf(
+          quotation: _quotation,
+          profile: prof,
+        );
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('✅ Quotation PDF saved: ${path.split('/').last}'),
+              backgroundColor: AppConstants.primary,
+              duration: const Duration(seconds: 8),
+              action: SnackBarAction(
+                label: 'OPEN',
+                textColor: Colors.amberAccent,
+                onPressed: () => OpenFilex.open(path),
+              ),
+            ),
+          );
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        if (NetworkErrorHelper.isNetworkError(e)) {
+          NetworkErrorHelper.showOfflineModal(context, onRetry: _downloadPdf);
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(NetworkErrorHelper.getFriendlyMessage(e)), backgroundColor: Colors.red),
+          );
+        }
+      }
+    } finally {
+      if (mounted) setState(() => _isDownloading = false);
+    }
+  }
+
+  Future<void> _downloadImage() async {
+    setState(() => _isDownloadingImage = true);
+    try {
+      final prof = _profile ?? await SupabaseService.getUserProfile();
+      if (prof != null) {
+        final path = await PdfGeneratorService.downloadQuotationImage(
+          quotation: _quotation,
+          profile: prof,
+        );
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('✅ Quotation Image saved: ${path.split('/').last}'),
+              backgroundColor: AppConstants.primary,
+              duration: const Duration(seconds: 8),
+              action: SnackBarAction(
+                label: 'OPEN',
+                textColor: Colors.amberAccent,
+                onPressed: () => OpenFilex.open(path),
+              ),
+            ),
+          );
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        if (NetworkErrorHelper.isNetworkError(e)) {
+          NetworkErrorHelper.showOfflineModal(context, onRetry: _downloadImage);
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(NetworkErrorHelper.getFriendlyMessage(e)), backgroundColor: Colors.red),
+          );
+        }
+      }
+    } finally {
+      if (mounted) setState(() => _isDownloadingImage = false);
+    }
   }
 
   @override
@@ -160,6 +318,20 @@ Thank you for your business!
           ),
         ),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.edit_outlined, color: AppConstants.primary),
+            tooltip: 'Edit Quotation',
+            onPressed: () async {
+              final updated = await Navigator.of(context).push<Quotation>(
+                MaterialPageRoute(
+                  builder: (_) => CreateQuotationScreen(quotationToEdit: _quotation),
+                ),
+              );
+              if (updated != null && mounted) {
+                setState(() => _quotation = updated);
+              }
+            },
+          ),
           IconButton(
             icon: const Icon(Icons.delete_outline, color: Colors.red),
             onPressed: () async {
@@ -328,21 +500,92 @@ Thank you for your business!
 
           const SizedBox(height: 10),
 
-          SizedBox(
-            width: double.infinity,
-            height: 48,
-            child: OutlinedButton.icon(
-              onPressed: _handleShareWhatsApp,
-              style: OutlinedButton.styleFrom(
-                side: const BorderSide(color: Color(0xFF25D366)),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          Row(
+            children: [
+              Expanded(
+                child: SizedBox(
+                  height: 48,
+                  child: OutlinedButton.icon(
+                    onPressed: _isDownloading ? null : _downloadPdf,
+                    style: OutlinedButton.styleFrom(
+                      side: const BorderSide(color: AppConstants.slate900),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    icon: _isDownloading
+                        ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: AppConstants.slate900))
+                        : const Icon(Icons.picture_as_pdf_outlined, color: AppConstants.slate900, size: 18),
+                    label: Text(
+                      _isDownloading ? 'Saving PDF...' : 'Download PDF',
+                      style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold, color: AppConstants.slate900, fontSize: 13),
+                    ),
+                  ),
+                ),
               ),
-              icon: const Icon(Icons.share, color: Color(0xFF25D366)),
-              label: Text(
-                'Share via WhatsApp',
-                style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold, color: const Color(0xFF25D366)),
+              const SizedBox(width: 10),
+              Expanded(
+                child: SizedBox(
+                  height: 48,
+                  child: ElevatedButton.icon(
+                    onPressed: _isDownloadingImage ? null : _downloadImage,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppConstants.primary,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    icon: _isDownloadingImage
+                        ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                        : const Icon(Icons.image_outlined, color: Colors.white, size: 18),
+                    label: Text(
+                      _isDownloadingImage ? 'Saving Image...' : 'Download Image',
+                      style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold, color: Colors.white, fontSize: 13),
+                    ),
+                  ),
+                ),
               ),
-            ),
+            ],
+          ),
+
+          const SizedBox(height: 10),
+
+          Row(
+            children: [
+              Expanded(
+                child: SizedBox(
+                  height: 48,
+                  child: OutlinedButton.icon(
+                    onPressed: _isSharing ? null : _handleShareWhatsApp,
+                    style: OutlinedButton.styleFrom(
+                      side: const BorderSide(color: Color(0xFF25D366)),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    icon: _isSharing
+                        ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFF25D366)))
+                        : const Icon(Icons.share, color: Color(0xFF25D366), size: 18),
+                    label: Text(
+                      _isSharing ? 'Sharing...' : 'Share PDF',
+                      style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold, color: const Color(0xFF25D366), fontSize: 13),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: SizedBox(
+                  height: 48,
+                  child: OutlinedButton.icon(
+                    onPressed: _printQuotation,
+                    style: OutlinedButton.styleFrom(
+                      side: const BorderSide(color: AppConstants.slate300),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    icon: const Icon(Icons.print_outlined, color: AppConstants.slate700, size: 18),
+                    label: Text(
+                      'Print',
+                      style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold, color: AppConstants.slate800, fontSize: 13),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
 
           const SizedBox(height: 16),
@@ -519,13 +762,26 @@ Thank you for your business!
   }
 
   Widget _buildDarkStat(String label, String value, {Color? color}) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(label, style: GoogleFonts.plusJakartaSans(fontSize: 10, color: Colors.white60)),
-        const SizedBox(height: 2),
-        Text(value, style: GoogleFonts.plusJakartaSans(fontSize: 14, fontWeight: FontWeight.bold, color: color ?? Colors.white)),
-      ],
+    return Expanded(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: GoogleFonts.plusJakartaSans(fontSize: 10, color: Colors.white60)),
+          const SizedBox(height: 2),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              value,
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: 14,
+                fontWeight: FontWeight.bold,
+                color: color ?? Colors.white,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -533,16 +789,29 @@ Thank you for your business!
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(label,
-            style: GoogleFonts.plusJakartaSans(
-                fontSize: isTotal ? 14 : 12,
-                fontWeight: isTotal ? FontWeight.bold : FontWeight.w500,
-                color: isTotal ? AppConstants.slate900 : AppConstants.slate500)),
-        Text(value,
-            style: GoogleFonts.plusJakartaSans(
+        Text(
+          label,
+          style: GoogleFonts.plusJakartaSans(
+            fontSize: isTotal ? 14 : 12,
+            fontWeight: isTotal ? FontWeight.bold : FontWeight.w500,
+            color: isTotal ? AppConstants.slate900 : AppConstants.slate500,
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerRight,
+            child: Text(
+              value,
+              style: GoogleFonts.plusJakartaSans(
                 fontSize: isTotal ? 16 : 12,
                 fontWeight: isTotal ? FontWeight.w900 : FontWeight.bold,
-                color: color ?? (isTotal ? AppConstants.primary : AppConstants.slate900))),
+                color: color ?? (isTotal ? AppConstants.primary : AppConstants.slate900),
+              ),
+            ),
+          ),
+        ),
       ],
     );
   }

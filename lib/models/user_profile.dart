@@ -39,9 +39,40 @@ class UserProfile {
     this.proEndsAt,
   });
 
-  bool get isUnlimited => role == 'user_pro' || role == 'admin' || paymentUnits == -1;
-  bool get isPro => role == 'user_pro';
-  bool get isStarter => role == 'user_free' && !isUnlimited && unitsPurchasedTotal == 0;
+  bool get isProActive {
+    if (role == 'admin' || paymentUnits == -1) return true;
+    if (role == 'user_pro') {
+      if (proEndsAt == null) return true;
+      return proEndsAt!.isAfter(DateTime.now());
+    }
+    return false;
+  }
+
+  bool get isUnlimited => isProActive;
+  bool get isPro => isProActive;
+  bool get isPayAsYouGo => !isUnlimited && unitsPurchasedTotal > 0;
+  bool get isStarter => !isUnlimited && unitsPurchasedTotal == 0;
+
+  String get planTitle {
+    if (role == 'admin') return 'Platform Admin';
+    if (isUnlimited) return 'Pro Unlimited';
+    if (isPayAsYouGo) return 'Pay-As-You-Go';
+    return 'Free Starter Plan';
+  }
+
+  String get planBadge {
+    if (role == 'admin') return 'ADMIN';
+    if (isUnlimited) return 'PRO ACTIVE';
+    if (isPayAsYouGo) return '$paymentUnits UNITS';
+    return 'STARTER';
+  }
+
+  String get planDescription {
+    if (role == 'admin') return 'Full administrative platform control';
+    if (isUnlimited) return 'Unlimited invoices, quotes & WhatsApp sharing';
+    if (isPayAsYouGo) return '$paymentUnits paid invoice units available';
+    return 'Free tier · 3 lifetime starter invoices';
+  }
 
   static String? resolveLogoUrl(String? raw) {
     if (raw == null || raw.trim().isEmpty) return null;
@@ -84,6 +115,50 @@ class UserProfile {
       accountNumber: bizMap?['account_number'],
       currency: bizMap?['currency'] ?? 'NGN',
       proEndsAt: proEnd,
+    );
+  }
+
+  Map<String, dynamic> toMap() {
+    return {
+      'id': id,
+      'email': email,
+      'role': role,
+      'payment_units': paymentUnits,
+      'units_purchased_total': unitsPurchasedTotal,
+      'active_business_profile_id': activeBusinessProfileId,
+      'business_name': businessName,
+      'phone': businessPhone,
+      'address': businessAddress,
+      'email_biz': businessEmail,
+      'logo_url': logoUrl,
+      'tax_id': taxId,
+      'bank_name': bankName,
+      'account_name': accountName,
+      'account_number': accountNumber,
+      'currency': currency,
+      if (proEndsAt != null) 'pro_ends_at': proEndsAt!.toIso8601String(),
+    };
+  }
+
+  factory UserProfile.fromCacheMap(Map<String, dynamic> map) {
+    return UserProfile(
+      id: map['id']?.toString() ?? '',
+      email: map['email']?.toString() ?? '',
+      role: map['role']?.toString() ?? 'user_free',
+      paymentUnits: (map['payment_units'] is num) ? (map['payment_units'] as num).toInt() : 3,
+      unitsPurchasedTotal: (map['units_purchased_total'] is num) ? (map['units_purchased_total'] as num).toInt() : 0,
+      activeBusinessProfileId: map['active_business_profile_id']?.toString(),
+      businessName: map['business_name']?.toString(),
+      businessPhone: map['phone']?.toString(),
+      businessAddress: map['address']?.toString(),
+      businessEmail: (map['email_biz'] ?? map['business_email'])?.toString(),
+      logoUrl: map['logo_url']?.toString(),
+      taxId: map['tax_id']?.toString(),
+      bankName: map['bank_name']?.toString(),
+      accountName: map['account_name']?.toString(),
+      accountNumber: map['account_number']?.toString(),
+      currency: map['currency']?.toString() ?? 'NGN',
+      proEndsAt: map['pro_ends_at'] != null ? DateTime.tryParse(map['pro_ends_at'].toString()) : null,
     );
   }
 }

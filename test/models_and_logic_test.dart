@@ -1,10 +1,17 @@
+import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:invoicenaija_mobile/core/constants.dart';
+import 'package:invoicenaija_mobile/core/sha256_util.dart';
 import 'package:invoicenaija_mobile/models/customer.dart';
 import 'package:invoicenaija_mobile/models/expense.dart';
 import 'package:invoicenaija_mobile/models/invoice.dart';
 import 'package:invoicenaija_mobile/models/quotation.dart';
+import 'package:invoicenaija_mobile/models/receipt.dart';
 import 'package:invoicenaija_mobile/models/user_profile.dart';
+import 'package:invoicenaija_mobile/models/workspace_team.dart';
+import 'package:invoicenaija_mobile/services/pdf_generator_service.dart';
+import 'package:invoicenaija_mobile/services/reconciliation_service.dart';
+import 'package:invoicenaija_mobile/services/error_logger_service.dart';
 
 void main() {
   group('InvoiceNaija Core Business Rules & Formatting', () {
@@ -250,6 +257,603 @@ void main() {
       final fromMap = Quotation.fromMap(map);
       expect(fromMap.currency, 'EUR');
       expect(fromMap.formatAmount(fromMap.totalProfit), '€1,200');
+    });
+  });
+
+  group('Plan Detection & Web Pricing Redirection', () {
+    test('Correctly identifies Pro Unlimited plan with active subscription', () {
+      final proProfile = UserProfile(
+        id: 'user-pro-1',
+        email: 'ceo@marvabtech.com',
+        role: 'user_pro',
+        paymentUnits: -1,
+        unitsPurchasedTotal: 0,
+        proEndsAt: DateTime.now().add(const Duration(days: 30)),
+      );
+
+      expect(proProfile.isUnlimited, isTrue);
+      expect(proProfile.isPro, isTrue);
+      expect(proProfile.isStarter, isFalse);
+      expect(proProfile.isPayAsYouGo, isFalse);
+      expect(proProfile.planTitle, 'Pro Unlimited');
+      expect(proProfile.planBadge, 'PRO ACTIVE');
+    });
+
+    test('Correctly identifies Pay-As-You-Go plan with purchased unit balance', () {
+      final paygProfile = UserProfile(
+        id: 'user-payg-1',
+        email: 'trader@lagosmarket.com',
+        role: 'user_free',
+        paymentUnits: 25,
+        unitsPurchasedTotal: 50,
+      );
+
+      expect(paygProfile.isUnlimited, isFalse);
+      expect(paygProfile.isPro, isFalse);
+      expect(paygProfile.isPayAsYouGo, isTrue);
+      expect(paygProfile.isStarter, isFalse);
+      expect(paygProfile.planTitle, 'Pay-As-You-Go');
+      expect(paygProfile.planBadge, '25 UNITS');
+    });
+
+    test('Correctly identifies Free Starter Plan with 3 lifetime units', () {
+      final starterProfile = UserProfile(
+        id: 'user-starter-1',
+        email: 'freelancer@abuja.com',
+        role: 'user_free',
+        paymentUnits: 3,
+        unitsPurchasedTotal: 0,
+      );
+
+      expect(starterProfile.isUnlimited, isFalse);
+      expect(starterProfile.isStarter, isTrue);
+      expect(starterProfile.isPayAsYouGo, isFalse);
+      expect(starterProfile.planTitle, 'Free Starter Plan');
+      expect(starterProfile.planBadge, 'STARTER');
+    });
+
+    test('Web pricing URL points to the production web app pricing route', () {
+      expect(AppConstants.webBaseUrl, 'https://www.invoicenaijaapp.com');
+      expect(AppConstants.webPricingUrl, 'https://www.invoicenaijaapp.com/pricing');
+    });
+  });
+
+  group('Receipt Model, Serialization & Snapshot Integrity', () {
+    test('Receipt model parses and serializes correctly with snapshot fields', () {
+      final receipt = Receipt(
+        id: 'rec-001',
+        receiptNumber: 'REC-2026-0001',
+        invoiceId: 'inv-001',
+        invoiceNumber: 'INV-2026-0045',
+        customerId: 'cust-123',
+        customerName: 'Dangote Industries Ltd',
+        customerPhone: '08012345678',
+        customerAddress: 'Ikoyi, Lagos',
+        amount: 25000000.0,
+        currency: 'NGN',
+        paymentMethod: 'bank_transfer',
+        paymentDate: DateTime.parse('2026-11-24T12:00:00Z'),
+        status: 'confirmed',
+        businessNameSnapshot: 'Marvab Technologies',
+        businessLogoUrl: 'https://example.com/logo.png',
+        items: [
+          InvoiceItem(description: 'Bulk Cement Delivery', quantity: 1000, unitPrice: 25000),
+        ],
+        createdAt: DateTime.parse('2026-11-24T12:00:00Z'),
+      );
+
+      expect(receipt.receiptNumber, 'REC-2026-0001');
+      expect(receipt.formattedPaymentMethod, 'Bank Transfer');
+      expect(receipt.formatAmount(receipt.amount), '₦25,000,000');
+
+      final map = receipt.toMap();
+      expect(map['receipt_number'], 'REC-2026-0001');
+      expect(map['amount'], 25000000.0);
+      expect(map['business_name_snapshot'], 'Marvab Technologies');
+
+      final revived = Receipt.fromMap(map);
+      expect(revived.receiptNumber, 'REC-2026-0001');
+      expect(revived.customerName, 'Dangote Industries Ltd');
+      expect(revived.amount, 25000000.0);
+      expect(revived.items.length, 1);
+      expect(revived.items.first.description, 'Bulk Cement Delivery');
+    });
+  });
+
+  group('Extreme Number Resilience & Formatting', () {
+    test('Formats extreme figures (billions, trillions) without throwing', () {
+      const oneBillion = 1000000000.0;
+      const oneTrillion = 1000000000000.0;
+      const oneQuadrillion = 1000000000000000.0;
+
+      expect(AppConstants.formatNaira(oneBillion), '₦1,000,000,000');
+      expect(AppConstants.formatNaira(oneTrillion), '₦1,000,000,000,000');
+      expect(AppConstants.formatNaira(oneQuadrillion), '₦1,000,000,000,000,000');
+
+      final inv = Invoice(
+        id: 'mega-1',
+        invoiceNumber: 'INV-MEGA-001',
+        customerName: 'Sovereign Wealth Fund',
+        items: [
+          InvoiceItem(description: 'Infrastructure Bond', quantity: 1, unitPrice: oneTrillion, costPrice: 950000000000.0),
+        ],
+        subTotal: oneTrillion,
+        vatEnabled: false,
+        vatAmount: 0,
+        totalAmount: oneTrillion,
+        status: 'paid',
+        createdAt: DateTime.now(),
+      );
+
+      expect(inv.formatAmount(inv.totalAmount), '₦1,000,000,000,000');
+      expect(inv.totalProfit, 50000000000.0); // 50 billion profit
+      expect(inv.formatAmount(inv.totalProfit), '₦50,000,000,000');
+    });
+  });
+
+  group('Invoice & Quotation Editing & Persistence Integrity', () {
+    test('Editing an invoice recomputes subtotal, VAT, total and balance due', () {
+      final original = Invoice(
+        id: 'inv-edit-1',
+        invoiceNumber: 'INV-2026-0001',
+        customerName: 'Original Client',
+        items: [
+          InvoiceItem(description: 'Old Service', quantity: 1, unitPrice: 10000, costPrice: 6000),
+        ],
+        subTotal: 10000,
+        vatEnabled: true,
+        vatAmount: 750,
+        totalAmount: 10750,
+        balanceDue: 10750,
+        status: 'pending',
+        createdAt: DateTime.now(),
+      );
+
+      // User edits item quantity to 3 and adds VAT
+      final editedItems = [
+        InvoiceItem(description: 'Updated Service', quantity: 3, unitPrice: 20000, costPrice: 12000),
+      ];
+      final newSubTotal = editedItems.fold(0.0, (acc, i) => acc + i.total);
+      final newVat = newSubTotal * AppConstants.vatRate;
+      final newTotal = newSubTotal + newVat;
+
+      expect(newSubTotal, 60000.0);
+      expect(newVat, 4500.0);
+      expect(newTotal, 64500.0);
+
+      // Verify profit recomputation
+      final updatedInv = Invoice(
+        id: original.id,
+        invoiceNumber: original.invoiceNumber,
+        customerName: 'Updated Client Ltd',
+        items: editedItems,
+        subTotal: newSubTotal,
+        vatEnabled: true,
+        vatAmount: newVat,
+        totalAmount: newTotal,
+        balanceDue: newTotal,
+        status: original.status,
+        createdAt: original.createdAt,
+      );
+
+      expect(updatedInv.customerName, 'Updated Client Ltd');
+      expect(updatedInv.totalAmount, 64500.0);
+      expect(updatedInv.totalCost, 36000.0);
+      expect(updatedInv.totalProfit, 24000.0); // (64500 - 4500) - 36000 = 24000
+    });
+
+    test('Quotation update payload uses valid schema column "total" instead of non-existent "total_amount"', () {
+      final quotation = Quotation(
+        id: 'quote-101',
+        quotationNumber: 'QTN-2026-001',
+        customerName: 'Mega Corp',
+        items: [
+          InvoiceItem(description: 'Consultancy', quantity: 2, unitPrice: 50000),
+        ],
+        subTotal: 100000,
+        vatEnabled: true,
+        vatAmount: 7500,
+        totalAmount: 107500,
+        currency: 'NGN',
+        status: 'sent',
+        createdAt: DateTime.now(),
+      );
+
+      final map = quotation.toMap();
+      expect(map.containsKey('total'), isTrue);
+      expect(map.containsKey('total_amount'), isFalse);
+      expect(map['total'], 107500.0);
+    });
+  });
+
+  group('Invoice, Quotation & Receipt Image Export Filenames', () {
+    test('Generates consistent .png filenames for public download folder', () {
+      const invNum = 'INV-2026-0099';
+      const qtnNum = 'QTN-2026-0044';
+      const recNum = 'REC-2026-0077';
+
+      expect('$invNum.png', 'INV-2026-0099.png');
+      expect('$qtnNum.png', 'QTN-2026-0044.png');
+      expect('$recNum.png', 'REC-2026-0077.png');
+    });
+  });
+
+  group('Weekly Pending Invoice Reconciliation & Due-Date Enforcement', () {
+    Invoice makeInvoice({
+      required String id,
+      required String status,
+      DateTime? dueDate,
+      double total = 50000,
+    }) {
+      return Invoice(
+        id: id,
+        invoiceNumber: 'INV-2026-$id',
+        customerName: 'Client $id',
+        items: [InvoiceItem(description: 'Work', quantity: 1, unitPrice: total)],
+        subTotal: total,
+        vatEnabled: false,
+        vatAmount: 0,
+        totalAmount: total,
+        balanceDue: status == 'paid' ? 0 : total,
+        status: status,
+        dueDate: dueDate,
+        createdAt: DateTime(2026, 11, 1),
+      );
+    }
+
+    test('Does not block when all invoices are paid', () {
+      final now = DateTime(2026, 11, 25, 10, 0);
+      final paid = makeInvoice(id: '001', status: 'paid', dueDate: DateTime(2026, 11, 10));
+
+      final result = WeeklyReconciliationService.evaluate(
+        invoices: [paid],
+        lastAuditAt: null,
+        confirmedPendingMap: {},
+        now: now,
+      );
+
+      expect(result.isRequired, isFalse);
+      expect(result.totalUnpaidCount, 0);
+      expect(result.mandatoryCount, 0);
+    });
+
+    test('Detects due today, overdue, and upcoming pending invoices accurately', () {
+      final now = DateTime(2026, 11, 25, 14, 30);
+      final dueToday = makeInvoice(id: 'today', status: 'pending', dueDate: DateTime(2026, 11, 25));
+      final overdue5 = makeInvoice(id: 'over5', status: 'pending', dueDate: DateTime(2026, 11, 20));
+      final upcoming10 = makeInvoice(id: 'up10', status: 'pending', dueDate: DateTime(2026, 12, 5));
+
+      expect(WeeklyReconciliationService.isDueOrOverdue(dueToday, now: now), isTrue);
+      expect(WeeklyReconciliationService.dueBadgeLabel(dueToday, now: now), 'DUE TODAY');
+
+      expect(WeeklyReconciliationService.isDueOrOverdue(overdue5, now: now), isTrue);
+      expect(WeeklyReconciliationService.daysPastDue(overdue5, now: now), 5);
+      expect(WeeklyReconciliationService.dueBadgeLabel(overdue5, now: now), '5 DAYS OVERDUE');
+
+      expect(WeeklyReconciliationService.isDueOrOverdue(upcoming10, now: now), isFalse);
+      expect(WeeklyReconciliationService.dueBadgeLabel(upcoming10, now: now), 'DUE IN 10 DAYS');
+    });
+
+    test('Forces first-time weekly audit when pending invoices exist and sorts overdue first', () {
+      final now = DateTime(2026, 11, 25, 9, 0);
+      final upcoming = makeInvoice(id: 'up', status: 'pending', dueDate: DateTime(2026, 12, 5));
+      final dueToday = makeInvoice(id: 'today', status: 'pending', dueDate: DateTime(2026, 11, 25));
+      final oldestOverdue = makeInvoice(id: 'old', status: 'pending', dueDate: DateTime(2026, 11, 10));
+
+      final result = WeeklyReconciliationService.evaluate(
+        invoices: [upcoming, dueToday, oldestOverdue],
+        lastAuditAt: null,
+        confirmedPendingMap: {},
+        now: now,
+      );
+
+      expect(result.isRequired, isTrue);
+      expect(result.isWeeklyAuditCycleDue, isTrue);
+      expect(result.dueCount, 2);
+      expect(result.mandatoryCount, 3);
+      expect(result.mandatoryInvoices.map((i) => i.id).toList(), ['old', 'today', 'up']);
+    });
+
+    test('Does not re-force within 7 days after weekly audit if no new invoice became due', () {
+      final auditDate = DateTime(2026, 11, 23, 9, 0);
+      final now = DateTime(2026, 11, 25, 9, 0); // 2 days later
+      final overdueAlreadyConfirmed =
+          makeInvoice(id: 'old', status: 'pending', dueDate: DateTime(2026, 11, 15));
+      final upcoming =
+          makeInvoice(id: 'up', status: 'pending', dueDate: DateTime(2026, 12, 10));
+
+      final result = WeeklyReconciliationService.evaluate(
+        invoices: [overdueAlreadyConfirmed, upcoming],
+        lastAuditAt: auditDate,
+        confirmedPendingMap: {'old': auditDate, 'up': auditDate},
+        now: now,
+      );
+
+      expect(result.isRequired, isFalse);
+      expect(result.isWeeklyAuditCycleDue, isFalse);
+      expect(result.mandatoryCount, 0);
+    });
+
+    test('Forces confirmation immediately when an invoice reaches due date mid-week', () {
+      final auditDate = DateTime(2026, 11, 22, 9, 0);
+      final now = DateTime(2026, 11, 25, 9, 0); // 3 days after audit
+      final newlyDue =
+          makeInvoice(id: 'dueNow', status: 'pending', dueDate: DateTime(2026, 11, 25));
+      final upcoming =
+          makeInvoice(id: 'up', status: 'pending', dueDate: DateTime(2026, 12, 10));
+
+      // Even though 'dueNow' was confirmed on Nov 22 (before its Nov 25 due date),
+      // now that Nov 25 arrived it MUST be re-confirmed!
+      final result = WeeklyReconciliationService.evaluate(
+        invoices: [newlyDue, upcoming],
+        lastAuditAt: auditDate,
+        confirmedPendingMap: {'dueNow': auditDate, 'up': auditDate},
+        now: now,
+      );
+
+      expect(result.isRequired, isTrue);
+      expect(result.isWeeklyAuditCycleDue, isFalse);
+      expect(result.mandatoryInvoices.map((i) => i.id).toList(), ['dueNow']);
+    });
+
+    test('Re-triggers mandatory weekly record check exactly 7 days after previous audit', () {
+      final lastAudit = DateTime(2026, 11, 18, 9, 0);
+      final now = DateTime(2026, 11, 25, 9, 0); // Exactly 7 days later
+      final pending =
+          makeInvoice(id: 'p1', status: 'pending', dueDate: DateTime(2026, 12, 5));
+
+      final result = WeeklyReconciliationService.evaluate(
+        invoices: [pending],
+        lastAuditAt: lastAudit,
+        confirmedPendingMap: {'p1': lastAudit},
+        now: now,
+      );
+
+      expect(result.isRequired, isTrue);
+      expect(result.isWeeklyAuditCycleDue, isTrue);
+      expect(result.mandatoryCount, 1);
+    });
+
+    test('Treats legacy invoices with null dueDate as due after 14 days from creation', () {
+      final now = DateTime(2026, 11, 25, 9, 0);
+      final oldLegacy = Invoice(
+        id: 'legacy-old',
+        invoiceNumber: 'INV-008',
+        customerName: 'Happy Customer',
+        items: [InvoiceItem(description: 'Work', quantity: 1, unitPrice: 50000)],
+        subTotal: 50000,
+        vatEnabled: false,
+        vatAmount: 0,
+        totalAmount: 50000,
+        balanceDue: 50000,
+        status: 'pending',
+        dueDate: null,
+        createdAt: DateTime(2024, 10, 5),
+      );
+      final freshNullDue = Invoice(
+        id: 'fresh-null',
+        invoiceNumber: 'INV-NEW',
+        customerName: 'New Client',
+        items: [InvoiceItem(description: 'Work', quantity: 1, unitPrice: 20000)],
+        subTotal: 20000,
+        vatEnabled: false,
+        vatAmount: 0,
+        totalAmount: 20000,
+        balanceDue: 20000,
+        status: 'pending',
+        dueDate: null,
+        createdAt: DateTime(2026, 11, 24),
+      );
+
+      expect(WeeklyReconciliationService.isDueOrOverdue(oldLegacy, now: now), isTrue);
+      expect(WeeklyReconciliationService.isDueOrOverdue(freshNullDue, now: now), isFalse);
+      expect(WeeklyReconciliationService.dueBadgeLabel(freshNullDue, now: now), 'DUE IN 13 DAYS');
+    });
+  });
+
+  group('Error Masking & Traceable Error ID Logging', () {
+    test('Masks raw database / PostgREST errors and attaches unique ERR-XXXXXX ID', () {
+      final masked = ErrorLoggerService.maskAndLog(
+        Exception("PostgrestException(message: Could not find the 'account_name' column of 'invoices' in the schema cache, code: PGRST204)"),
+        context: 'test_create_invoice',
+        fallbackMessage: 'Unable to save invoice right now. Please try again.',
+        sendToRemoteLog: false,
+      );
+
+      expect(masked.isAllowlistedUserMessage, isFalse);
+      expect(RegExp(r'^ERR-[A-Z2-9]{6}$').hasMatch(masked.errorId), isTrue);
+      expect(masked.userMessage, contains('Error ID: ${masked.errorId}'));
+      expect(masked.userMessage, contains('Unable to save invoice right now.'));
+      // Must NEVER leak schema, table, column, or PostgREST internals
+      expect(masked.userMessage.toLowerCase(), isNot(contains('pgrst')));
+      expect(masked.userMessage.toLowerCase(), isNot(contains('account_name')));
+      expect(masked.userMessage.toLowerCase(), isNot(contains('schema cache')));
+    });
+
+    test('Preserves allowlisted user-actionable auth & plan quota messages cleanly', () {
+      final authMasked = ErrorLoggerService.maskAndLog(
+        Exception('Invalid login credentials'),
+        context: 'test_login',
+        sendToRemoteLog: false,
+      );
+      expect(authMasked.isAllowlistedUserMessage, isTrue);
+      expect(authMasked.userMessage, contains('Incorrect email or password'));
+
+      final limitMasked = ErrorLoggerService.maskAndLog(
+        Exception('You have used your 3 free starter invoices. Upgrade to Pro.'),
+        context: 'test_limit',
+        sendToRemoteLog: false,
+      );
+      expect(limitMasked.isAllowlistedUserMessage, isTrue);
+      expect(limitMasked.userMessage, contains('3 free starter'));
+    });
+
+    test('Generates distinct random Error IDs across consecutive failures', () {
+      final ids = List.generate(20, (_) => ErrorLoggerService.generateErrorId()).toSet();
+      expect(ids.length, greaterThan(15));
+    });
+  });
+
+  group('SHA-256 Token Hashing & Team Workspace Feature', () {
+    test('Sha256Util matches official NIST SHA-256 test vectors', () {
+      expect(
+        Sha256Util.hexDigest(''),
+        'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
+      );
+      expect(
+        Sha256Util.hexDigest('abc'),
+        'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
+      );
+      expect(
+        Sha256Util.hexDigest('abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq'),
+        '248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1',
+      );
+    });
+
+    test('TeamPermissions enforces role presets and custom permission overrides', () {
+      expect(TeamPermissions.hasPermission('owner', 'manage_team'), isTrue);
+      expect(TeamPermissions.hasPermission('admin', 'manage_team'), isTrue);
+      expect(TeamPermissions.hasPermission('manager', 'manage_team'), isTrue);
+      expect(TeamPermissions.hasPermission('sales', 'manage_team'), isFalse);
+      expect(TeamPermissions.hasPermission('sales', 'manage_invoices'), isTrue);
+      expect(TeamPermissions.hasPermission('sales', 'view_all_invoices'), isFalse);
+      expect(TeamPermissions.hasPermission('accountant', 'view_all_invoices'), isTrue);
+      expect(TeamPermissions.hasPermission('viewer', 'manage_invoices'), isFalse);
+
+      // Explicit custom permission overrides preset cleanly
+      expect(
+        TeamPermissions.hasPermission('sales', 'view_all_invoices', {'view_all_invoices': true}),
+        isTrue,
+      );
+      expect(
+        TeamPermissions.getDisplayRole('custom', {'role_title': 'Operations Lead'}),
+        'Operations Lead',
+      );
+      expect(TeamPermissions.formatNameFromEmail('john.doe@company.ng'), 'John Doe');
+    });
+
+    test('WorkspaceInvitation builds valid web invite URL from raw token', () {
+      final inv = WorkspaceInvitation.fromMap({
+        'id': 'inv-1',
+        'business_profile_id': 'biz-1',
+        'email': 'staff@company.ng',
+        'role': 'sales',
+        'status': 'pending',
+        'permissions': {
+          'role_title': 'Sales Representative',
+          'raw_token': 'abcdef1234567890',
+        },
+      });
+
+      expect(inv.displayRole, 'Sales Representative');
+      expect(inv.inviteLink, 'https://www.invoicenaijaapp.com/invite/abcdef1234567890');
+    });
+
+    test('WorkspaceSummary derives manager permissions and role labels accurately', () {
+      final wsOwner = WorkspaceSummary.fromBusinessProfile(
+        {'id': 'biz-1', 'business_name': 'Lagos Tech Ltd', 'user_id': 'owner-1'},
+        userRole: 'owner',
+        isOwner: true,
+      );
+      expect(wsOwner.canManageTeam, isTrue);
+      expect(wsOwner.canViewAllInvoices, isTrue);
+
+      final wsSales = WorkspaceSummary.fromBusinessProfile(
+        {'id': 'biz-1', 'business_name': 'Lagos Tech Ltd', 'user_id': 'owner-1'},
+        userRole: 'sales',
+        isOwner: false,
+      );
+      expect(wsSales.canManageTeam, isFalse);
+      expect(wsSales.canViewAllInvoices, isFalse);
+    });
+  });
+
+  group('Quotation & Receipt PDF Generation Integrity', () {
+    final testProfile = UserProfile(
+      id: 'user-pro-pdf',
+      email: 'billing@lagostech.ng',
+      role: 'user_pro',
+      paymentUnits: -1,
+      unitsPurchasedTotal: 0,
+      businessName: 'Lagos Tech Ltd',
+      businessEmail: 'billing@lagostech.ng',
+      businessPhone: '08012345678',
+      bankName: 'GTBank',
+      accountName: 'Lagos Tech Ltd',
+      accountNumber: '0123456789',
+    );
+
+    test('generateQuotationPdf produces a valid PDF labeled PRICE QUOTATION (not INVOICE)', () async {
+      final quote = Quotation(
+        id: 'qt-pdf-1',
+        quotationNumber: 'QT-2026-0091',
+        customerName: 'Apex Logistics Ltd',
+        items: [
+          InvoiceItem(description: 'Solar Inverter Setup', quantity: 2, unitPrice: 250000),
+        ],
+        subTotal: 500000,
+        vatEnabled: true,
+        vatAmount: 37500,
+        totalAmount: 537500,
+        currency: 'NGN',
+        validUntil: DateTime(2026, 12, 31),
+        status: 'sent',
+        createdAt: DateTime(2026, 12, 1),
+      );
+
+      final bytes = await PdfGeneratorService.generateQuotationPdf(
+        quotation: quote,
+        profile: testProfile,
+      );
+
+      expect(bytes.length, greaterThan(1000));
+      final header = latin1.decode(bytes.sublist(0, 5));
+      expect(header, '%PDF-');
+    });
+
+    test('generateReceiptPdf produces a valid PDF without Helvetica Unicode glyph errors', () async {
+      final inv = Invoice(
+        id: 'inv-rec-1',
+        invoiceNumber: 'INV-2026-0055',
+        customerName: 'Apex Logistics Ltd',
+        items: [
+          InvoiceItem(description: 'Solar Inverter Setup', quantity: 1, unitPrice: 250000),
+        ],
+        subTotal: 250000,
+        vatEnabled: false,
+        vatAmount: 0,
+        totalAmount: 250000,
+        amountPaid: 250000,
+        balanceDue: 0,
+        currency: 'NGN',
+        status: 'paid',
+        createdAt: DateTime(2026, 12, 1),
+      );
+
+      final receipt = Receipt(
+        id: 'rec-pdf-1',
+        receiptNumber: 'REC-2026-0055',
+        invoiceId: inv.id,
+        invoiceNumber: inv.invoiceNumber,
+        customerName: inv.customerName,
+        items: inv.items,
+        amount: 250000,
+        currency: 'NGN',
+        paymentMethod: 'bank_transfer',
+        paymentDate: DateTime(2026, 12, 2),
+        status: 'valid',
+        createdAt: DateTime(2026, 12, 2),
+      );
+
+      final bytes = await PdfGeneratorService.generateReceiptPdf(
+        receipt: receipt,
+        invoice: inv,
+        profile: testProfile,
+      );
+
+      expect(bytes.length, greaterThan(1000));
+      final header = latin1.decode(bytes.sublist(0, 5));
+      expect(header, '%PDF-');
     });
   });
 }

@@ -1,10 +1,14 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
+import '../core/constants.dart';
 import '../models/invoice.dart';
 import '../models/user_profile.dart';
 import '../models/quotation.dart';
 import '../models/customer.dart';
 import '../models/expense.dart';
+import '../models/receipt.dart';
+import 'local_cache_service.dart';
+import 'workspace_service.dart';
 
 class SupabaseService {
   static final SupabaseClient client = Supabase.instance.client;
@@ -82,8 +86,32 @@ class SupabaseService {
             .select('*')
             .eq('id', bizId)
             .maybeSingle();
-      } else {
-        // Fallback to first owned profile
+      }
+
+      if (bizRes == null) {
+        // Fallback 1: check active team workspace membership (invited staff)
+        try {
+          final memberRow = await client
+              .from('business_members')
+              .select('business_profile_id')
+              .eq('user_id', user.id)
+              .eq('status', 'active')
+              .limit(1)
+              .maybeSingle();
+          final memberBizId = memberRow?['business_profile_id'];
+          if (memberBizId != null) {
+            bizRes = await client
+                .from('business_profiles')
+                .select('*')
+                .eq('id', memberBizId)
+                .isFilter('deleted_at', null)
+                .maybeSingle();
+          }
+        } catch (_) {}
+      }
+
+      if (bizRes == null) {
+        // Fallback 2: first owned business profile
         final owned = await client
             .from('business_profiles')
             .select('*')
@@ -95,9 +123,16 @@ class SupabaseService {
         }
       }
 
-      return UserProfile.fromMap(userRes, bizRes);
+      final normalizedUserRes = Map<String, dynamic>.from(userRes);
+      if (normalizedUserRes['active_business_profile_id'] == null && bizRes != null) {
+        normalizedUserRes['active_business_profile_id'] = bizRes['id'];
+      }
+
+      final profile = UserProfile.fromMap(normalizedUserRes, bizRes);
+      LocalCacheService.saveUserProfile(profile);
+      return profile;
     } catch (e) {
-      return null;
+      return LocalCacheService.getCachedUserProfile();
     }
   }
 
@@ -193,19 +228,35 @@ class SupabaseService {
 
   static Future<List<Invoice>> getInvoices() async {
     final user = currentUser;
-    if (user == null) return [];
+    if (user == null) return LocalCacheService.getCachedInvoices();
 
     try {
-      final res = await client
+      final ws = await WorkspaceService.getActiveWorkspace();
+      var query = client
           .from('invoices')
           .select('*')
-          .eq('user_id', user.id)
-          .isFilter('deleted_at', null)
-          .order('created_at', ascending: false);
+          .isFilter('deleted_at', null);
 
-      return (res as List).map((row) => Invoice.fromMap(row)).toList();
+      if (ws != null && ws.id.isNotEmpty) {
+        if (ws.isOwner) {
+          // Include workspace invoices + any legacy owner rows missing business_profile_id
+          query = query.or('business_profile_id.eq.${ws.id},and(user_id.eq.${user.id},business_profile_id.is.null)');
+        } else {
+          query = query.eq('business_profile_id', ws.id);
+          if (!ws.canViewAllInvoices) {
+            query = query.or('user_id.eq.${user.id},created_by.eq.${user.id}');
+          }
+        }
+      } else {
+        query = query.eq('user_id', user.id);
+      }
+
+      final res = await query.order('created_at', ascending: false);
+      final invoices = (res as List).map((row) => Invoice.fromMap(row)).toList();
+      LocalCacheService.saveInvoices(invoices);
+      return invoices;
     } catch (e) {
-      return [];
+      return LocalCacheService.getCachedInvoices();
     }
   }
 
@@ -290,6 +341,12 @@ class SupabaseService {
 
     await client.from('invoices').insert(map);
 
+    // Save to local cache immediately
+    final cachedInvs = LocalCacheService.getCachedInvoices();
+    cachedInvs.removeWhere((i) => i.id == invoice.id);
+    cachedInvs.insert(0, invoice);
+    LocalCacheService.saveInvoices(cachedInvs);
+
     // Consume paid unit if user has purchased units
     if (profile.unitsPurchasedTotal > 0 && profile.paymentUnits > 0 && !profile.isUnlimited) {
       try {
@@ -304,11 +361,154 @@ class SupabaseService {
     return invoice;
   }
 
-  static Future<void> updateInvoiceStatus(String invoiceId, String newStatus) async {
-    await client
-        .from('invoices')
-        .update({'status': newStatus, 'updated_at': DateTime.now().toIso8601String()})
-        .eq('id', invoiceId);
+  static Future<void> updateInvoiceStatus(
+    String invoiceId,
+    String newStatus, {
+    double? totalAmount,
+  }) async {
+    final isPaid = newStatus.toLowerCase() == 'paid';
+    final payload = <String, dynamic>{
+      'status': newStatus,
+      'updated_at': DateTime.now().toIso8601String(),
+    };
+
+    if (totalAmount != null) {
+      payload['amount_paid'] = isPaid ? totalAmount : 0.0;
+      payload['balance_due'] = isPaid ? 0.0 : totalAmount;
+    } else if (isPaid) {
+      payload['balance_due'] = 0.0;
+    }
+
+    await client.from('invoices').update(payload).eq('id', invoiceId);
+
+    // Synchronize local cache immediately so dashboard & tabs stay in sync
+    final cachedInvs = LocalCacheService.getCachedInvoices();
+    final idx = cachedInvs.indexWhere((i) => i.id == invoiceId);
+    if (idx != -1) {
+      final old = cachedInvs[idx];
+      final effectiveTotal = totalAmount ?? old.totalAmount;
+      cachedInvs[idx] = Invoice(
+        id: old.id,
+        invoiceNumber: old.invoiceNumber,
+        customerName: old.customerName,
+        customerId: old.customerId,
+        customerPhone: old.customerPhone,
+        customerAddress: old.customerAddress,
+        items: old.items,
+        subTotal: old.subTotal,
+        vatEnabled: old.vatEnabled,
+        vatAmount: old.vatAmount,
+        totalAmount: old.totalAmount,
+        amountPaid: isPaid ? effectiveTotal : 0.0,
+        balanceDue: isPaid ? 0.0 : effectiveTotal,
+        currency: old.currency,
+        status: newStatus,
+        dueDate: old.dueDate,
+        createdAt: old.createdAt,
+        bankName: old.bankName,
+        accountNumber: old.accountNumber,
+        accountName: old.accountName,
+        businessNameSnapshot: old.businessNameSnapshot,
+        businessLogoUrl: old.businessLogoUrl,
+        notes: old.notes,
+        editCount: old.editCount,
+        userId: old.userId,
+        businessProfileId: old.businessProfileId,
+      );
+      await LocalCacheService.saveInvoices(cachedInvs);
+    }
+  }
+
+  static Future<void> extendInvoiceDueDate(String invoiceId, DateTime newDueDate) async {
+    final dateStr = newDueDate.toIso8601String().split('T').first;
+    await client.from('invoices').update({
+      'due_date': dateStr,
+      'updated_at': DateTime.now().toIso8601String(),
+    }).eq('id', invoiceId);
+
+    final cachedInvs = LocalCacheService.getCachedInvoices();
+    final idx = cachedInvs.indexWhere((i) => i.id == invoiceId);
+    if (idx != -1) {
+      final old = cachedInvs[idx];
+      cachedInvs[idx] = Invoice(
+        id: old.id,
+        invoiceNumber: old.invoiceNumber,
+        customerName: old.customerName,
+        customerId: old.customerId,
+        customerPhone: old.customerPhone,
+        customerAddress: old.customerAddress,
+        items: old.items,
+        subTotal: old.subTotal,
+        vatEnabled: old.vatEnabled,
+        vatAmount: old.vatAmount,
+        totalAmount: old.totalAmount,
+        amountPaid: old.amountPaid,
+        balanceDue: old.balanceDue,
+        currency: old.currency,
+        status: old.status,
+        dueDate: newDueDate,
+        createdAt: old.createdAt,
+        bankName: old.bankName,
+        accountNumber: old.accountNumber,
+        accountName: old.accountName,
+        businessNameSnapshot: old.businessNameSnapshot,
+        businessLogoUrl: old.businessLogoUrl,
+        notes: old.notes,
+        editCount: old.editCount,
+        userId: old.userId,
+        businessProfileId: old.businessProfileId,
+      );
+      await LocalCacheService.saveInvoices(cachedInvs);
+    }
+  }
+
+  static Future<Invoice> updateInvoice({
+    required String invoiceId,
+    required String customerName,
+    String? customerId,
+    String? customerPhone,
+    String? customerAddress,
+    required List<InvoiceItem> items,
+    required bool vatEnabled,
+    String currency = 'NGN',
+    DateTime? dueDate,
+    String? notes,
+  }) async {
+    final subTotal = items.fold(0.0, (acc, item) => acc + item.total);
+    final vatAmount = vatEnabled ? (subTotal * AppConstants.vatRate) : 0.0;
+    final totalAmount = subTotal + vatAmount;
+
+    final updateData = <String, dynamic>{
+      'customer_name': customerName,
+      'customer_id': ?customerId,
+      'customer_phone': customerPhone,
+      'customer_address': customerAddress,
+      'items': items.map((i) => i.toMap()).toList(),
+      'sub_total': subTotal,
+      'vat_enabled': vatEnabled,
+      'vat_amount': vatAmount,
+      'total': totalAmount,
+      'balance_due': totalAmount,
+      'currency': currency,
+      if (dueDate != null) 'due_date': dueDate.toIso8601String().split('T').first,
+      'notes': notes,
+      'updated_at': DateTime.now().toIso8601String(),
+    };
+
+    final updated = await client.from('invoices').update(updateData).eq('id', invoiceId).select().single();
+    final updatedInvoice = Invoice.fromMap(updated);
+
+    // Update local cache
+    final cachedInvs = LocalCacheService.getCachedInvoices();
+    final idx = cachedInvs.indexWhere((i) => i.id == invoiceId);
+    if (idx != -1) {
+      cachedInvs[idx] = updatedInvoice;
+    } else {
+      cachedInvs.insert(0, updatedInvoice);
+    }
+    LocalCacheService.saveInvoices(cachedInvs);
+
+    return updatedInvoice;
   }
 
   static Future<void> deleteInvoice(String invoiceId) async {
@@ -360,19 +560,34 @@ class SupabaseService {
 
   static Future<List<Quotation>> getQuotations() async {
     final user = currentUser;
-    if (user == null) return [];
+    if (user == null) return LocalCacheService.getCachedQuotations();
 
     try {
-      final res = await client
+      final ws = await WorkspaceService.getActiveWorkspace();
+      var query = client
           .from('quotations')
           .select('*')
-          .eq('user_id', user.id)
-          .isFilter('deleted_at', null)
-          .order('created_at', ascending: false);
+          .isFilter('deleted_at', null);
 
-      return (res as List).map((row) => Quotation.fromMap(row)).toList();
+      if (ws != null && ws.id.isNotEmpty) {
+        if (ws.isOwner) {
+          query = query.or('business_profile_id.eq.${ws.id},and(user_id.eq.${user.id},business_profile_id.is.null)');
+        } else {
+          query = query.eq('business_profile_id', ws.id);
+          if (!ws.canViewAllQuotations) {
+            query = query.or('user_id.eq.${user.id},created_by.eq.${user.id}');
+          }
+        }
+      } else {
+        query = query.eq('user_id', user.id);
+      }
+
+      final res = await query.order('created_at', ascending: false);
+      final quotes = (res as List).map((row) => Quotation.fromMap(row)).toList();
+      LocalCacheService.saveQuotations(quotes);
+      return quotes;
     } catch (e) {
-      return [];
+      return LocalCacheService.getCachedQuotations();
     }
   }
 
@@ -420,6 +635,13 @@ class SupabaseService {
     );
 
     await client.from('quotations').insert(quotation.toMap());
+
+    // Save to local cache immediately
+    final cachedQuotes = LocalCacheService.getCachedQuotations();
+    cachedQuotes.removeWhere((q) => q.id == quotation.id);
+    cachedQuotes.insert(0, quotation);
+    LocalCacheService.saveQuotations(cachedQuotes);
+
     return quotation;
   }
 
@@ -454,6 +676,54 @@ class SupabaseService {
     return invoice;
   }
 
+  static Future<Quotation> updateQuotation({
+    required String quotationId,
+    required String customerName,
+    String? customerId,
+    String? customerPhone,
+    String? customerAddress,
+    required List<InvoiceItem> items,
+    required bool vatEnabled,
+    String currency = 'NGN',
+    DateTime? validUntil,
+    String? notes,
+  }) async {
+    final subTotal = items.fold(0.0, (acc, item) => acc + item.total);
+    final vatAmount = vatEnabled ? (subTotal * AppConstants.vatRate) : 0.0;
+    final totalAmount = subTotal + vatAmount;
+
+    final updateData = <String, dynamic>{
+      'customer_name': customerName,
+      'customer_id': ?customerId,
+      'customer_phone': customerPhone,
+      'customer_address': customerAddress,
+      'items': items.map((i) => i.toMap()).toList(),
+      'sub_total': subTotal,
+      'vat_enabled': vatEnabled,
+      'vat_amount': vatAmount,
+      'total': totalAmount,
+      'currency': currency,
+      if (validUntil != null) 'valid_until': validUntil.toIso8601String().split('T').first,
+      'notes': notes,
+      'updated_at': DateTime.now().toIso8601String(),
+    };
+
+    final updated = await client.from('quotations').update(updateData).eq('id', quotationId).select().single();
+    final updatedQuotation = Quotation.fromMap(updated);
+
+    // Update local cache
+    final cachedQuotes = LocalCacheService.getCachedQuotations();
+    final idx = cachedQuotes.indexWhere((q) => q.id == quotationId);
+    if (idx != -1) {
+      cachedQuotes[idx] = updatedQuotation;
+    } else {
+      cachedQuotes.insert(0, updatedQuotation);
+    }
+    LocalCacheService.saveQuotations(cachedQuotes);
+
+    return updatedQuotation;
+  }
+
   static Future<void> deleteQuotation(String quotationId) async {
     await client
         .from('quotations')
@@ -467,7 +737,7 @@ class SupabaseService {
 
   static Future<List<Customer>> getCustomers() async {
     final user = currentUser;
-    if (user == null) return [];
+    if (user == null) return LocalCacheService.getCachedCustomers();
 
     try {
       final profile = await getUserProfile();
@@ -480,9 +750,11 @@ class SupabaseService {
       }
 
       final res = await query.order('name', ascending: true);
-      return (res as List).map((row) => Customer.fromMap(row)).toList();
+      final custs = (res as List).map((row) => Customer.fromMap(row)).toList();
+      LocalCacheService.saveCustomers(custs);
+      return custs;
     } catch (e) {
-      return [];
+      return LocalCacheService.getCachedCustomers();
     }
   }
 
@@ -542,7 +814,7 @@ class SupabaseService {
 
   static Future<List<Expense>> getExpenses() async {
     final user = currentUser;
-    if (user == null) return [];
+    if (user == null) return LocalCacheService.getCachedExpenses();
 
     try {
       final profile = await getUserProfile();
@@ -555,9 +827,11 @@ class SupabaseService {
       }
 
       final res = await query.order('expense_date', ascending: false);
-      return (res as List).map((row) => Expense.fromMap(row)).toList();
+      final exps = (res as List).map((row) => Expense.fromMap(row)).toList();
+      LocalCacheService.saveExpenses(exps);
+      return exps;
     } catch (e) {
-      return [];
+      return LocalCacheService.getCachedExpenses();
     }
   }
 
@@ -599,5 +873,149 @@ class SupabaseService {
         .from('expenses')
         .update({'deleted_at': DateTime.now().toIso8601String()})
         .eq('id', expenseId);
+  }
+
+  // -------------------------------------------------------------
+  // RECEIPTS & PAYMENT RECORDING
+  // -------------------------------------------------------------
+
+  static Future<Receipt?> getReceiptForInvoice(String invoiceId) async {
+    try {
+      final res = await client
+          .from('receipts')
+          .select('*')
+          .eq('invoice_id', invoiceId)
+          .eq('status', 'valid')
+          .maybeSingle();
+
+      if (res != null) {
+        return Receipt.fromMap(res);
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  static Future<Receipt> createReceiptForInvoice(
+    Invoice invoice, {
+    String paymentMethod = 'bank_transfer',
+  }) async {
+    final user = currentUser;
+    if (user == null) throw Exception('User not authenticated');
+    final profile = await getUserProfile();
+
+    // 1. Mark invoice as paid
+    await client.from('invoices').update({
+      'status': 'paid',
+      'amount_paid': invoice.totalAmount,
+      'balance_due': 0.0,
+      'updated_at': DateTime.now().toIso8601String(),
+    }).eq('id', invoice.id);
+
+    // 2. Compute receipt number
+    final year = DateTime.now().year;
+    final cleanInv = invoice.invoiceNumber.replaceAll(RegExp(r'[^0-9]'), '');
+    final receiptNumber = 'REC-$year-${cleanInv.padLeft(4, '0')}';
+
+    final receiptId = const Uuid().v4();
+    final paymentId = const Uuid().v4();
+
+    // 3. Attempt insert into invoice_payments
+    try {
+      await client.from('invoice_payments').insert({
+        'id': paymentId,
+        if (invoice.businessProfileId != null) 'business_profile_id': invoice.businessProfileId,
+        'invoice_id': invoice.id,
+        if (invoice.customerId != null) 'customer_id': invoice.customerId,
+        'amount': invoice.totalAmount,
+        'currency': invoice.currency,
+        'payment_date': DateTime.now().toIso8601String().split('T').first,
+        'payment_method': paymentMethod,
+        'status': 'confirmed',
+        'recorded_by': user.id,
+        'confirmed_by': user.id,
+        'confirmed_at': DateTime.now().toIso8601String(),
+      });
+    } catch (_) {}
+
+    // 4. Insert into receipts table
+    final receiptData = <String, dynamic>{
+      'id': receiptId,
+      if (invoice.businessProfileId != null) 'business_profile_id': invoice.businessProfileId,
+      'payment_id': paymentId,
+      'invoice_id': invoice.id,
+      if (invoice.customerId != null) 'customer_id': invoice.customerId,
+      'receipt_number': receiptNumber,
+      'amount': invoice.totalAmount,
+      'currency': invoice.currency,
+      'payment_method': paymentMethod,
+      'payment_date': DateTime.now().toIso8601String().split('T').first,
+      'status': 'valid',
+      'issued_by': user.id,
+    };
+
+    try {
+      await client.from('receipts').insert(receiptData);
+    } catch (_) {}
+
+    final receipt = Receipt(
+      id: receiptId,
+      receiptNumber: receiptNumber,
+      invoiceId: invoice.id,
+      invoiceNumber: invoice.invoiceNumber,
+      paymentId: paymentId,
+      customerName: invoice.customerName,
+      customerId: invoice.customerId,
+      customerPhone: invoice.customerPhone,
+      customerAddress: invoice.customerAddress,
+      items: invoice.items,
+      amount: invoice.totalAmount,
+      currency: invoice.currency,
+      paymentMethod: paymentMethod,
+      paymentDate: DateTime.now(),
+      status: 'valid',
+      businessNameSnapshot: profile?.businessName ?? invoice.businessNameSnapshot,
+      businessLogoUrl: profile?.logoUrl ?? invoice.businessLogoUrl,
+      createdAt: DateTime.now(),
+      userId: user.id,
+      businessProfileId: invoice.businessProfileId,
+    );
+
+    // Update cached invoices to reflect paid state
+    final cached = LocalCacheService.getCachedInvoices();
+    final idx = cached.indexWhere((i) => i.id == invoice.id);
+    if (idx != -1) {
+      final updated = Invoice(
+        id: invoice.id,
+        invoiceNumber: invoice.invoiceNumber,
+        customerName: invoice.customerName,
+        customerId: invoice.customerId,
+        customerPhone: invoice.customerPhone,
+        customerAddress: invoice.customerAddress,
+        items: invoice.items,
+        subTotal: invoice.subTotal,
+        vatEnabled: invoice.vatEnabled,
+        vatAmount: invoice.vatAmount,
+        totalAmount: invoice.totalAmount,
+        amountPaid: invoice.totalAmount,
+        balanceDue: 0.0,
+        currency: invoice.currency,
+        status: 'paid',
+        dueDate: invoice.dueDate,
+        createdAt: invoice.createdAt,
+        bankName: invoice.bankName,
+        accountNumber: invoice.accountNumber,
+        accountName: invoice.accountName,
+        businessNameSnapshot: invoice.businessNameSnapshot,
+        businessLogoUrl: invoice.businessLogoUrl,
+        notes: invoice.notes,
+        editCount: invoice.editCount,
+        userId: invoice.userId,
+        businessProfileId: invoice.businessProfileId,
+      );
+      cached[idx] = updated;
+      LocalCacheService.saveInvoices(cached);
+    }
+
+    return receipt;
   }
 }

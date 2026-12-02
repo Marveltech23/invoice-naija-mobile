@@ -4,6 +4,7 @@ import '../core/constants.dart';
 import '../models/expense.dart';
 import '../models/invoice.dart';
 import '../services/supabase_service.dart';
+import '../services/local_cache_service.dart';
 
 class ExpensesScreen extends StatefulWidget {
   const ExpensesScreen({super.key});
@@ -38,11 +39,16 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
   @override
   void initState() {
     super.initState();
-    _loadData();
+    // Instant cache hydration: 0ms delay on opening Expenses tab
+    _expenses = LocalCacheService.getCachedExpenses();
+    _invoices = LocalCacheService.getCachedInvoices();
+    final hasData = _expenses.isNotEmpty || _invoices.isNotEmpty;
+    _isLoading = !hasData;
+    _loadData(silent: hasData);
   }
 
-  Future<void> _loadData() async {
-    setState(() => _isLoading = true);
+  Future<void> _loadData({bool silent = false}) async {
+    if (!silent) setState(() => _isLoading = true);
     final expenses = await SupabaseService.getExpenses();
     final invoices = await SupabaseService.getInvoices();
     if (mounted) {
@@ -425,12 +431,16 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
             style: GoogleFonts.plusJakartaSans(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w500),
           ),
           const SizedBox(height: 4),
-          Text(
-            AppConstants.formatNaira(_periodNetProfit),
-            style: GoogleFonts.plusJakartaSans(
-              color: isPositive ? const Color(0xFF4ADE80) : Colors.white,
-              fontSize: 28,
-              fontWeight: FontWeight.w900,
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              AppConstants.formatNaira(_periodNetProfit),
+              style: GoogleFonts.plusJakartaSans(
+                color: isPositive ? const Color(0xFF4ADE80) : Colors.white,
+                fontSize: 28,
+                fontWeight: FontWeight.w900,
+              ),
             ),
           ),
           const SizedBox(height: 16),
@@ -440,7 +450,9 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               _buildHeroSubStat('Revenue Paid', AppConstants.formatNaira(_periodRevenuePaid), Colors.white),
+              const SizedBox(width: 8),
               _buildHeroSubStat('Item Costs', AppConstants.formatNaira(_periodItemCost), Colors.orangeAccent),
+              const SizedBox(width: 8),
               _buildHeroSubStat('Operating Exp', AppConstants.formatNaira(_periodOperatingExpenses), Colors.amberAccent),
             ],
           ),
@@ -450,13 +462,19 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
   }
 
   Widget _buildHeroSubStat(String label, String value, Color color) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(label, style: GoogleFonts.plusJakartaSans(fontSize: 10, color: Colors.white60)),
-        const SizedBox(height: 2),
-        Text(value, style: GoogleFonts.plusJakartaSans(fontSize: 13, fontWeight: FontWeight.bold, color: color)),
-      ],
+    return Expanded(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: GoogleFonts.plusJakartaSans(fontSize: 10, color: Colors.white60), maxLines: 1, overflow: TextOverflow.ellipsis),
+          const SizedBox(height: 2),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(value, style: GoogleFonts.plusJakartaSans(fontSize: 13, fontWeight: FontWeight.bold, color: color)),
+          ),
+        ],
+      ),
     );
   }
 

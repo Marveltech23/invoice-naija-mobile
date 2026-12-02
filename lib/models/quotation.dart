@@ -1,3 +1,4 @@
+import 'dart:convert';
 import '../core/constants.dart';
 import 'invoice.dart';
 
@@ -60,7 +61,14 @@ class Quotation {
   factory Quotation.fromMap(Map<String, dynamic> map) {
     List<InvoiceItem> parsedItems = [];
     if (map['items'] != null) {
-      if (map['items'] is List) {
+      if (map['items'] is String) {
+        try {
+          final decoded = jsonDecode(map['items']);
+          if (decoded is List) {
+            parsedItems = decoded.map((item) => InvoiceItem.fromMap(item as Map<String, dynamic>)).toList();
+          }
+        } catch (_) {}
+      } else if (map['items'] is List) {
         parsedItems = (map['items'] as List)
             .map((item) => InvoiceItem.fromMap(item as Map<String, dynamic>))
             .toList();

@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import '../core/constants.dart';
 import 'dashboard_screen.dart';
+import 'invoices_screen.dart';
 import 'quotations_screen.dart';
-import 'customers_screen.dart';
 import 'expenses_screen.dart';
 import 'profile_screen.dart';
 
@@ -16,19 +16,25 @@ class MainNavigationScreen extends StatefulWidget {
 
 class _MainNavigationScreenState extends State<MainNavigationScreen> {
   late int _currentIndex;
-
-  final List<Widget> _screens = const [
-    DashboardScreen(),
-    QuotationsScreen(),
-    CustomersScreen(),
-    ExpensesScreen(),
-    ProfileScreen(),
-  ];
+  late final List<Widget> _screens;
 
   @override
   void initState() {
     super.initState();
     _currentIndex = widget.initialIndex;
+    _screens = [
+      DashboardScreen(
+        onNavigateToTab: (index) {
+          if (mounted) {
+            setState(() => _currentIndex = index);
+          }
+        },
+      ),
+      const InvoicesScreen(),
+      const QuotationsScreen(),
+      const ExpensesScreen(),
+      const ProfileScreen(),
+    ];
   }
 
   @override
@@ -69,6 +75,11 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
           },
           destinations: const [
             NavigationDestination(
+              icon: Icon(Icons.dashboard_outlined, color: AppConstants.slate600),
+              selectedIcon: Icon(Icons.dashboard, color: AppConstants.primary),
+              label: 'Dashboard',
+            ),
+            NavigationDestination(
               icon: Icon(Icons.receipt_long_outlined, color: AppConstants.slate600),
               selectedIcon: Icon(Icons.receipt_long, color: AppConstants.primary),
               label: 'Invoices',
@@ -76,12 +87,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
             NavigationDestination(
               icon: Icon(Icons.request_quote_outlined, color: AppConstants.slate600),
               selectedIcon: Icon(Icons.request_quote, color: AppConstants.primary),
-              label: 'Quotations',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.people_outline, color: AppConstants.slate600),
-              selectedIcon: Icon(Icons.people, color: AppConstants.primary),
-              label: 'Customers',
+              label: 'Quotes',
             ),
             NavigationDestination(
               icon: Icon(Icons.account_balance_wallet_outlined, color: AppConstants.slate600),

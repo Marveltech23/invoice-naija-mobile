@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../core/constants.dart';
 import '../services/supabase_service.dart';
+import '../services/workspace_service.dart';
+import '../widgets/network_error_dialog.dart';
 import 'signup_screen.dart';
 import 'main_navigation_screen.dart';
 
@@ -35,13 +37,28 @@ class _LoginScreenState extends State<LoginScreen> {
 
     try {
       await SupabaseService.signIn(email: email, password: password);
+      // Silently accept any pending team workspace invitations for this email
+      try {
+        await WorkspaceService.autoAcceptPendingInvites();
+      } catch (_) {}
       if (mounted) {
         Navigator.of(context).pushReplacement(
           MaterialPageRoute(builder: (_) => const MainNavigationScreen()),
         );
       }
-    } catch (e) {
-      setState(() => _errorMessage = e.toString().replaceAll('Exception:', '').trim());
+    } catch (e, st) {
+      if (NetworkErrorHelper.isNetworkError(e)) {
+        if (mounted) {
+          NetworkErrorHelper.showOfflineModal(context, onRetry: _handleLogin);
+        }
+      } else {
+        setState(() => _errorMessage = NetworkErrorHelper.getFriendlyMessage(
+              e,
+              stackTrace: st,
+              context: 'login',
+              fallbackMessage: 'Unable to sign in right now. Please try again.',
+            ));
+      }
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
