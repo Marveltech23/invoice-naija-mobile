@@ -9,6 +9,7 @@ import '../services/workspace_service.dart';
 import '../services/local_cache_service.dart';
 import '../services/notification_service.dart';
 import '../services/reconciliation_service.dart';
+import '../widgets/cached_business_logo.dart';
 import '../widgets/network_error_dialog.dart';
 import 'login_screen.dart';
 import 'pending_reconciliation_screen.dart';
@@ -45,15 +46,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
   void initState() {
     super.initState();
     WeeklyReconciliationService.auditVersion.addListener(_onAuditVersionChanged);
+    WorkspaceService.workspaceVersion.addListener(_onWorkspaceChanged);
     _notificationsEnabled = LocalCacheService.getNotificationsEnabled();
-    _invoices = LocalCacheService.getCachedInvoices();
-    final cached = LocalCacheService.getCachedUserProfile();
+    final userId = SupabaseService.currentUser?.id ?? '';
+    final cached = LocalCacheService.getCachedUserProfile(expectedUserId: userId);
     if (cached != null) {
       _profile = cached;
+      _invoices = LocalCacheService.getCachedInvoices();
       _loading = false;
       _populateFields(cached);
     }
     _loadProfile(silent: cached != null);
+  }
+
+  void _onWorkspaceChanged() {
+    if (!mounted) return;
+    _loadProfile(silent: false, forceRefresh: true);
   }
 
   void _onAuditVersionChanged() {
@@ -66,6 +74,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   @override
   void dispose() {
     WeeklyReconciliationService.auditVersion.removeListener(_onAuditVersionChanged);
+    WorkspaceService.workspaceVersion.removeListener(_onWorkspaceChanged);
     _businessNameController.dispose();
     _phoneController.dispose();
     _emailController.dispose();
@@ -90,12 +99,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
     _accountNumberController.text = profile.accountNumber ?? '';
   }
 
-  Future<void> _loadProfile({bool silent = false}) async {
+  Future<void> _loadProfile({bool silent = false, bool forceRefresh = false}) async {
     if (!silent) setState(() => _loading = true);
     final results = await Future.wait([
-      SupabaseService.getUserProfile(),
-      SupabaseService.getInvoices(),
-      WorkspaceService.getActiveWorkspace().catchError((_) => null),
+      SupabaseService.getUserProfile(forceRefresh: forceRefresh),
+      SupabaseService.getInvoices(forceRefresh: forceRefresh),
+      WorkspaceService.getActiveWorkspace(forceRefresh: forceRefresh).catchError((_) => null),
     ]);
     if (mounted) {
       final profile = results[0] as UserProfile?;
@@ -317,7 +326,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           IconButton(
             icon: const Icon(Icons.refresh, color: AppConstants.slate600),
             tooltip: 'Refresh',
-            onPressed: _loadProfile,
+            onPressed: () => _loadProfile(forceRefresh: true),
           ),
         ],
       ),
@@ -354,17 +363,68 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Widget _buildSubscriptionCard() {
-    final isUnlimited = _profile?.isUnlimited ?? false;
-    final units = _profile?.paymentUnits ?? 0;
+    final profile = _profile;
+    final isAdmin = profile?.isAdmin ?? false;
+    final isBusiness = profile?.hasActiveBusinessWorkspace ?? false;
+    final isInvitedStaff = profile?.isInvitedTeamMember ?? false;
+    final isPro = profile?.isProActive ?? false;
+    final isPayg = profile?.isPayAsYouGo ?? false;
+    final isPlanFinished = profile?.isPlanFinished ?? false;
+    final isUnlimited = profile?.isUnlimited ?? false;
+    final units = profile?.paymentUnits ?? 0;
+    final planEndsAt = profile?.effectivePlanEndsAt;
+
+    final List<Color> gradientColors;
+    if (isAdmin || isBusiness || isPro) {
+      gradientColors = isBusiness
+          ? [const Color(0xFF064E3B), const Color(0xFF0F172A)]
+          : [const Color(0xFF1E293B), const Color(0xFF0F172A)];
+    } else if (isPayg && units > 0) {
+      gradientColors = [const Color(0xFF0369A1), const Color(0xFF0F172A)];
+    } else if (isPlanFinished) {
+      gradientColors = [const Color(0xFFB45309), const Color(0xFF78350F)];
+    } else {
+      gradientColors = [AppConstants.primary, const Color(0xFF15803D)];
+    }
+
+    final String badgeText = profile?.planBadge ?? 'STARTER PLAN';
+    final String headlineText;
+    final String detailText;
+    if (isAdmin) {
+      headlineText = 'Platform Admin Access';
+      detailText = 'Full administrative platform control with unlimited invoicing & team seats.';
+    } else if (isBusiness && isInvitedStaff) {
+      headlineText = 'Team Workspace Member';
+      detailText = 'Your invoicing & watermark-free exports are covered by ${_activeWorkspace?.businessName ?? "your workspace owner"}\'s Business Plan.';
+    } else if (isBusiness) {
+      final staffCount = profile?.activeTeamMemberCount ?? 0;
+      final expiryNote = planEndsAt != null ? ' · Active until ${AppConstants.formatDate(planEndsAt)}' : '';
+      headlineText = 'Business Workspace Active';
+      detailText = 'Unlimited invoicing, white-label branding & $staffCount/${TeamPermissions.maxStaffSeats} staff seats used$expiryNote.';
+    } else if (isPro) {
+      final expiryNote = planEndsAt != null ? ' · Active until ${AppConstants.formatDate(planEndsAt)}' : '';
+      headlineText = 'Unlimited Invoicing';
+      detailText = 'Full watermark-free access to invoices, quotations & receipts$expiryNote.';
+    } else if (isPayg && units > 0) {
+      headlineText = '$units Paid Units Remaining';
+      detailText = 'Pay-As-You-Go units never expire and include watermark-free documents.';
+    } else if (isPayg && units <= 0) {
+      headlineText = '0 Paid Units Remaining';
+      detailText = 'Your Pay-As-You-Go units have finished. Top up on web to continue creating invoices.';
+    } else if (isPlanFinished) {
+      headlineText = 'Subscription Expired';
+      detailText = 'Your previous paid plan has ended. Renew on web to restore unlimited access.';
+    } else {
+      headlineText = '${units.clamp(0, 3)} of 3 Starter Invoices Left';
+      detailText = 'Free Starter includes 3 lifetime invoices. Upgrade anytime on web.';
+    }
 
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         gradient: LinearGradient(
-          colors: isUnlimited
-              ? [const Color(0xFF1E293B), const Color(0xFF0F172A)]
-              : [AppConstants.primary, const Color(0xFF15803D)],
+          colors: gradientColors,
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
@@ -390,7 +450,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(
-                  isUnlimited ? 'PRO UNLIMITED' : 'STARTER PLAN',
+                  badgeText,
                   style: GoogleFonts.plusJakartaSans(
                     color: Colors.white,
                     fontWeight: FontWeight.bold,
@@ -399,35 +459,36 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ),
                 ),
               ),
-              Text(
-                _profile?.email ?? '',
-                style: GoogleFonts.plusJakartaSans(
-                  color: Colors.white70,
-                  fontSize: 13,
+              Flexible(
+                child: Text(
+                  _profile?.email ?? '',
+                  style: GoogleFonts.plusJakartaSans(
+                    color: Colors.white70,
+                    fontSize: 12,
+                  ),
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
             ],
           ),
           const SizedBox(height: 16),
           Text(
-            isUnlimited ? 'Unlimited Invoicing' : '$units Invoices Remaining',
+            headlineText,
             style: GoogleFonts.plusJakartaSans(
               color: Colors.white,
-              fontSize: 22,
+              fontSize: 21,
               fontWeight: FontWeight.bold,
             ),
           ),
           const SizedBox(height: 6),
           Text(
-            isUnlimited
-                ? 'Your account has full unlimited access to generate invoices & quotations.'
-                : 'Starter tier includes 3 lifetime invoices. Top up anytime on web.',
+            detailText,
             style: GoogleFonts.plusJakartaSans(
-              color: Colors.white.withValues(alpha: 0.85),
+              color: Colors.white.withValues(alpha: 0.88),
               fontSize: 13,
             ),
           ),
-          if (!isUnlimited) ...[
+          if (profile?.isStarter == true) ...[
             const SizedBox(height: 12),
             ClipRRect(
               borderRadius: BorderRadius.circular(4),
@@ -439,28 +500,34 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ),
             ),
           ],
-          const SizedBox(height: 16),
-          SizedBox(
-            width: double.infinity,
-            height: 44,
-            child: ElevatedButton.icon(
-              onPressed: () => AppConstants.launchWebPricing(),
-              icon: const Icon(Icons.open_in_new_rounded, size: 16, color: Colors.white),
-              label: Text(
-                isUnlimited ? 'Manage Subscription on Web' : 'Upgrade Plan / Buy Units ↗',
-                style: GoogleFonts.plusJakartaSans(
-                  fontWeight: FontWeight.w800,
-                  fontSize: 13,
-                  color: Colors.white,
+          if (!isInvitedStaff) ...[
+            const SizedBox(height: 16),
+            SizedBox(
+              width: double.infinity,
+              height: 44,
+              child: ElevatedButton.icon(
+                onPressed: () => AppConstants.launchWebPricing(),
+                icon: const Icon(Icons.open_in_new_rounded, size: 16, color: Colors.white),
+                label: Text(
+                  (isUnlimited)
+                      ? 'Manage Subscription on Web'
+                      : (isPayg && units > 0
+                          ? 'Buy More Units / Upgrade ↗'
+                          : (isPlanFinished ? 'Renew Plan on Web ↗' : 'Upgrade Plan / Buy Units ↗')),
+                  style: GoogleFonts.plusJakartaSans(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 13,
+                    color: Colors.white,
+                  ),
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: isUnlimited ? const Color(0xFF334155) : const Color(0xFF0F172A),
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                 ),
               ),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: isUnlimited ? const Color(0xFF334155) : const Color(0xFF0F172A),
-                elevation: 0,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-              ),
             ),
-          ),
+          ],
         ],
       ),
     );
@@ -469,13 +536,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget _buildTeamWorkspaceCard() {
     final wsName = _activeWorkspace?.businessName ?? _profile?.businessName ?? 'Your Business Workspace';
     final roleLabel = _activeWorkspace?.displayRole ?? 'Owner';
+    final staffCount = _profile?.activeTeamMemberCount ?? 0;
+    final hasBizSub = _profile?.hasActiveBusinessWorkspace ?? false;
 
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppConstants.slate200),
+        border: Border.all(color: hasBizSub ? AppConstants.primary.withValues(alpha: 0.35) : AppConstants.slate200),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -513,7 +582,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
           const SizedBox(height: 6),
           Text(
-            'Active workspace: $wsName. Invite staff, manage roles, or switch between company workspaces.',
+            hasBizSub
+                ? 'Active Business Workspace: $wsName ($staffCount/${TeamPermissions.maxStaffSeats} staff seats active). Manage staff, roles, or switch workspaces.'
+                : 'Active workspace: $wsName. Invite staff, manage roles, or switch between company workspaces.',
             style: GoogleFonts.plusJakartaSans(
               fontSize: 12,
               color: AppConstants.slate500,
@@ -629,8 +700,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ],
           ),
           const SizedBox(height: 10),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            spacing: 12,
+            runSpacing: 4,
+            alignment: WrapAlignment.spaceBetween,
             children: [
               Text(
                 'Last check: $lastAuditText',
@@ -792,12 +865,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
             children: [
               const Icon(Icons.business_center, color: AppConstants.primary, size: 20),
               const SizedBox(width: 8),
-              Text(
-                'Business Profile',
-                style: GoogleFonts.plusJakartaSans(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  color: AppConstants.slate900,
+              Expanded(
+                child: Text(
+                  'Business Profile',
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: AppConstants.slate900,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
             ],
@@ -815,28 +892,28 @@ class _ProfileScreenState extends State<ProfileScreen> {
           // Business Logo Avatar & Preview
           Row(
             children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(12),
-                child: _profile?.logoUrl != null && _profile!.logoUrl!.isNotEmpty
-                    ? Image.network(
-                        _profile!.logoUrl!,
+              _profile?.logoUrl != null && _profile!.logoUrl!.isNotEmpty
+                  ? CachedBusinessLogo(
+                      url: _profile!.logoUrl!,
+                      width: 60,
+                      height: 60,
+                      borderRadius: BorderRadius.circular(12),
+                      fallback: Container(
                         width: 60,
                         height: 60,
-                        fit: BoxFit.cover,
-                        errorBuilder: (context, error, stackTrace) => Container(
-                          width: 60,
-                          height: 60,
-                          color: AppConstants.primaryLight,
-                          child: const Icon(Icons.business, color: AppConstants.primary, size: 30),
-                        ),
-                      )
-                    : Container(
+                        color: AppConstants.primaryLight,
+                        child: const Icon(Icons.business, color: AppConstants.primary, size: 30),
+                      ),
+                    )
+                  : ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: Container(
                         width: 60,
                         height: 60,
                         color: AppConstants.primaryLight,
                         child: const Icon(Icons.add_photo_alternate_outlined, color: AppConstants.primary, size: 28),
                       ),
-              ),
+                    ),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
@@ -916,12 +993,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
             children: [
               const Icon(Icons.account_balance, color: AppConstants.primary, size: 20),
               const SizedBox(width: 8),
-              Text(
-                'Nigerian Bank Account Details',
-                style: GoogleFonts.plusJakartaSans(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  color: AppConstants.slate900,
+              Expanded(
+                child: Text(
+                  'Nigerian Bank Account Details',
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: AppConstants.slate900,
+                  ),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
             ],
@@ -1015,6 +1096,31 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Widget _buildSaveButton() {
+    final canEdit = _activeWorkspace == null || _activeWorkspace!.canManageSettings;
+    if (!canEdit) {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: AppConstants.slate100,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: AppConstants.slate200),
+        ),
+        child: Row(
+          children: [
+            const Icon(Icons.lock_outline_rounded, size: 18, color: AppConstants.slate500),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                'Company branding & bank settings can only be updated by the workspace Owner or Administrator.',
+                style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AppConstants.slate600),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
     return SizedBox(
       width: double.infinity,
       height: 50,

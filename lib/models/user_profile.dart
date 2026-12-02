@@ -18,6 +18,13 @@ class UserProfile {
   final String? accountNumber;
   final String currency;
   final DateTime? proEndsAt;
+  final bool hasActiveBusinessWorkspace;
+  final bool hasActiveProSubscription;
+  final bool hasExpiredPaidPlan;
+  final String? activePlanId;
+  final DateTime? planEndsAt;
+  final String? workspaceRole;
+  final int activeTeamMemberCount;
 
   UserProfile({
     required this.id,
@@ -37,10 +44,24 @@ class UserProfile {
     this.accountNumber,
     this.currency = 'NGN',
     this.proEndsAt,
+    this.hasActiveBusinessWorkspace = false,
+    this.hasActiveProSubscription = false,
+    this.hasExpiredPaidPlan = false,
+    this.activePlanId,
+    this.planEndsAt,
+    this.workspaceRole,
+    this.activeTeamMemberCount = 0,
   });
 
+  bool get isAdmin => role == 'admin';
+
+  bool get isInvitedTeamMember =>
+      workspaceRole != null &&
+      workspaceRole!.isNotEmpty &&
+      workspaceRole!.toLowerCase() != 'owner';
+
   bool get isProActive {
-    if (role == 'admin' || paymentUnits == -1) return true;
+    if (isAdmin || paymentUnits == -1 || hasActiveProSubscription) return true;
     if (role == 'user_pro') {
       if (proEndsAt == null) return true;
       return proEndsAt!.isAfter(DateTime.now());
@@ -48,29 +69,82 @@ class UserProfile {
     return false;
   }
 
-  bool get isUnlimited => isProActive;
+  bool get isBusinessWorkspace => hasActiveBusinessWorkspace;
+  bool get isUnlimited => isProActive || hasActiveBusinessWorkspace;
   bool get isPro => isProActive;
   bool get isPayAsYouGo => !isUnlimited && unitsPurchasedTotal > 0;
-  bool get isStarter => !isUnlimited && unitsPurchasedTotal == 0;
+  bool get isStarter =>
+      !isUnlimited && !hasActiveBusinessWorkspace && unitsPurchasedTotal == 0;
+
+  /// True while the user is on ANY active paid plan (Admin, Business Workspace,
+  /// active Solo Pro, or Pay-As-You-Go with paid units still remaining).
+  bool get hasActivePaidPlan {
+    if (isAdmin || hasActiveBusinessWorkspace || isProActive) return true;
+    if (isPayAsYouGo && paymentUnits > 0) return true;
+    return false;
+  }
+
+  /// True when a previously paid user's subscription expired or PAYG units hit 0.
+  bool get isPlanFinished {
+    if (hasActivePaidPlan) return false;
+    if (isPayAsYouGo && paymentUnits <= 0) return true;
+    if (hasExpiredPaidPlan) return true;
+    if (role == 'user_pro' && proEndsAt != null && !proEndsAt!.isAfter(DateTime.now())) {
+      return true;
+    }
+    return false;
+  }
+
+  /// Controls whether the Dashboard upgrade/plan banner should appear.
+  /// Hidden for ALL active paid users (Pro, Business Workspace, PAYG with units > 0, Admin).
+  /// Shown ONLY for Free Starter users or once a paid user's plan/units have finished.
+  bool get shouldShowUpgradeBanner => !hasActivePaidPlan;
+
+  DateTime? get effectivePlanEndsAt => planEndsAt ?? proEndsAt;
 
   String get planTitle {
-    if (role == 'admin') return 'Platform Admin';
-    if (isUnlimited) return 'Pro Unlimited';
-    if (isPayAsYouGo) return 'Pay-As-You-Go';
+    if (isAdmin) return 'Platform Admin';
+    if (hasActiveBusinessWorkspace) {
+      return isInvitedTeamMember ? 'Business Team Workspace' : 'Business Workspace Plan';
+    }
+    if (isProActive) {
+      final p = (activePlanId ?? '').toLowerCase();
+      if (p.contains('year') || p.contains('annual')) return 'Solo Pro Yearly';
+      if (p.contains('month')) return 'Solo Pro Monthly';
+      return 'Pro Unlimited';
+    }
+    if (isPayAsYouGo) {
+      return paymentUnits > 0 ? 'Pay-As-You-Go' : 'Pay-As-You-Go Units Finished';
+    }
+    if (isPlanFinished) return 'Paid Plan Expired';
     return 'Free Starter Plan';
   }
 
   String get planBadge {
-    if (role == 'admin') return 'ADMIN';
-    if (isUnlimited) return 'PRO ACTIVE';
-    if (isPayAsYouGo) return '$paymentUnits UNITS';
+    if (isAdmin) return 'ADMIN';
+    if (hasActiveBusinessWorkspace) return 'BUSINESS PLAN';
+    if (isProActive) return 'PRO ACTIVE';
+    if (isPayAsYouGo) return paymentUnits > 0 ? '$paymentUnits UNITS' : '0 UNITS';
+    if (isPlanFinished) return 'EXPIRED';
     return 'STARTER';
   }
 
   String get planDescription {
-    if (role == 'admin') return 'Full administrative platform control';
-    if (isUnlimited) return 'Unlimited invoices, quotes & WhatsApp sharing';
-    if (isPayAsYouGo) return '$paymentUnits paid invoice units available';
+    if (isAdmin) return 'Full administrative platform control';
+    if (hasActiveBusinessWorkspace) {
+      return isInvitedTeamMember
+          ? 'Shared team workspace powered by your business owner'
+          : 'Unlimited invoicing & up to 5 team seats';
+    }
+    if (isProActive) return 'Unlimited invoices, quotes & WhatsApp sharing';
+    if (isPayAsYouGo) {
+      return paymentUnits > 0
+          ? '$paymentUnits paid invoice units available'
+          : 'Your paid invoice units have finished. Top up anytime on web.';
+    }
+    if (isPlanFinished) {
+      return 'Your previous subscription has expired. Renew on web to restore full access.';
+    }
     return 'Free tier · 3 lifetime starter invoices';
   }
 
@@ -88,7 +162,17 @@ class UserProfile {
     }
   }
 
-  factory UserProfile.fromMap(Map<String, dynamic> userMap, [Map<String, dynamic>? bizMap]) {
+  factory UserProfile.fromMap(
+    Map<String, dynamic> userMap, [
+    Map<String, dynamic>? bizMap,
+    bool hasActiveBusinessWorkspace = false,
+    bool hasActiveProSubscription = false,
+    bool hasExpiredPaidPlan = false,
+    String? activePlanId,
+    DateTime? planEndsAt,
+    String? workspaceRole,
+    int activeTeamMemberCount = 0,
+  ]) {
     DateTime? proEnd;
     if (userMap['pro_ends_at'] != null) {
       proEnd = DateTime.tryParse(userMap['pro_ends_at'].toString());
@@ -115,6 +199,13 @@ class UserProfile {
       accountNumber: bizMap?['account_number'],
       currency: bizMap?['currency'] ?? 'NGN',
       proEndsAt: proEnd,
+      hasActiveBusinessWorkspace: hasActiveBusinessWorkspace,
+      hasActiveProSubscription: hasActiveProSubscription,
+      hasExpiredPaidPlan: hasExpiredPaidPlan,
+      activePlanId: activePlanId,
+      planEndsAt: planEndsAt ?? proEnd,
+      workspaceRole: workspaceRole,
+      activeTeamMemberCount: activeTeamMemberCount,
     );
   }
 
@@ -136,11 +227,20 @@ class UserProfile {
       'account_name': accountName,
       'account_number': accountNumber,
       'currency': currency,
+      'has_active_business_workspace': hasActiveBusinessWorkspace,
+      'has_active_pro_subscription': hasActiveProSubscription,
+      'has_expired_paid_plan': hasExpiredPaidPlan,
+      'active_plan_id': activePlanId,
+      'workspace_role': workspaceRole,
+      'active_team_member_count': activeTeamMemberCount,
       if (proEndsAt != null) 'pro_ends_at': proEndsAt!.toIso8601String(),
+      if (planEndsAt != null) 'plan_ends_at': planEndsAt!.toIso8601String(),
     };
   }
 
   factory UserProfile.fromCacheMap(Map<String, dynamic> map) {
+    final proEnd = map['pro_ends_at'] != null ? DateTime.tryParse(map['pro_ends_at'].toString()) : null;
+    final planEnd = map['plan_ends_at'] != null ? DateTime.tryParse(map['plan_ends_at'].toString()) : proEnd;
     return UserProfile(
       id: map['id']?.toString() ?? '',
       email: map['email']?.toString() ?? '',
@@ -158,7 +258,16 @@ class UserProfile {
       accountName: map['account_name']?.toString(),
       accountNumber: map['account_number']?.toString(),
       currency: map['currency']?.toString() ?? 'NGN',
-      proEndsAt: map['pro_ends_at'] != null ? DateTime.tryParse(map['pro_ends_at'].toString()) : null,
+      proEndsAt: proEnd,
+      hasActiveBusinessWorkspace: map['has_active_business_workspace'] == true,
+      hasActiveProSubscription: map['has_active_pro_subscription'] == true,
+      hasExpiredPaidPlan: map['has_expired_paid_plan'] == true,
+      activePlanId: map['active_plan_id']?.toString(),
+      planEndsAt: planEnd,
+      workspaceRole: map['workspace_role']?.toString(),
+      activeTeamMemberCount: (map['active_team_member_count'] is num)
+          ? (map['active_team_member_count'] as num).toInt()
+          : 0,
     );
   }
 }

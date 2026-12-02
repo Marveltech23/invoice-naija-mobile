@@ -11,7 +11,10 @@ import 'package:invoicenaija_mobile/models/user_profile.dart';
 import 'package:invoicenaija_mobile/models/workspace_team.dart';
 import 'package:invoicenaija_mobile/services/pdf_generator_service.dart';
 import 'package:invoicenaija_mobile/services/reconciliation_service.dart';
+import 'package:invoicenaija_mobile/services/supabase_service.dart';
+import 'package:invoicenaija_mobile/services/workspace_service.dart';
 import 'package:invoicenaija_mobile/services/error_logger_service.dart';
+import 'package:invoicenaija_mobile/widgets/cached_business_logo.dart';
 
 void main() {
   group('InvoiceNaija Core Business Rules & Formatting', () {
@@ -943,6 +946,457 @@ void main() {
       );
       expect(expired.isExpired, isTrue);
       expect(expired.effectiveStatus, 'expired');
+    });
+
+    test('Powered by InvoiceNaija footer applies ONLY to Free Starter and never to PAYG, Pro, Business Workspace, or Admin', () {
+      final freeStarter = UserProfile(
+        id: 'u-free',
+        email: 'starter@shop.ng',
+        role: 'user_free',
+        paymentUnits: 3,
+        unitsPurchasedTotal: 0,
+      );
+      expect(freeStarter.isStarter, isTrue);
+
+      final paygDepleted = UserProfile(
+        id: 'u-payg',
+        email: 'payg@shop.ng',
+        role: 'user_free',
+        paymentUnits: 0,
+        unitsPurchasedTotal: 5,
+      );
+      expect(paygDepleted.isStarter, isFalse);
+
+      final businessStaff = UserProfile(
+        id: 'u-staff',
+        email: 'sales@company.ng',
+        role: 'user_free',
+        paymentUnits: 3,
+        unitsPurchasedTotal: 0,
+        hasActiveBusinessWorkspace: true,
+      );
+      expect(businessStaff.isStarter, isFalse);
+      expect(businessStaff.isUnlimited, isTrue);
+
+      final proUser = UserProfile(
+        id: 'u-pro',
+        email: 'pro@agency.ng',
+        role: 'user_pro',
+        paymentUnits: -1,
+        unitsPurchasedTotal: 0,
+        proEndsAt: DateTime.now().add(const Duration(days: 20)),
+      );
+      expect(proUser.isStarter, isFalse);
+    });
+
+    test('Dashboard upgrade banner is HIDDEN for all active paid plans and SHOWN only for Free Starter or finished/expired paid plans', () {
+      // 1. Free Starter -> SHOW banner
+      final freeStarter = UserProfile(
+        id: 'u-free',
+        email: 'free@biz.ng',
+        role: 'user_free',
+        paymentUnits: 2,
+        unitsPurchasedTotal: 0,
+      );
+      expect(freeStarter.hasActivePaidPlan, isFalse);
+      expect(freeStarter.isPlanFinished, isFalse);
+      expect(freeStarter.shouldShowUpgradeBanner, isTrue);
+
+      // 2. Pay-As-You-Go WITH remaining units -> HIDE banner
+      final paygActive = UserProfile(
+        id: 'u-payg-active',
+        email: 'payg@biz.ng',
+        role: 'user_free',
+        paymentUnits: 10,
+        unitsPurchasedTotal: 10,
+      );
+      expect(paygActive.hasActivePaidPlan, isTrue);
+      expect(paygActive.isPlanFinished, isFalse);
+      expect(paygActive.shouldShowUpgradeBanner, isFalse);
+
+      // 3. Pay-As-You-Go with 0 units left (plan finished) -> SHOW renewal/top-up banner
+      final paygFinished = UserProfile(
+        id: 'u-payg-done',
+        email: 'payg2@biz.ng',
+        role: 'user_free',
+        paymentUnits: 0,
+        unitsPurchasedTotal: 10,
+      );
+      expect(paygFinished.hasActivePaidPlan, isFalse);
+      expect(paygFinished.isPlanFinished, isTrue);
+      expect(paygFinished.shouldShowUpgradeBanner, isTrue);
+
+      // 4. Solo Pro active via subscriptions table (even if users.role is stale user_free) -> HIDE banner
+      final proViaSubTable = UserProfile(
+        id: 'u-pro-sub',
+        email: 'pro@biz.ng',
+        role: 'user_free',
+        paymentUnits: 0,
+        unitsPurchasedTotal: 0,
+        hasActiveProSubscription: true,
+        activePlanId: 'pro_yearly',
+      );
+      expect(proViaSubTable.isProActive, isTrue);
+      expect(proViaSubTable.hasActivePaidPlan, isTrue);
+      expect(proViaSubTable.shouldShowUpgradeBanner, isFalse);
+      expect(proViaSubTable.planTitle, 'Solo Pro Yearly');
+
+      // 5. Solo Pro EXPIRED -> SHOW renewal banner
+      final proExpired = UserProfile(
+        id: 'u-pro-exp',
+        email: 'proexp@biz.ng',
+        role: 'user_pro',
+        paymentUnits: 0,
+        unitsPurchasedTotal: 0,
+        proEndsAt: DateTime.now().subtract(const Duration(days: 2)),
+        hasExpiredPaidPlan: true,
+      );
+      expect(proExpired.isProActive, isFalse);
+      expect(proExpired.hasActivePaidPlan, isFalse);
+      expect(proExpired.isPlanFinished, isTrue);
+      expect(proExpired.shouldShowUpgradeBanner, isTrue);
+
+      // 6. Business Owner with active team workspace -> HIDE banner & show Business Workspace Plan
+      final bizOwner = UserProfile(
+        id: 'u-biz-owner',
+        email: 'owner@company.ng',
+        role: 'user_free',
+        paymentUnits: 0,
+        unitsPurchasedTotal: 0,
+        hasActiveBusinessWorkspace: true,
+        workspaceRole: 'owner',
+        activeTeamMemberCount: 3,
+      );
+      expect(bizOwner.hasActivePaidPlan, isTrue);
+      expect(bizOwner.shouldShowUpgradeBanner, isFalse);
+      expect(bizOwner.isInvitedTeamMember, isFalse);
+      expect(bizOwner.planTitle, 'Business Workspace Plan');
+      expect(bizOwner.planBadge, 'BUSINESS PLAN');
+
+      // 7. Invited Team Staff inside Business Workspace -> HIDE banner
+      final bizStaff = UserProfile(
+        id: 'u-biz-staff',
+        email: 'sales@company.ng',
+        role: 'user_free',
+        paymentUnits: 3,
+        unitsPurchasedTotal: 0,
+        hasActiveBusinessWorkspace: true,
+        workspaceRole: 'sales',
+      );
+      expect(bizStaff.hasActivePaidPlan, isTrue);
+      expect(bizStaff.shouldShowUpgradeBanner, isFalse);
+      expect(bizStaff.isInvitedTeamMember, isTrue);
+
+      // 8. Admin -> HIDE banner
+      final adminUser = UserProfile(
+        id: 'u-admin',
+        email: 'admin@invoicenaijaapp.com',
+        role: 'admin',
+        paymentUnits: 0,
+        unitsPurchasedTotal: 0,
+      );
+      expect(adminUser.hasActivePaidPlan, isTrue);
+      expect(adminUser.shouldShowUpgradeBanner, isFalse);
+
+      // 9. Cache round-trip preserves Business Workspace & Pro plan metadata
+      final roundTrip = UserProfile.fromCacheMap(bizOwner.toMap());
+      expect(roundTrip.hasActiveBusinessWorkspace, isTrue);
+      expect(roundTrip.workspaceRole, 'owner');
+      expect(roundTrip.activeTeamMemberCount, 3);
+      expect(roundTrip.shouldShowUpgradeBanner, isFalse);
+    });
+
+    test('WorkspaceSummary permissions protect Owner settings & margins while allowing Owner full control', () {
+      const ownerWs = WorkspaceSummary(
+        id: 'biz-1',
+        businessName: 'Lagos Logistics Ltd',
+        userRole: 'owner',
+        displayRole: 'Owner',
+        isOwner: true,
+      );
+      expect(ownerWs.canManageTeam, isTrue);
+      expect(ownerWs.canManageSettings, isTrue);
+      expect(ownerWs.canViewExpenses, isTrue);
+      expect(ownerWs.canViewCostsAndProfit, isTrue);
+      expect(ownerWs.canCreateInvoice, isTrue);
+
+      const salesWs = WorkspaceSummary(
+        id: 'biz-1',
+        businessName: 'Lagos Logistics Ltd',
+        userRole: 'sales',
+        displayRole: 'Sales Representative',
+        isOwner: false,
+      );
+      expect(salesWs.canCreateInvoice, isTrue);
+      expect(salesWs.canManageQuotations, isTrue);
+      expect(salesWs.canManageSettings, isFalse);
+      expect(salesWs.canViewExpenses, isFalse);
+      expect(salesWs.canViewCostsAndProfit, isFalse);
+      expect(salesWs.canManageTeam, isFalse);
+
+      const viewerWs = WorkspaceSummary(
+        id: 'biz-1',
+        businessName: 'Lagos Logistics Ltd',
+        userRole: 'viewer',
+        displayRole: 'Viewer',
+        isOwner: false,
+      );
+      expect(viewerWs.canCreateInvoice, isFalse);
+      expect(viewerWs.canViewExpenses, isFalse);
+      expect(viewerWs.canManageSettings, isFalse);
+    });
+
+    test('WorkspaceActivity parses business_activity_logs and formats human-readable summaries', () {
+      final invAct = WorkspaceActivity.fromMap(
+        {
+          'id': 'act-1',
+          'business_profile_id': 'biz-1',
+          'user_id': 'u-staff-1',
+          'action': 'create_invoice',
+          'entity_type': 'invoice',
+          'entity_id': 'inv-1',
+          'details': {
+            'document_number': 'INV-2026-0042',
+            'customer_name': 'Lekki Builders Ltd',
+            'amount': 250000,
+            'currency': 'NGN',
+            'member_email': 'tunde.sales@company.ng',
+          },
+          'created_at': '2026-12-02T14:30:00Z',
+        },
+        resolvedRole: 'Sales Representative',
+      );
+      expect(invAct.userName, 'Tunde Sales');
+      expect(invAct.userRole, 'Sales Representative');
+      expect(invAct.summary, contains('Tunde Sales generated Invoice INV-2026-0042'));
+      expect(invAct.summary, contains('Lekki Builders Ltd'));
+
+      final payAct = WorkspaceActivity.fromMap({
+        'id': 'act-2',
+        'business_profile_id': 'biz-1',
+        'user_id': 'u-staff-2',
+        'action': 'record_payment',
+        'entity_type': 'payment',
+        'entity_id': 'pay-1',
+        'details': {
+          'document_number': 'INV-2026-0042',
+          'amount': 250000,
+          'currency': 'NGN',
+          'member_name': 'Chioma Accountant',
+          'member_role': 'Accountant',
+        },
+        'created_at': '2026-12-02T15:00:00Z',
+      });
+      expect(payAct.userName, 'Chioma Accountant');
+      expect(payAct.summary, contains('recorded payment'));
+      expect(payAct.summary, contains('INV-2026-0042'));
+    });
+
+    test('WorkspaceService.extractRawInviteToken parses invite URLs, WhatsApp messages, and bare tokens', () {
+      expect(
+        WorkspaceService.extractRawInviteToken('https://www.invoicenaijaapp.com/invite/abc123456789'),
+        'abc123456789',
+      );
+      expect(
+        WorkspaceService.extractRawInviteToken(
+          'Hello! Join Marvab Tech:\nhttps://www.invoicenaijaapp.com/invite/tok_99887766?ref=wa',
+        ),
+        'tok_99887766',
+      );
+      expect(
+        WorkspaceService.extractRawInviteToken('  baretoken987654321  '),
+        'baretoken987654321',
+      );
+    });
+  });
+
+  group('Mobile Performance & Caching Optimizations', () {
+    test('Cached currency & date formatters produce exact consistent output across currencies', () {
+      expect(AppConstants.formatCurrency(50000, currency: 'NGN'), '₦50,000');
+      expect(AppConstants.formatCurrency(50000.75, currency: 'NGN'), '₦50,000.75');
+      expect(AppConstants.formatCurrency(1200, currency: 'USD'), '\$1,200');
+      expect(AppConstants.formatCurrency(1200.5, currency: 'USD'), '\$1,200.50');
+      expect(AppConstants.formatDocCurrency(50000, currency: 'NGN'), 'NGN 50,000');
+      expect(AppConstants.formatDocCurrency(50000.25, currency: 'NGN'), 'NGN 50,000.25');
+      expect(AppConstants.formatDocCurrency(250, currency: 'GBP'), '£250');
+      // Repeated invocations hit cached formatter cleanly
+      expect(AppConstants.formatCurrency(50000, currency: 'NGN'), '₦50,000');
+      expect(AppConstants.formatDate(DateTime(2026, 12, 2)), '02 Dec 2026');
+      expect(AppConstants.formatDate(DateTime(2026, 1, 15)), '15 Jan 2026');
+    });
+
+    test('Memory cache clear helpers reset state safely without active Supabase session', () {
+      expect(() => SupabaseService.clearMemoryCache(), returnsNormally);
+      expect(() => WorkspaceService.clearMemoryCache(), returnsNormally);
+    });
+  });
+
+  group('Private Unit Cost Web ↔ Mobile Sync & Privacy', () {
+    test('InvoiceItem.toPublicMap strips private cost_price while retaining id and pricing', () {
+      final item = InvoiceItem(
+        id: '11111111-2222-3333-4444-555555555555',
+        description: 'Solar Inverter 5kVA',
+        quantity: 2,
+        unitPrice: 450000,
+        costPrice: 320000,
+      );
+
+      final publicMap = item.toPublicMap();
+      expect(publicMap['id'], '11111111-2222-3333-4444-555555555555');
+      expect(publicMap['description'], 'Solar Inverter 5kVA');
+      expect(publicMap['unit_price'], 450000.0);
+      expect(publicMap.containsKey('cost_price'), isFalse);
+      expect(publicMap.containsKey('unit_cost'), isFalse);
+
+      // Local full serialization retains cost_price for offline cache
+      final fullMap = item.toMap();
+      expect(fullMap['cost_price'], 320000.0);
+    });
+
+    test('mergeItemCostsIntoInvoices hydrates Web-created invoice_item_costs by item_id and description', () {
+      final webInvoice = Invoice(
+        id: 'inv-web-1',
+        invoiceNumber: 'INV-2026-0088',
+        customerName: 'Abuja Solar Co',
+        items: [
+          InvoiceItem(description: 'Lithium Battery 10kWh', quantity: 2, unitPrice: 800000),
+          InvoiceItem(description: 'Installation & Cabling', quantity: 1, unitPrice: 150000),
+        ],
+        subTotal: 1750000,
+        vatEnabled: false,
+        vatAmount: 0,
+        totalAmount: 1750000,
+        status: 'pending',
+        createdAt: DateTime(2026, 12, 2),
+      );
+
+      final mobileInvoice = Invoice(
+        id: 'inv-mob-2',
+        invoiceNumber: 'INV-2026-0089',
+        customerName: 'Lagos Retail Ltd',
+        items: [
+          InvoiceItem(
+            id: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+            description: 'POS Terminal',
+            quantity: 3,
+            unitPrice: 75000,
+          ),
+        ],
+        subTotal: 225000,
+        vatEnabled: false,
+        vatAmount: 0,
+        totalAmount: 225000,
+        status: 'paid',
+        createdAt: DateTime(2026, 12, 2),
+      );
+
+      // Simulate rows from Supabase `invoice_item_costs`
+      final costRows = <Map<String, dynamic>>[
+        {
+          'invoice_id': 'inv-web-1',
+          'item_id': '99999999-1111-2222-3333-444444444444', // Web random UUID not in JSON
+          'item_description': '  lithium battery 10kwh ',
+          'unit_cost': '550000',
+        },
+        {
+          'invoice_id': 'inv-web-1',
+          'item_id': '88888888-1111-2222-3333-444444444444',
+          'item_description': 'Installation & Cabling',
+          'unit_cost': 60000,
+        },
+        {
+          'invoice_id': 'inv-mob-2',
+          'item_id': 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', // Exact item_id match
+          'item_description': 'Renamed POS Terminal',
+          'unit_cost': 48000,
+        },
+      ];
+
+      SupabaseService.mergeItemCostsIntoInvoices([webInvoice, mobileInvoice], costRows);
+
+      expect(webInvoice.hasCostData, isTrue);
+      expect(webInvoice.items[0].costPrice, 550000.0);
+      expect(webInvoice.items[1].costPrice, 60000.0);
+      expect(webInvoice.totalCost, 1160000.0); // 2*550k + 60k
+      expect(webInvoice.totalProfit, 590000.0); // 1.75M - 1.16M
+
+      expect(mobileInvoice.hasCostData, isTrue);
+      expect(mobileInvoice.items[0].costPrice, 48000.0);
+      expect(mobileInvoice.totalCost, 144000.0);
+
+      // Restricted staff strip wipes private unit costs cleanly
+      SupabaseService.stripPrivateCostsFromInvoices([webInvoice, mobileInvoice]);
+      expect(webInvoice.hasCostData, isFalse);
+      expect(mobileInvoice.hasCostData, isFalse);
+      expect(webInvoice.totalCost, 0.0);
+    });
+  });
+
+  group('Supabase Egress & Bloat Safeguards', () {
+    test('CachedBusinessLogo generates deterministic URL-hashed disk filenames', () {
+      const urlA = 'https://ulzrmihrbavxupqpxgch.supabase.co/storage/v1/object/public/invoice-assets/logos/biz_a.png';
+      const urlB = 'https://ulzrmihrbavxupqpxgch.supabase.co/storage/v1/object/public/invoice-assets/logos/biz_b.png';
+
+      final fileA1 = CachedBusinessLogo.cacheFileNameForUrl(urlA);
+      final fileA2 = CachedBusinessLogo.cacheFileNameForUrl('  $urlA  ');
+      final fileB = CachedBusinessLogo.cacheFileNameForUrl(urlB);
+
+      expect(fileA1, fileA2);
+      expect(fileA1, isNot(fileB));
+      expect(fileA1.startsWith('logo_'), isTrue);
+      expect(fileA1.endsWith('.img'), isTrue);
+    });
+
+    test('ErrorLoggerService skips transient offline errors and deduplicates repeat error bursts', () {
+      ErrorLoggerService.resetRateLimitState();
+
+      // Offline / transient network errors should never spam Supabase DB
+      expect(
+        ErrorLoggerService.shouldPersistRemoteLog(
+          error: Exception('SocketException: Failed host lookup: ulzrmihrbavxupqpxgch.supabase.co'),
+          context: 'dashboard_load',
+        ),
+        isFalse,
+      );
+      expect(
+        ErrorLoggerService.shouldPersistRemoteLog(
+          error: Exception('TimeoutException after 0:00:10'),
+          context: 'dashboard_load',
+        ),
+        isFalse,
+      );
+
+      // First genuine server error is allowed
+      expect(
+        ErrorLoggerService.shouldPersistRemoteLog(
+          error: Exception('PostgrestException: constraint violation'),
+          context: 'create_invoice',
+          errorCode: '23514',
+        ),
+        isTrue,
+      );
+
+      // Identical repeat within 60s window is deduplicated
+      expect(
+        ErrorLoggerService.shouldPersistRemoteLog(
+          error: Exception('PostgrestException: constraint violation'),
+          context: 'create_invoice',
+          errorCode: '23514',
+        ),
+        isFalse,
+      );
+
+      // Distinct error context is still allowed
+      expect(
+        ErrorLoggerService.shouldPersistRemoteLog(
+          error: Exception('PostgrestException: different failure'),
+          context: 'create_quotation',
+          errorCode: '42501',
+        ),
+        isTrue,
+      );
+
+      ErrorLoggerService.resetRateLimitState();
     });
   });
 }

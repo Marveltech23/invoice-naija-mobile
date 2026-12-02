@@ -3,7 +3,9 @@ import 'package:google_fonts/google_fonts.dart';
 import '../core/constants.dart';
 import '../models/customer.dart';
 import '../models/invoice.dart';
+import '../models/workspace_team.dart';
 import '../services/supabase_service.dart';
+import '../services/workspace_service.dart';
 import '../services/local_cache_service.dart';
 import '../services/notification_service.dart';
 import '../widgets/network_error_dialog.dart';
@@ -44,6 +46,11 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
   String _selectedCurrency = 'NGN';
   DateTime _dueDate = DateTime.now().add(const Duration(days: 14));
   bool _isSaving = false;
+  WorkspaceSummary? _activeWorkspace;
+  int _costsVersion = 0;
+
+  bool get _canViewCosts =>
+      _activeWorkspace == null || _activeWorkspace!.canViewCostsAndProfit;
 
   String get _currencySymbol => AppConstants.getCurrencySymbol(_selectedCurrency);
   String _fmt(num amount) => AppConstants.formatCurrency(amount, currency: _selectedCurrency);
@@ -73,11 +80,13 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
       _dueDate = inv.dueDate ?? DateTime.now().add(const Duration(days: 14));
       _items.clear();
       _items.addAll(inv.items.map((i) => InvoiceItem(
+        id: i.id,
         description: i.description,
         quantity: i.quantity,
         unitPrice: i.unitPrice,
         costPrice: i.costPrice,
       )));
+      _loadWorkspaceAndHydrateEditCosts(inv);
     } else {
       _loadProfileAndDefaults();
       if (widget.preselectedCustomer != null) {
@@ -86,13 +95,45 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
     }
   }
 
+  Future<void> _loadWorkspaceAndHydrateEditCosts(Invoice inv) async {
+    final results = await Future.wait<dynamic>([
+      WorkspaceService.getActiveWorkspace().catchError((_) => null),
+      SupabaseService.hydrateSingleInvoiceCosts(inv).catchError((_) => inv),
+    ]);
+    if (!mounted) return;
+    final ws = results[0] as WorkspaceSummary?;
+    final hydrated = results[1] as Invoice;
+    setState(() {
+      _activeWorkspace = ws;
+      if (ws == null || ws.canViewCostsAndProfit) {
+        bool updatedAny = false;
+        for (int i = 0; i < _items.length && i < hydrated.items.length; i++) {
+          final hydratedCost = hydrated.items[i].costPrice;
+          if ((_items[i].costPrice ?? 0) <= 0 && hydratedCost != null && hydratedCost > 0) {
+            _items[i].costPrice = hydratedCost;
+            updatedAny = true;
+          }
+        }
+        if (updatedAny) _costsVersion++;
+      }
+    });
+  }
+
   Future<void> _loadProfileAndDefaults() async {
-    final profile = await SupabaseService.getUserProfile();
-    if (mounted && profile != null) {
+    final results = await Future.wait<dynamic>([
+      SupabaseService.getUserProfile(),
+      WorkspaceService.getActiveWorkspace().catchError((_) => null),
+    ]);
+    final profile = results[0];
+    final ws = results[1] as WorkspaceSummary?;
+    if (mounted) {
       setState(() {
-        if (_bankNameCtrl.text.isEmpty) _bankNameCtrl.text = profile.bankName ?? '';
-        if (_accountNumberCtrl.text.isEmpty) _accountNumberCtrl.text = profile.accountNumber ?? '';
-        if (_accountNameCtrl.text.isEmpty) _accountNameCtrl.text = profile.accountName ?? '';
+        _activeWorkspace = ws;
+        if (profile != null) {
+          if (_bankNameCtrl.text.isEmpty) _bankNameCtrl.text = profile.bankName ?? '';
+          if (_accountNumberCtrl.text.isEmpty) _accountNumberCtrl.text = profile.accountNumber ?? '';
+          if (_accountNameCtrl.text.isEmpty) _accountNameCtrl.text = profile.accountName ?? '';
+        }
       });
     }
   }
@@ -155,19 +196,25 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Row(
-                        children: [
-                          const Icon(Icons.people, color: AppConstants.primary, size: 22),
-                          const SizedBox(width: 8),
-                          Text(
-                            'Select Customer from CRM',
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 16,
-                              fontWeight: FontWeight.bold,
-                              color: AppConstants.slate900,
+                      Expanded(
+                        child: Row(
+                          children: [
+                            const Icon(Icons.people, color: AppConstants.primary, size: 22),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'Select Customer from CRM',
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.bold,
+                                  color: AppConstants.slate900,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                       IconButton(
                         icon: const Icon(Icons.close, color: AppConstants.slate500),
@@ -444,9 +491,11 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
                         ),
                       ),
                       const SizedBox(width: 8),
-                      Text(
-                        'Save new customer to CRM directory',
-                        style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AppConstants.slate600),
+                      Expanded(
+                        child: Text(
+                          'Save new customer to CRM directory',
+                          style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AppConstants.slate600),
+                        ),
                       ),
                     ],
                   ),
@@ -650,89 +699,91 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
                         ),
                         const SizedBox(height: 8),
 
-                        // Owner-Only Private Expense / Cost Field
-                        Container(
-                          padding: const EdgeInsets.all(8),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFF1F5F9),
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(color: const Color(0xFFCBD5E1)),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  const Icon(Icons.lock, size: 12, color: AppConstants.slate600),
-                                  const SizedBox(width: 4),
-                                  Expanded(
-                                    child: Text(
-                                      'Unit Cost / Expense (Owner Only)',
-                                      style: GoogleFonts.plusJakartaSans(fontSize: 11, fontWeight: FontWeight.bold, color: AppConstants.slate700),
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 4),
-                                  Text(
-                                    'Hidden from client',
-                                    style: GoogleFonts.plusJakartaSans(fontSize: 10, color: AppConstants.slate500, fontStyle: FontStyle.italic),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 6),
-                              TextFormField(
-                                initialValue: (item.costPrice != null && item.costPrice! > 0) ? '${item.costPrice}' : '',
-                                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                                style: GoogleFonts.plusJakartaSans(fontSize: 13),
-                                decoration: InputDecoration(
-                                  hintText: 'Your cost/buy price per unit (e.g. 15000)',
-                                  filled: true,
-                                  fillColor: Colors.white,
-                                  isDense: true,
-                                  contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(6), borderSide: const BorderSide(color: AppConstants.slate200)),
-                                ),
-                                onChanged: (val) {
-                                  final c = double.tryParse(val) ?? 0.0;
-                                  setState(() => item.costPrice = c);
-                                },
-                              ),
-                              if (item.unitPrice > 0 && item.costPrice != null && item.costPrice! > 0) ...[
-                                const SizedBox(height: 6),
+                        // Private Unit Cost (Privileged Roles Only — Synced with Web `invoice_item_costs`)
+                        if (_canViewCosts)
+                          Container(
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFF1F5F9),
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(color: const Color(0xFFCBD5E1)),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
                                 Row(
-                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                   children: [
+                                    const Icon(Icons.lock, size: 12, color: AppConstants.slate600),
+                                    const SizedBox(width: 4),
                                     Expanded(
-                                      child: FittedBox(
-                                        fit: BoxFit.scaleDown,
-                                        alignment: Alignment.centerLeft,
-                                        child: Text(
-                                          'Item Cost: ${_fmt(item.totalCost)}',
-                                          style: GoogleFonts.plusJakartaSans(fontSize: 11, color: AppConstants.slate600),
-                                        ),
+                                      child: Text(
+                                        'Private Unit Cost ($_currencySymbol)',
+                                        style: GoogleFonts.plusJakartaSans(fontSize: 11, fontWeight: FontWeight.bold, color: AppConstants.slate700),
+                                        overflow: TextOverflow.ellipsis,
                                       ),
                                     ),
-                                    const SizedBox(width: 8),
-                                    Expanded(
-                                      child: FittedBox(
-                                        fit: BoxFit.scaleDown,
-                                        alignment: Alignment.centerRight,
-                                        child: Text(
-                                          'Est. Profit: ${_fmt(item.profit)} (${item.profitMarginPercent.toStringAsFixed(1)}%)',
-                                          style: GoogleFonts.plusJakartaSans(
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.bold,
-                                            color: item.profit >= 0 ? AppConstants.primaryDark : Colors.red,
-                                          ),
-                                        ),
-                                      ),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      'Hidden from client',
+                                      style: GoogleFonts.plusJakartaSans(fontSize: 10, color: AppConstants.slate500, fontStyle: FontStyle.italic),
                                     ),
                                   ],
                                 ),
+                                const SizedBox(height: 6),
+                                TextFormField(
+                                  key: ValueKey('inv_cost_${idx}_$_costsVersion'),
+                                  initialValue: (item.costPrice != null && item.costPrice! > 0) ? '${item.costPrice}' : '',
+                                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                                  style: GoogleFonts.plusJakartaSans(fontSize: 13),
+                                  decoration: InputDecoration(
+                                    hintText: '0.00 (Optional — your cost/buy price per unit)',
+                                    filled: true,
+                                    fillColor: Colors.white,
+                                    isDense: true,
+                                    contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(6), borderSide: const BorderSide(color: AppConstants.slate200)),
+                                  ),
+                                  onChanged: (val) {
+                                    final c = double.tryParse(val) ?? 0.0;
+                                    setState(() => item.costPrice = c > 0 ? c : null);
+                                  },
+                                ),
+                                if (item.unitPrice > 0 && item.costPrice != null && item.costPrice! > 0) ...[
+                                  const SizedBox(height: 6),
+                                  Row(
+                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      Expanded(
+                                        child: FittedBox(
+                                          fit: BoxFit.scaleDown,
+                                          alignment: Alignment.centerLeft,
+                                          child: Text(
+                                            'Item Cost: ${_fmt(item.totalCost)}',
+                                            style: GoogleFonts.plusJakartaSans(fontSize: 11, color: AppConstants.slate600),
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: FittedBox(
+                                          fit: BoxFit.scaleDown,
+                                          alignment: Alignment.centerRight,
+                                          child: Text(
+                                            'Est. Profit: ${_fmt(item.profit)} (${item.profitMarginPercent.toStringAsFixed(1)}%)',
+                                            style: GoogleFonts.plusJakartaSans(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.bold,
+                                              color: item.profit >= 0 ? AppConstants.primaryDark : Colors.red,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
                               ],
-                            ],
+                            ),
                           ),
-                        ),
 
                         const SizedBox(height: 8),
                         Align(
@@ -828,7 +879,7 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
             mainAxisSize: MainAxisSize.min,
             children: [
               // Private Profit Margin Summary
-              if (_totalCost > 0)
+              if (_canViewCosts && _totalCost > 0)
                 Container(
                   margin: const EdgeInsets.only(bottom: 10),
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -953,10 +1004,17 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
             children: [
               Icon(icon, size: 18, color: AppConstants.primary),
               const SizedBox(width: 8),
-              Text(title, style: GoogleFonts.plusJakartaSans(fontSize: 14, fontWeight: FontWeight.bold, color: AppConstants.slate900)),
+              Expanded(
+                child: Text(
+                  title,
+                  style: GoogleFonts.plusJakartaSans(fontSize: 14, fontWeight: FontWeight.bold, color: AppConstants.slate900),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
               if (trailing != null) ...[
-                const Spacer(),
-                trailing,
+                const SizedBox(width: 8),
+                Flexible(child: trailing),
               ],
             ],
           ),

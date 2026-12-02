@@ -4,7 +4,9 @@ import '../core/constants.dart';
 import '../models/customer.dart';
 import '../models/invoice.dart';
 import '../models/quotation.dart';
+import '../models/workspace_team.dart';
 import '../services/supabase_service.dart';
+import '../services/workspace_service.dart';
 import '../widgets/network_error_dialog.dart';
 import 'quotation_detail_screen.dart';
 
@@ -38,6 +40,10 @@ class _CreateQuotationScreenState extends State<CreateQuotationScreen> {
   String _selectedCurrency = 'NGN';
   DateTime _validUntil = DateTime.now().add(const Duration(days: 30));
   bool _isSaving = false;
+  WorkspaceSummary? _activeWorkspace;
+
+  bool get _canViewCosts =>
+      _activeWorkspace == null || _activeWorkspace!.canViewCostsAndProfit;
 
   String get _currencySymbol => AppConstants.getCurrencySymbol(_selectedCurrency);
   String _fmt(num amount) => AppConstants.formatCurrency(amount, currency: _selectedCurrency);
@@ -52,6 +58,7 @@ class _CreateQuotationScreenState extends State<CreateQuotationScreen> {
   @override
   void initState() {
     super.initState();
+    _loadWorkspaceContext();
     if (widget.quotationToEdit != null) {
       final q = widget.quotationToEdit!;
       _customerNameCtrl.text = q.customerName;
@@ -64,6 +71,7 @@ class _CreateQuotationScreenState extends State<CreateQuotationScreen> {
       _validUntil = q.validUntil ?? DateTime.now().add(const Duration(days: 30));
       _items.clear();
       _items.addAll(q.items.map((i) => InvoiceItem(
+        id: i.id,
         description: i.description,
         quantity: i.quantity,
         unitPrice: i.unitPrice,
@@ -71,6 +79,13 @@ class _CreateQuotationScreenState extends State<CreateQuotationScreen> {
       )));
     } else if (widget.preselectedCustomer != null) {
       _applyCustomer(widget.preselectedCustomer!);
+    }
+  }
+
+  Future<void> _loadWorkspaceContext() async {
+    final ws = await WorkspaceService.getActiveWorkspace().catchError((_) => null);
+    if (mounted) {
+      setState(() => _activeWorkspace = ws);
     }
   }
 
@@ -134,19 +149,25 @@ class _CreateQuotationScreenState extends State<CreateQuotationScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Row(
-                        children: [
-                          const Icon(Icons.people, color: AppConstants.primary, size: 22),
-                          const SizedBox(width: 8),
-                          Text(
-                            'Select Customer from CRM',
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 16,
-                              fontWeight: FontWeight.bold,
-                              color: AppConstants.slate900,
+                      Expanded(
+                        child: Row(
+                          children: [
+                            const Icon(Icons.people, color: AppConstants.primary, size: 22),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'Select Customer from CRM',
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.bold,
+                                  color: AppConstants.slate900,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                       IconButton(
                         icon: const Icon(Icons.close, color: AppConstants.slate500),
@@ -390,9 +411,11 @@ class _CreateQuotationScreenState extends State<CreateQuotationScreen> {
                         ),
                       ),
                       const SizedBox(width: 8),
-                      Text(
-                        'Save new customer to CRM directory',
-                        style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AppConstants.slate600),
+                      Expanded(
+                        child: Text(
+                          'Save new customer to CRM directory',
+                          style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AppConstants.slate600),
+                        ),
                       ),
                     ],
                   ),
@@ -596,89 +619,90 @@ class _CreateQuotationScreenState extends State<CreateQuotationScreen> {
                         ),
                         const SizedBox(height: 8),
 
-                        // Owner-Only Private Expense / Cost Field
-                        Container(
-                          padding: const EdgeInsets.all(8),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFF1F5F9),
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(color: const Color(0xFFCBD5E1)),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  const Icon(Icons.lock, size: 12, color: AppConstants.slate600),
-                                  const SizedBox(width: 4),
-                                  Expanded(
-                                    child: Text(
-                                      'Unit Cost / Expense (Owner Only)',
-                                      style: GoogleFonts.plusJakartaSans(fontSize: 11, fontWeight: FontWeight.bold, color: AppConstants.slate700),
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 4),
-                                  Text(
-                                    'Hidden from client',
-                                    style: GoogleFonts.plusJakartaSans(fontSize: 10, color: AppConstants.slate500, fontStyle: FontStyle.italic),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 6),
-                              TextFormField(
-                                initialValue: (item.costPrice != null && item.costPrice! > 0) ? '${item.costPrice}' : '',
-                                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                                style: GoogleFonts.plusJakartaSans(fontSize: 13),
-                                decoration: InputDecoration(
-                                  hintText: 'Your cost/buy price per unit (e.g. 15000)',
-                                  filled: true,
-                                  fillColor: Colors.white,
-                                  isDense: true,
-                                  contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(6), borderSide: const BorderSide(color: AppConstants.slate200)),
-                                ),
-                                onChanged: (val) {
-                                  final c = double.tryParse(val) ?? 0.0;
-                                  setState(() => item.costPrice = c);
-                                },
-                              ),
-                              if (item.unitPrice > 0 && item.costPrice != null && item.costPrice! > 0) ...[
-                                const SizedBox(height: 6),
+                        // Private Unit Cost (Privileged Roles Only)
+                        if (_canViewCosts)
+                          Container(
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFF1F5F9),
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(color: const Color(0xFFCBD5E1)),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
                                 Row(
-                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                   children: [
+                                    const Icon(Icons.lock, size: 12, color: AppConstants.slate600),
+                                    const SizedBox(width: 4),
                                     Expanded(
-                                      child: FittedBox(
-                                        fit: BoxFit.scaleDown,
-                                        alignment: Alignment.centerLeft,
-                                        child: Text(
-                                          'Item Cost: ${_fmt(item.totalCost)}',
-                                          style: GoogleFonts.plusJakartaSans(fontSize: 11, color: AppConstants.slate600),
-                                        ),
+                                      child: Text(
+                                        'Private Unit Cost ($_currencySymbol)',
+                                        style: GoogleFonts.plusJakartaSans(fontSize: 11, fontWeight: FontWeight.bold, color: AppConstants.slate700),
+                                        overflow: TextOverflow.ellipsis,
                                       ),
                                     ),
-                                    const SizedBox(width: 8),
-                                    Expanded(
-                                      child: FittedBox(
-                                        fit: BoxFit.scaleDown,
-                                        alignment: Alignment.centerRight,
-                                        child: Text(
-                                          'Est. Profit: ${_fmt(item.profit)} (${item.profitMarginPercent.toStringAsFixed(1)}%)',
-                                          style: GoogleFonts.plusJakartaSans(
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.bold,
-                                            color: item.profit >= 0 ? AppConstants.primaryDark : Colors.red,
-                                          ),
-                                        ),
-                                      ),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      'Hidden from client',
+                                      style: GoogleFonts.plusJakartaSans(fontSize: 10, color: AppConstants.slate500, fontStyle: FontStyle.italic),
                                     ),
                                   ],
                                 ),
+                                const SizedBox(height: 6),
+                                TextFormField(
+                                  initialValue: (item.costPrice != null && item.costPrice! > 0) ? '${item.costPrice}' : '',
+                                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                                  style: GoogleFonts.plusJakartaSans(fontSize: 13),
+                                  decoration: InputDecoration(
+                                    hintText: '0.00 (Optional — your cost/buy price per unit)',
+                                    filled: true,
+                                    fillColor: Colors.white,
+                                    isDense: true,
+                                    contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(6), borderSide: const BorderSide(color: AppConstants.slate200)),
+                                  ),
+                                  onChanged: (val) {
+                                    final c = double.tryParse(val) ?? 0.0;
+                                    setState(() => item.costPrice = c > 0 ? c : null);
+                                  },
+                                ),
+                                if (item.unitPrice > 0 && item.costPrice != null && item.costPrice! > 0) ...[
+                                  const SizedBox(height: 6),
+                                  Row(
+                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      Expanded(
+                                        child: FittedBox(
+                                          fit: BoxFit.scaleDown,
+                                          alignment: Alignment.centerLeft,
+                                          child: Text(
+                                            'Item Cost: ${_fmt(item.totalCost)}',
+                                            style: GoogleFonts.plusJakartaSans(fontSize: 11, color: AppConstants.slate600),
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: FittedBox(
+                                          fit: BoxFit.scaleDown,
+                                          alignment: Alignment.centerRight,
+                                          child: Text(
+                                            'Est. Profit: ${_fmt(item.profit)} (${item.profitMarginPercent.toStringAsFixed(1)}%)',
+                                            style: GoogleFonts.plusJakartaSans(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.bold,
+                                              color: item.profit >= 0 ? AppConstants.primaryDark : Colors.red,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
                               ],
-                            ],
+                            ),
                           ),
-                        ),
 
                         const SizedBox(height: 8),
                         Align(
@@ -768,7 +792,7 @@ class _CreateQuotationScreenState extends State<CreateQuotationScreen> {
             mainAxisSize: MainAxisSize.min,
             children: [
               // Private Profit Margin Summary
-              if (_totalCost > 0)
+              if (_canViewCosts && _totalCost > 0)
                 Container(
                   margin: const EdgeInsets.only(bottom: 10),
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -893,10 +917,17 @@ class _CreateQuotationScreenState extends State<CreateQuotationScreen> {
             children: [
               Icon(icon, size: 18, color: AppConstants.primary),
               const SizedBox(width: 8),
-              Text(title, style: GoogleFonts.plusJakartaSans(fontSize: 14, fontWeight: FontWeight.bold, color: AppConstants.slate900)),
+              Expanded(
+                child: Text(
+                  title,
+                  style: GoogleFonts.plusJakartaSans(fontSize: 14, fontWeight: FontWeight.bold, color: AppConstants.slate900),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
               if (trailing != null) ...[
-                const Spacer(),
-                trailing,
+                const SizedBox(width: 8),
+                Flexible(child: trailing),
               ],
             ],
           ),

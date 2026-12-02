@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../core/constants.dart';
+import '../services/workspace_service.dart';
 import 'dashboard_screen.dart';
 import 'invoices_screen.dart';
 import 'quotations_screen.dart';
@@ -16,25 +17,48 @@ class MainNavigationScreen extends StatefulWidget {
 
 class _MainNavigationScreenState extends State<MainNavigationScreen> {
   late int _currentIndex;
-  late final List<Widget> _screens;
+  late final Set<int> _visitedTabs;
+  late final List<Widget?> _screens;
 
   @override
   void initState() {
     super.initState();
     _currentIndex = widget.initialIndex;
-    _screens = [
-      DashboardScreen(
-        onNavigateToTab: (index) {
-          if (mounted) {
-            setState(() => _currentIndex = index);
-          }
-        },
-      ),
-      const InvoicesScreen(),
-      const QuotationsScreen(),
-      const ExpensesScreen(),
-      const ProfileScreen(),
-    ];
+    _visitedTabs = {widget.initialIndex};
+    _screens = List<Widget?>.filled(5, null);
+    _screens[widget.initialIndex] = _buildTab(widget.initialIndex);
+    // Automatically accept any pending team invite for this logged-in user on app launch
+    WorkspaceService.autoAcceptPendingInvites().catchError((_) => false);
+  }
+
+  Widget _buildTab(int index) {
+    switch (index) {
+      case 0:
+        return DashboardScreen(
+          onNavigateToTab: (targetIndex) {
+            if (mounted) _selectTab(targetIndex);
+          },
+        );
+      case 1:
+        return const InvoicesScreen();
+      case 2:
+        return const QuotationsScreen();
+      case 3:
+        return const ExpensesScreen();
+      case 4:
+      default:
+        return const ProfileScreen();
+    }
+  }
+
+  void _selectTab(int index) {
+    if (index < 0 || index >= _screens.length) return;
+    setState(() {
+      _currentIndex = index;
+      if (_visitedTabs.add(index)) {
+        _screens[index] = _buildTab(index);
+      }
+    });
   }
 
   @override
@@ -42,7 +66,10 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     return Scaffold(
       body: IndexedStack(
         index: _currentIndex,
-        children: _screens,
+        children: List<Widget>.generate(
+          _screens.length,
+          (i) => _screens[i] ?? const SizedBox.shrink(),
+        ),
       ),
       bottomNavigationBar: Container(
         decoration: BoxDecoration(
@@ -68,11 +95,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
           surfaceTintColor: Colors.transparent,
           elevation: 0,
           labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-          onDestinationSelected: (index) {
-            setState(() {
-              _currentIndex = index;
-            });
-          },
+          onDestinationSelected: _selectTab,
           destinations: const [
             NavigationDestination(
               icon: Icon(Icons.dashboard_outlined, color: AppConstants.slate600),

@@ -308,6 +308,21 @@ class WorkspaceSummary {
   bool get canManageTeam =>
       isOwner || TeamPermissions.hasPermission(userRole, 'manage_team', customPermissions);
 
+  bool get canCreateInvoice =>
+      isOwner || TeamPermissions.hasPermission(userRole, 'manage_invoices', customPermissions);
+
+  bool get canManageQuotations =>
+      isOwner || TeamPermissions.hasPermission(userRole, 'manage_quotations', customPermissions);
+
+  bool get canViewExpenses =>
+      isOwner || TeamPermissions.hasPermission(userRole, 'view_expenses', customPermissions);
+
+  bool get canViewCostsAndProfit =>
+      isOwner || TeamPermissions.hasPermission(userRole, 'view_costs_and_profit', customPermissions);
+
+  bool get canManageSettings =>
+      isOwner || TeamPermissions.hasPermission(userRole, 'manage_workspace_settings', customPermissions);
+
   bool get canViewAllInvoices =>
       isOwner || TeamPermissions.hasPermission(userRole, 'view_all_invoices', customPermissions);
 
@@ -462,4 +477,150 @@ class WorkspaceSubscriptionInfo {
   });
 
   bool get canInviteStaff => hasBusinessPlan || isExemptAdmin;
+}
+
+class WorkspaceActivity {
+  final String id;
+  final String businessProfileId;
+  final String? userId;
+  final String userName;
+  final String userEmail;
+  final String userRole;
+  final String action;
+  final String entityType;
+  final String entityId;
+  final Map<String, dynamic> details;
+  final String summary;
+  final DateTime createdAt;
+
+  const WorkspaceActivity({
+    required this.id,
+    required this.businessProfileId,
+    this.userId,
+    required this.userName,
+    required this.userEmail,
+    required this.userRole,
+    required this.action,
+    required this.entityType,
+    required this.entityId,
+    this.details = const {},
+    required this.summary,
+    required this.createdAt,
+  });
+
+  static String formatSummary(
+    String action,
+    String entityType,
+    Map<String, dynamic> details,
+    String memberName,
+  ) {
+    final docNum = (details['document_number'] ??
+            details['invoice_number'] ??
+            details['quotation_number'] ??
+            '')
+        .toString();
+    final custName = (details['customer_name'] ?? details['name'] ?? '').toString();
+    final amountVal = details['amount'];
+    final currency = (details['currency'] ?? 'NGN').toString();
+    final amountStr = (amountVal is num && amountVal > 0)
+        ? AppConstants.formatCurrency(amountVal, currency: currency)
+        : '';
+
+    switch (action) {
+      case 'create_invoice':
+        return '$memberName generated Invoice $docNum${custName.isNotEmpty ? ' for $custName' : ''}${amountStr.isNotEmpty ? ' ($amountStr)' : ''}';
+      case 'update_invoice':
+        return '$memberName updated Invoice $docNum';
+      case 'update_status':
+        final newStatus = (details['new_status'] ?? details['status'] ?? '').toString();
+        return '$memberName marked Invoice $docNum as ${newStatus.isNotEmpty ? newStatus.replaceAll('_', ' ') : 'updated'}';
+      case 'record_payment':
+        return '$memberName recorded payment${amountStr.isNotEmpty ? ' of $amountStr' : ''} for Invoice $docNum';
+      case 'reverse_payment':
+        return '$memberName reversed payment on Invoice $docNum';
+      case 'delete_invoice':
+      case 'void_invoice':
+        return '$memberName cancelled Invoice $docNum';
+      case 'write_off_invoice':
+        return '$memberName wrote off Invoice $docNum as bad debt';
+      case 'create_quotation':
+        return '$memberName created Quotation $docNum${custName.isNotEmpty ? ' for $custName' : ''}${amountStr.isNotEmpty ? ' ($amountStr)' : ''}';
+      case 'update_quotation':
+        return '$memberName modified Quotation $docNum';
+      case 'convert_quotation':
+        return '$memberName converted Quotation $docNum into an Invoice';
+      case 'create_customer':
+        return '$memberName added client ${custName.isNotEmpty ? custName : (details['company_name']?.toString() ?? 'Contact')}';
+      case 'update_customer':
+        return '$memberName updated client $custName';
+      case 'create_expense':
+        final desc = (details['description'] ?? details['category'] ?? 'Operational cost').toString();
+        return '$memberName logged expense "$desc"${amountStr.isNotEmpty ? ' ($amountStr)' : ''}';
+      case 'invite_member':
+        return '$memberName invited ${details['invited_email'] ?? 'a staff member'} as ${details['role'] ?? 'staff'}';
+      default:
+        return '$memberName performed ${action.replaceAll('_', ' ')} on $entityType';
+    }
+  }
+
+  factory WorkspaceActivity.fromMap(
+    Map<String, dynamic> map, {
+    String? resolvedName,
+    String? resolvedEmail,
+    String? resolvedRole,
+  }) {
+    final details = map['details'] is Map
+        ? Map<String, dynamic>.from(map['details'] as Map)
+        : <String, dynamic>{};
+    final email = (details['member_email']?.toString().trim().isNotEmpty == true)
+        ? details['member_email'].toString().trim()
+        : (resolvedEmail ?? '');
+    final rawName = details['member_name']?.toString().trim();
+    final name = (rawName != null &&
+            rawName.isNotEmpty &&
+            rawName != 'Team Member' &&
+            rawName != 'Member')
+        ? rawName
+        : (resolvedName ?? (email.isNotEmpty ? TeamPermissions.formatNameFromEmail(email) : 'Team Member'));
+    final role = (details['member_role']?.toString().trim().isNotEmpty == true &&
+            details['member_role']?.toString() != 'Member')
+        ? details['member_role'].toString().trim()
+        : (resolvedRole ?? 'Team Member');
+    final action = map['action']?.toString() ?? 'activity';
+    final entityType = map['entity_type']?.toString() ?? 'workspace';
+    final customSummary = details['summary']?.toString().trim();
+
+    return WorkspaceActivity(
+      id: map['id']?.toString() ?? '',
+      businessProfileId: map['business_profile_id']?.toString() ?? '',
+      userId: map['user_id']?.toString(),
+      userName: name,
+      userEmail: email,
+      userRole: role,
+      action: action,
+      entityType: entityType,
+      entityId: map['entity_id']?.toString() ?? '',
+      details: details,
+      summary: (customSummary != null && customSummary.isNotEmpty)
+          ? customSummary
+          : formatSummary(action, entityType, details, name),
+      createdAt: map['created_at'] != null
+          ? (DateTime.tryParse(map['created_at'].toString()) ?? DateTime.now())
+          : DateTime.now(),
+    );
+  }
+}
+
+class StaffPerformanceStat {
+  final String userId;
+  final int invoiceCount;
+  final double totalBilled;
+  final double totalCollected;
+
+  const StaffPerformanceStat({
+    required this.userId,
+    required this.invoiceCount,
+    required this.totalBilled,
+    required this.totalCollected,
+  });
 }

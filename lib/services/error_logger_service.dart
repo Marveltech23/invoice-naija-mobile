@@ -29,6 +29,64 @@ class ErrorLoggerService {
   static const String _idChars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   static final Random _random = Random.secure();
 
+  // Protect Supabase `client_error_logs` from error-loop bloat & oversized payloads
+  static const Duration _remoteDedupWindow = Duration(seconds: 60);
+  static const int _maxRemoteLogsPerMinute = 15;
+  static const int _maxRemoteMessageChars = 1000;
+  static const int _maxRemoteStackChars = 1500;
+  static final Map<String, DateTime> _recentErrorSignatures = <String, DateTime>{};
+  static final List<DateTime> _recentRemoteTimestamps = <DateTime>[];
+
+  /// Pure helper returning true for transient offline/connectivity errors that
+  /// should not spam Supabase `client_error_logs`.
+  static bool isTransientNetworkError(dynamic error) {
+    final msg = error.toString().toLowerCase();
+    return msg.contains('socketexception') ||
+        msg.contains('failed host lookup') ||
+        msg.contains('network is unreachable') ||
+        msg.contains('connection refused') ||
+        msg.contains('connection reset') ||
+        msg.contains('connection closed') ||
+        msg.contains('handshakeexception') ||
+        msg.contains('timeoutexception') ||
+        msg.contains('timed out');
+  }
+
+  /// Checks whether this error signature should be persisted to Supabase right now
+  /// (returns false for transient offline errors, duplicates within 60s, or burst cap).
+  static bool shouldPersistRemoteLog({
+    required dynamic error,
+    required String context,
+    String? errorCode,
+  }) {
+    if (isTransientNetworkError(error)) return false;
+
+    final now = DateTime.now();
+    _recentRemoteTimestamps.removeWhere((ts) => now.difference(ts) >= _remoteDedupWindow);
+    if (_recentRemoteTimestamps.length >= _maxRemoteLogsPerMinute) {
+      return false;
+    }
+
+    final raw = error?.toString() ?? 'unknown';
+    final prefix = raw.length > 120 ? raw.substring(0, 120) : raw;
+    final signature = '$context|${errorCode ?? ''}|$prefix';
+
+    _recentErrorSignatures.removeWhere((_, ts) => now.difference(ts) >= _remoteDedupWindow);
+    if (_recentErrorSignatures.containsKey(signature)) {
+      return false;
+    }
+
+    _recentErrorSignatures[signature] = now;
+    _recentRemoteTimestamps.add(now);
+    return true;
+  }
+
+  /// Resets in-memory error deduplication buckets (used in unit tests).
+  static void resetRateLimitState() {
+    _recentErrorSignatures.clear();
+    _recentRemoteTimestamps.clear();
+  }
+
   /// Generates a short, human-readable Error ID (e.g. `ERR-7K3M9P`).
   static String generateErrorId() {
     final buf = StringBuffer('ERR-');
@@ -109,8 +167,10 @@ class ErrorLoggerService {
     );
     debugPrint('🔴 $logLine');
 
-    // 2. Fire-and-forget persistence to Supabase `client_error_logs` (admin-readable only)
-    if (sendToRemoteLog) {
+    // 2. Fire-and-forget persistence to Supabase `client_error_logs` (admin-readable only,
+    //    rate-limited & deduplicated so error loops never bloat Postgres storage)
+    if (sendToRemoteLog &&
+        shouldPersistRemoteLog(error: error, context: context, errorCode: errorCode)) {
       _persistRemoteLog(
         errorId: errorId,
         context: context,
@@ -179,13 +239,13 @@ class ErrorLoggerService {
         'user_id': user?.id,
         'user_email': user?.email,
         'screen_or_route': context,
-        'error_message': rawMessage.length > 4000
-            ? rawMessage.substring(0, 4000)
+        'error_message': rawMessage.length > _maxRemoteMessageChars
+            ? rawMessage.substring(0, _maxRemoteMessageChars)
             : rawMessage,
         'error_code': errorCode,
         'error_details': details,
-        'stack_trace': stackTrace.length > 8000
-            ? stackTrace.substring(0, 8000)
+        'stack_trace': stackTrace.length > _maxRemoteStackChars
+            ? stackTrace.substring(0, _maxRemoteStackChars)
             : stackTrace,
         'created_at': DateTime.now().toUtc().toIso8601String(),
       });

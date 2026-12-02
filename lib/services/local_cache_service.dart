@@ -37,13 +37,20 @@ class LocalCacheService {
     await prefs.setString(_keyProfile, jsonStr);
   }
 
-  static UserProfile? getCachedUserProfile() {
+  static UserProfile? getCachedUserProfile({String? expectedUserId}) {
     if (_prefs == null) return null;
     final jsonStr = prefs.getString(_keyProfile);
     if (jsonStr == null || jsonStr.isEmpty) return null;
     try {
       final map = jsonDecode(jsonStr) as Map<String, dynamic>;
-      return UserProfile.fromCacheMap(map);
+      final profile = UserProfile.fromCacheMap(map);
+      if (expectedUserId != null &&
+          expectedUserId.isNotEmpty &&
+          profile.id.isNotEmpty &&
+          profile.id != expectedUserId) {
+        return null;
+      }
+      return profile;
     } catch (_) {
       return null;
     }

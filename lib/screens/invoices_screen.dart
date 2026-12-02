@@ -4,6 +4,7 @@ import '../core/constants.dart';
 import '../models/invoice.dart';
 import '../models/user_profile.dart';
 import '../services/supabase_service.dart';
+import '../services/workspace_service.dart';
 import '../services/local_cache_service.dart';
 import 'create_invoice_screen.dart';
 import 'invoice_detail_screen.dart';
@@ -21,22 +22,40 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
   bool _isLoading = true;
   String _searchQuery = '';
   String _statusFilter = 'all'; // all, paid, pending, overdue
+  final _searchCtrl = TextEditingController();
 
   @override
   void initState() {
     super.initState();
-    // Instant cache hydration: 0ms delay on opening Invoices tab
-    _profile = LocalCacheService.getCachedUserProfile();
-    _invoices = LocalCacheService.getCachedInvoices();
+    WorkspaceService.workspaceVersion.addListener(_onWorkspaceChanged);
+    final userId = SupabaseService.currentUser?.id ?? '';
+    _profile = LocalCacheService.getCachedUserProfile(expectedUserId: userId);
+    _invoices = _profile != null ? LocalCacheService.getCachedInvoices() : [];
     final hasData = _invoices.isNotEmpty;
     _isLoading = !hasData;
     _loadData(silent: hasData);
   }
 
-  Future<void> _loadData({bool silent = false}) async {
+  void _onWorkspaceChanged() {
+    if (!mounted) return;
+    _loadData(silent: false, forceRefresh: true);
+  }
+
+  @override
+  void dispose() {
+    WorkspaceService.workspaceVersion.removeListener(_onWorkspaceChanged);
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadData({bool silent = false, bool forceRefresh = false}) async {
     if (!silent) setState(() => _isLoading = true);
-    final profile = await SupabaseService.getUserProfile();
-    final invoices = await SupabaseService.getInvoices();
+    final results = await Future.wait<dynamic>([
+      SupabaseService.getUserProfile(forceRefresh: forceRefresh),
+      SupabaseService.getInvoices(forceRefresh: forceRefresh),
+    ]);
+    final profile = results[0] as UserProfile?;
+    final invoices = results[1] as List<Invoice>;
     if (mounted) {
       setState(() {
         _profile = profile;
@@ -70,6 +89,21 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // Compute counts and filtered slice once per build (avoid O(N^2) inside itemBuilder)
+    int paidCount = 0;
+    int pendingCount = 0;
+    int overdueCount = 0;
+    int cancelledCount = 0;
+    int writtenOffCount = 0;
+    for (final inv in _invoices) {
+      if (inv.isPaid) paidCount++;
+      if (inv.isOpenUnpaid) pendingCount++;
+      if (inv.isOverdue) overdueCount++;
+      if (inv.isCancelled) cancelledCount++;
+      if (inv.isWrittenOff) writtenOffCount++;
+    }
+    final filtered = _filteredInvoices;
+
     return Scaffold(
       backgroundColor: AppConstants.slate50,
       appBar: AppBar(
@@ -85,7 +119,7 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
           IconButton(
             icon: const Icon(Icons.refresh, color: AppConstants.slate600),
             tooltip: 'Refresh Invoices',
-            onPressed: _loadData,
+            onPressed: () => _loadData(forceRefresh: true),
           ),
         ],
       ),
@@ -94,7 +128,7 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
           final res = await Navigator.of(context).push(
             MaterialPageRoute(builder: (_) => const CreateInvoiceScreen()),
           );
-          if (res == true) _loadData();
+          if (res == true) _loadData(forceRefresh: true);
         },
         backgroundColor: AppConstants.primary,
         icon: const Icon(Icons.add, color: Colors.white),
@@ -109,7 +143,7 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
       body: _isLoading
           ? const Center(child: CircularProgressIndicator(color: AppConstants.primary))
           : RefreshIndicator(
-              onRefresh: _loadData,
+              onRefresh: () => _loadData(forceRefresh: true),
               color: AppConstants.primary,
               child: Column(
                 children: [
@@ -121,6 +155,7 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
                       children: [
                         // Search bar
                         TextField(
+                          controller: _searchCtrl,
                           onChanged: (val) => setState(() => _searchQuery = val),
                           decoration: InputDecoration(
                             hintText: 'Search customer, INV-#, phone...',
@@ -129,7 +164,10 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
                             suffixIcon: _searchQuery.isNotEmpty
                                 ? IconButton(
                                     icon: const Icon(Icons.clear, size: 18, color: AppConstants.slate400),
-                                    onPressed: () => setState(() => _searchQuery = ''),
+                                    onPressed: () {
+                                      _searchCtrl.clear();
+                                      setState(() => _searchQuery = '');
+                                    },
                                   )
                                 : null,
                             filled: true,
@@ -154,15 +192,15 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
                             children: [
                               _buildFilterChip('all', 'All (${_invoices.length})'),
                               const SizedBox(width: 8),
-                              _buildFilterChip('paid', 'Paid (${_invoices.where((i) => i.isPaid).length})'),
+                              _buildFilterChip('paid', 'Paid ($paidCount)'),
                               const SizedBox(width: 8),
-                              _buildFilterChip('pending', 'Pending (${_invoices.where((i) => i.isOpenUnpaid).length})'),
+                              _buildFilterChip('pending', 'Pending ($pendingCount)'),
                               const SizedBox(width: 8),
-                              _buildFilterChip('overdue', 'Overdue (${_invoices.where((i) => i.isOverdue).length})'),
+                              _buildFilterChip('overdue', 'Overdue ($overdueCount)'),
                               const SizedBox(width: 8),
-                              _buildFilterChip('cancelled', 'Cancelled (${_invoices.where((i) => i.isCancelled).length})'),
+                              _buildFilterChip('cancelled', 'Cancelled ($cancelledCount)'),
                               const SizedBox(width: 8),
-                              _buildFilterChip('written_off', 'Bad Debt (${_invoices.where((i) => i.isWrittenOff).length})'),
+                              _buildFilterChip('written_off', 'Bad Debt ($writtenOffCount)'),
                             ],
                           ),
                         ),
@@ -172,16 +210,17 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
 
                   // Invoices List
                   Expanded(
-                    child: _filteredInvoices.isEmpty
+                    child: filtered.isEmpty
                         ? Center(
                             child: SingleChildScrollView(
+                              physics: const AlwaysScrollableScrollPhysics(),
                               padding: const EdgeInsets.all(32),
                               child: Column(
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
                                   Container(
                                     padding: const EdgeInsets.all(20),
-                                    decoration: BoxDecoration(
+                                    decoration: const BoxDecoration(
                                       color: AppConstants.slate100,
                                       shape: BoxShape.circle,
                                     ),
@@ -215,10 +254,10 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
                           )
                         : ListView.separated(
                             padding: const EdgeInsets.fromLTRB(16, 12, 16, 80),
-                            itemCount: _filteredInvoices.length,
+                            itemCount: filtered.length,
                             separatorBuilder: (context, index) => const SizedBox(height: 10),
                             itemBuilder: (ctx, i) {
-                              final inv = _filteredInvoices[i];
+                              final inv = filtered[i];
                               return _buildInvoiceCard(inv);
                             },
                           ),

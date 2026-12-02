@@ -32,17 +32,21 @@ Future<void> main() async {
     return true;
   };
 
-  // Initialize local offline cache
-  await LocalCacheService.init();
+  // Bound decoded image memory on budget Android devices (50 MB / 100 images max)
+  PaintingBinding.instance.imageCache.maximumSizeBytes = 50 << 20;
+  PaintingBinding.instance.imageCache.maximumSize = 100;
 
-  // Initialize native local notifications for due invoices & weekly record audits
-  await InvoiceNotificationService.init();
+  // Initialize local offline cache & Supabase in parallel for faster cold launch
+  await Future.wait([
+    LocalCacheService.init(),
+    Supabase.initialize(
+      url: AppConstants.supabaseUrl,
+      publishableKey: AppConstants.supabaseAnonKey,
+    ),
+  ]);
 
-  // Initialize Supabase client
-  await Supabase.initialize(
-    url: AppConstants.supabaseUrl,
-    publishableKey: AppConstants.supabaseAnonKey,
-  );
+  // Initialize local notifications without blocking first-frame rendering
+  InvoiceNotificationService.init().catchError((_) {});
 
   runApp(const InvoiceNaijaApp());
 }

@@ -75,24 +75,32 @@ class AppConstants {
     return currencySymbols[code.toUpperCase()] ?? code;
   }
 
+  static final Map<String, NumberFormat> _currencyFormatters = {};
+  static final DateFormat _dateFormatter = DateFormat('dd MMM yyyy');
+
+  static NumberFormat _getCurrencyFormatter(String symbol, int decimalDigits) {
+    final key = '$symbol|$decimalDigits';
+    return _currencyFormatters.putIfAbsent(
+      key,
+      () => NumberFormat.currency(
+        symbol: symbol,
+        decimalDigits: decimalDigits,
+      ),
+    );
+  }
+
   static String formatCurrency(num amount, {String currency = 'NGN'}) {
     final symbol = getCurrencySymbol(currency);
-    final formatter = NumberFormat.currency(
-      symbol: symbol,
-      decimalDigits: amount % 1 == 0 ? 0 : 2,
-    );
-    return formatter.format(amount);
+    final decimalDigits = amount % 1 == 0 ? 0 : 2;
+    return _getCurrencyFormatter(symbol, decimalDigits).format(amount);
   }
 
   /// Safe currency formatter for PDF / Image generation with Type-1 fonts
   static String formatDocCurrency(num amount, {String currency = 'NGN'}) {
     final code = currency.toUpperCase();
     final symbol = code == 'NGN' ? 'NGN ' : getCurrencySymbol(currency);
-    final formatter = NumberFormat.currency(
-      symbol: symbol,
-      decimalDigits: amount % 1 == 0 ? 0 : 2,
-    );
-    return formatter.format(amount);
+    final decimalDigits = amount % 1 == 0 ? 0 : 2;
+    return _getCurrencyFormatter(symbol, decimalDigits).format(amount);
   }
 
   // Formatters
@@ -101,6 +109,6 @@ class AppConstants {
   }
 
   static String formatDate(DateTime date) {
-    return DateFormat('dd MMM yyyy').format(date);
+    return _dateFormatter.format(date);
   }
 }

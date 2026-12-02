@@ -6,7 +6,9 @@ import '../models/expense.dart';
 import '../models/invoice.dart';
 import '../models/quotation.dart';
 import '../models/user_profile.dart';
+import '../models/workspace_team.dart';
 import '../services/supabase_service.dart';
+import '../services/workspace_service.dart';
 import '../services/local_cache_service.dart';
 import '../services/notification_service.dart';
 import '../services/reconciliation_service.dart';
@@ -18,6 +20,8 @@ import 'invoice_detail_screen.dart';
 import 'invoices_screen.dart';
 import 'pending_reconciliation_screen.dart';
 import 'quotations_screen.dart';
+import 'team_workspace_screen.dart';
+import '../widgets/cached_business_logo.dart';
 import '../widgets/plan_upgrade_dialog.dart';
 
 class DashboardScreen extends StatefulWidget {
@@ -31,6 +35,7 @@ class DashboardScreen extends StatefulWidget {
 
 class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObserver {
   UserProfile? _profile;
+  WorkspaceSummary? _activeWorkspace;
   List<Invoice> _invoices = [];
   List<Quotation> _quotations = [];
   List<Customer> _customers = [];
@@ -40,22 +45,81 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
   bool _permissionsRequested = false;
   ReconciliationCheckResult? _reconciliationStatus;
 
+  // Precomputed KPI metrics (single-pass on data load rather than N-pass per build)
+  double _totalBilled = 0.0;
+  double _totalCollected = 0.0;
+  double _totalOutstanding = 0.0;
+  double _totalExpenses = 0.0;
+  double _itemCosts = 0.0;
+  double _overdueAmount = 0.0;
+  List<Invoice> _overdueInvoices = const [];
+  List<Invoice> _unpaidInvoices = const [];
+
+  void _recomputeMetrics() {
+    double billed = 0.0;
+    double collected = 0.0;
+    double outstanding = 0.0;
+    double itemCosts = 0.0;
+    double overdueAmt = 0.0;
+    final overdue = <Invoice>[];
+    final unpaid = <Invoice>[];
+
+    for (final inv in _invoices) {
+      if (!inv.isCancelled) {
+        billed += inv.totalAmount;
+      }
+      if (inv.isPaid) {
+        collected += inv.totalAmount;
+      } else {
+        collected += inv.amountPaid;
+        unpaid.add(inv);
+      }
+      if (inv.isOpenUnpaid) {
+        outstanding += inv.balanceDue;
+      }
+      itemCosts += inv.totalCost;
+      if (WeeklyReconciliationService.isDueOrOverdue(inv)) {
+        overdue.add(inv);
+        overdueAmt += inv.balanceDue > 0 ? inv.balanceDue : inv.totalAmount;
+      }
+    }
+
+    double expensesTotal = 0.0;
+    for (final exp in _expenses) {
+      expensesTotal += exp.amount;
+    }
+
+    _totalBilled = billed;
+    _totalCollected = collected;
+    _totalOutstanding = outstanding;
+    _totalExpenses = expensesTotal;
+    _itemCosts = itemCosts;
+    _overdueInvoices = overdue;
+    _unpaidInvoices = unpaid;
+    _overdueAmount = overdueAmt;
+  }
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     InvoiceNotificationService.tappedPayload.addListener(_onNotificationTapped);
+    WorkspaceService.workspaceVersion.addListener(_onWorkspaceChanged);
 
-    // Instant cache hydration: display real business metrics with 0ms flicker on app start
-    _profile = LocalCacheService.getCachedUserProfile();
-    _invoices = LocalCacheService.getCachedInvoices();
-    _quotations = LocalCacheService.getCachedQuotations();
-    _customers = LocalCacheService.getCachedCustomers();
-    _expenses = LocalCacheService.getCachedExpenses();
+    final userId = SupabaseService.currentUser?.id ?? '';
+
+    // Instant cache hydration (scoped strictly to current user so accounts never bleed)
+    _profile = LocalCacheService.getCachedUserProfile(expectedUserId: userId);
+    if (_profile != null) {
+      _invoices = LocalCacheService.getCachedInvoices();
+      _quotations = LocalCacheService.getCachedQuotations();
+      _customers = LocalCacheService.getCachedCustomers();
+      _expenses = LocalCacheService.getCachedExpenses();
+      _recomputeMetrics();
+    }
     final hasCachedData = _profile != null || _invoices.isNotEmpty;
     _isLoading = !hasCachedData;
 
-    final userId = SupabaseService.currentUser?.id ?? '';
     if (userId.isNotEmpty && _invoices.isNotEmpty) {
       _reconciliationStatus = WeeklyReconciliationService.evaluateForUser(
         userId: userId,
@@ -73,17 +137,31 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
     });
   }
 
+  void _onWorkspaceChanged() {
+    if (!mounted) return;
+    _loadAllDashboardData(silent: false, forceRefresh: true);
+  }
+
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     InvoiceNotificationService.tappedPayload.removeListener(_onNotificationTapped);
+    WorkspaceService.workspaceVersion.removeListener(_onWorkspaceChanged);
     super.dispose();
   }
+
+  static const Duration _resumeSyncCooldown = Duration(minutes: 2);
+  DateTime? _lastSyncedAt;
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && mounted) {
-      _loadAllDashboardData(silent: true);
+      final elapsed = _lastSyncedAt == null
+          ? _resumeSyncCooldown
+          : DateTime.now().difference(_lastSyncedAt!);
+      if (elapsed >= _resumeSyncCooldown) {
+        _loadAllDashboardData(silent: true);
+      }
     }
   }
 
@@ -95,7 +173,7 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
     _openReconciliationFlow(forceOverride: false);
   }
 
-  Future<void> _loadAllDashboardData({bool silent = false}) async {
+  Future<void> _loadAllDashboardData({bool silent = false, bool forceRefresh = false}) async {
     if (!mounted) return;
     if (!silent) {
       setState(() => _isLoading = true);
@@ -103,11 +181,12 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
 
     try {
       final results = await Future.wait([
-        SupabaseService.getUserProfile(),
-        SupabaseService.getInvoices(),
-        SupabaseService.getQuotations(),
-        SupabaseService.getCustomers(),
-        SupabaseService.getExpenses(),
+        SupabaseService.getUserProfile(forceRefresh: forceRefresh),
+        SupabaseService.getInvoices(forceRefresh: forceRefresh),
+        SupabaseService.getQuotations(forceRefresh: forceRefresh),
+        SupabaseService.getCustomers(forceRefresh: forceRefresh),
+        SupabaseService.getExpenses(forceRefresh: forceRefresh),
+        WorkspaceService.getActiveWorkspace(forceRefresh: forceRefresh).catchError((_) => null),
       ]);
 
       if (mounted) {
@@ -127,7 +206,10 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
           _quotations = results[2] as List<Quotation>;
           _customers = results[3] as List<Customer>;
           _expenses = results[4] as List<Expense>;
+          _activeWorkspace = results[5] as WorkspaceSummary?;
           _reconciliationStatus = evalResult;
+          _recomputeMetrics();
+          _lastSyncedAt = DateTime.now();
           _isLoading = false;
         });
 
@@ -227,36 +309,10 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
     }
   }
 
-  // --- Financial Computations ---
-  double get _totalBilled => _invoices
-      .where((inv) => !inv.isCancelled)
-      .fold(0.0, (acc, inv) => acc + inv.totalAmount);
-
-  double get _totalCollected => _invoices.fold(0.0, (acc, inv) {
-        if (inv.isPaid) return acc + inv.totalAmount;
-        return acc + inv.amountPaid;
-      });
-
-  double get _totalOutstanding => _invoices.fold(0.0, (acc, inv) {
-        if (!inv.isOpenUnpaid) return acc;
-        return acc + inv.balanceDue;
-      });
-
-  double get _totalExpenses => _expenses.fold(0.0, (acc, exp) => acc + exp.amount);
-
-  double get _itemCosts => _invoices.fold(0.0, (acc, inv) => acc + inv.totalCost);
-
+  // --- Derived Financial Metrics (O(1) from precomputed totals) ---
   double get _netProfit => _totalCollected - _totalExpenses - _itemCosts;
 
   double get _collectionRate => _totalBilled > 0 ? (_totalCollected / _totalBilled).clamp(0.0, 1.0) : 0.0;
-
-  List<Invoice> get _overdueInvoices =>
-      _invoices.where((inv) => WeeklyReconciliationService.isDueOrOverdue(inv)).toList();
-
-  List<Invoice> get _unpaidInvoices => _invoices.where((inv) => !inv.isPaid).toList();
-
-  double get _overdueAmount => _overdueInvoices.fold(
-      0.0, (acc, inv) => acc + (inv.balanceDue > 0 ? inv.balanceDue : inv.totalAmount));
 
   void _navigateToInvoices() {
     if (widget.onNavigateToTab != null) {
@@ -294,6 +350,33 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
     ).then((_) => _loadAllDashboardData());
   }
 
+  void _navigateToTeamWorkspace() {
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const TeamWorkspaceScreen()),
+    ).then((_) => _loadAllDashboardData(silent: true));
+  }
+
+  String _dashboardSubtitle(UserProfile? profile) {
+    final ws = _activeWorkspace;
+    if (profile?.hasActiveBusinessWorkspace == true) {
+      if (ws != null && !ws.isOwner) {
+        return '${ws.displayRole} · Business Team Workspace';
+      }
+      final staffCount = profile?.activeTeamMemberCount ?? 0;
+      if (staffCount > 0) {
+        return 'Business Workspace · Owner · $staffCount staff';
+      }
+      return 'Business Workspace · Owner';
+    }
+    if (ws != null && !ws.isOwner) {
+      return '${ws.displayRole} · Shared Workspace';
+    }
+    if (profile?.isProActive == true) {
+      return '${profile!.planTitle} · Financial Overview';
+    }
+    return 'Financial Overview & Operations';
+  }
+
   @override
   Widget build(BuildContext context) {
     final profile = _profile;
@@ -307,42 +390,50 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
         title: Row(
           children: [
             if (profile?.logoUrl != null && profile!.logoUrl!.isNotEmpty)
-              ClipRRect(
+              CachedBusinessLogo(
+                url: profile.logoUrl!,
+                width: 36,
+                height: 36,
                 borderRadius: BorderRadius.circular(8),
-                child: Image.network(
-                  profile.logoUrl!,
-                  width: 36,
-                  height: 36,
-                  fit: BoxFit.cover,
-                  errorBuilder: (context, error, stackTrace) => _buildLogoFallback(profile),
-                ),
+                fallback: _buildLogoFallback(profile),
               )
             else
               _buildLogoFallback(profile),
             const SizedBox(width: 12),
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    profile?.businessName ?? 'Executive Dashboard',
-                    style: GoogleFonts.plusJakartaSans(
-                      fontWeight: FontWeight.w800,
-                      fontSize: 16,
-                      color: AppConstants.slate900,
+              child: GestureDetector(
+                onTap: (profile?.hasActiveBusinessWorkspace == true || _activeWorkspace != null)
+                    ? _navigateToTeamWorkspace
+                    : null,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _activeWorkspace?.businessName ?? profile?.businessName ?? 'Executive Dashboard',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 16,
+                        color: AppConstants.slate900,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  Text(
-                    'Financial Overview & Operations',
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 11,
-                      color: AppConstants.slate500,
-                      fontWeight: FontWeight.w500,
+                    Text(
+                      _dashboardSubtitle(profile),
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 11,
+                        color: profile?.hasActiveBusinessWorkspace == true
+                            ? AppConstants.primaryDark
+                            : AppConstants.slate500,
+                        fontWeight: profile?.hasActiveBusinessWorkspace == true
+                            ? FontWeight.w600
+                            : FontWeight.w500,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ],
@@ -402,13 +493,13 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
                   )
                 : const Icon(Icons.refresh_rounded, color: AppConstants.slate700),
             tooltip: 'Refresh Dashboard',
-            onPressed: _isLoading ? null : _loadAllDashboardData,
+            onPressed: _isLoading ? null : () => _loadAllDashboardData(forceRefresh: true),
           ),
           const SizedBox(width: 4),
         ],
       ),
       body: RefreshIndicator(
-        onRefresh: _loadAllDashboardData,
+        onRefresh: () => _loadAllDashboardData(forceRefresh: true),
         color: AppConstants.primary,
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
@@ -416,9 +507,12 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // 1. Subscription & Business Status Banner
-              _buildTierBanner(profile),
-              const SizedBox(height: 16),
+              // 1. Upgrade / Renewal Banner: ONLY shown for Free Starter or when a paid plan has finished/expired.
+              //    Completely hidden for active paid users (Business Workspace, Solo Pro, PAYG with units > 0, Admin).
+              if (profile != null && profile.shouldShowUpgradeBanner) ...[
+                _buildTierBanner(profile),
+                const SizedBox(height: 16),
+              ],
 
               // 2. Quick Action Shortcut Pills
               _buildQuickActions(),
@@ -428,15 +522,20 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    'FINANCIAL OVERVIEW',
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 0.8,
-                      color: AppConstants.slate500,
+                  Expanded(
+                    child: Text(
+                      'FINANCIAL OVERVIEW',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.8,
+                        color: AppConstants.slate500,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
+                  const SizedBox(width: 8),
                   Text(
                     'Real-Time',
                     style: GoogleFonts.plusJakartaSans(
@@ -477,15 +576,20 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    'RECENT INVOICES',
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 0.8,
-                      color: AppConstants.slate500,
+                  Expanded(
+                    child: Text(
+                      'RECENT INVOICES',
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.8,
+                        color: AppConstants.slate500,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
+                  const SizedBox(width: 8),
                   TextButton(
                     onPressed: _navigateToInvoices,
                     style: TextButton.styleFrom(
@@ -546,41 +650,53 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
     );
   }
 
-  Widget _buildTierBanner(UserProfile? profile) {
-    final isUnlimited = profile?.isUnlimited ?? false;
-    final isPayAsYouGo = profile?.isPayAsYouGo ?? false;
-    final int remaining = isUnlimited
-        ? 999
-        : (isPayAsYouGo
-            ? (profile?.paymentUnits ?? 0)
-            : (3 - _invoices.length).clamp(0, 3));
+  Widget _buildTierBanner(UserProfile profile) {
+    final isPaygFinished = profile.isPayAsYouGo && profile.paymentUnits <= 0;
+    final isExpiredSub = profile.isPlanFinished && !isPaygFinished;
+    final bool isRenewalAlert = isPaygFinished || isExpiredSub;
+    final int remaining = profile.isStarter
+        ? (3 - _invoices.length).clamp(0, 3)
+        : profile.paymentUnits.clamp(0, 9999);
+
+    final String titleText = isPaygFinished
+        ? 'Pay-As-You-Go Units Finished'
+        : (isExpiredSub ? 'Your Paid Plan Has Expired' : 'Free Starter Plan');
+    final String subtitleText = isPaygFinished
+        ? '0 paid units remaining · Top up on web to continue invoicing'
+        : (isExpiredSub
+            ? 'Renew on web to restore unlimited invoicing & team access'
+            : '$remaining of 3 starter invoices remaining');
+    final String ctaText = isPaygFinished
+        ? 'Top Up ↗'
+        : (isExpiredSub ? 'Renew ↗' : 'Upgrade ↗');
+
+    final Color accentColor = isRenewalAlert ? const Color(0xFFD97706) : AppConstants.primary;
+    final List<Color> bgGradient = isRenewalAlert
+        ? [const Color(0xFFFFFBEB), const Color(0xFFFEF3C7)]
+        : [const Color(0xFFECFDF5), const Color(0xFFD1FAE5)];
 
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        onTap: () {
-          if (!isUnlimited) {
-            PlanUpgradeDialog.show(context);
-          } else {
-            AppConstants.launchWebPricing();
-          }
-        },
+        onTap: () => PlanUpgradeDialog.show(
+          context,
+          title: isRenewalAlert ? titleText : 'Upgrade Your Plan',
+          message: isRenewalAlert
+              ? subtitleText
+              : 'Unlock unlimited invoicing, watermark-free branding, and multi-user Team Workspaces on the web portal.',
+        ),
         borderRadius: BorderRadius.circular(14),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           decoration: BoxDecoration(
             gradient: LinearGradient(
-              colors: isUnlimited
-                  ? [const Color(0xFF0F172A), const Color(0xFF1E293B)]
-                  : [const Color(0xFFECFDF5), const Color(0xFFD1FAE5)],
+              colors: bgGradient,
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
             ),
             borderRadius: BorderRadius.circular(14),
             border: Border.all(
-              color: isUnlimited
-                  ? const Color(0xFF334155)
-                  : AppConstants.primary.withValues(alpha: 0.2),
+              color: accentColor.withValues(alpha: 0.25),
             ),
           ),
           child: Row(
@@ -588,14 +704,12 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
               Container(
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
-                  color: isUnlimited
-                      ? AppConstants.primary.withValues(alpha: 0.2)
-                      : AppConstants.primary,
+                  color: accentColor,
                   shape: BoxShape.circle,
                 ),
                 child: Icon(
-                  isUnlimited ? Icons.stars_rounded : Icons.bolt_rounded,
-                  color: isUnlimited ? AppConstants.primaryLight : Colors.white,
+                  isRenewalAlert ? Icons.warning_amber_rounded : Icons.bolt_rounded,
+                  color: Colors.white,
                   size: 20,
                 ),
               ),
@@ -605,71 +719,45 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      profile?.planTitle ?? (isUnlimited ? 'Pro Unlimited Plan' : 'Free Starter Plan'),
+                      titleText,
                       style: GoogleFonts.plusJakartaSans(
                         fontWeight: FontWeight.w800,
                         fontSize: 13,
-                        color: isUnlimited ? Colors.white : AppConstants.slate900,
+                        color: AppConstants.slate900,
                       ),
                     ),
                     Text(
-                      isUnlimited
-                          ? 'Unlimited invoices, quotes & WhatsApp delivery'
-                          : (isPayAsYouGo
-                              ? '$remaining paid units remaining · Top up anytime'
-                              : '$remaining of 3 starter invoices remaining'),
+                      subtitleText,
                       style: GoogleFonts.plusJakartaSans(
                         fontSize: 11,
-                        color: isUnlimited ? AppConstants.slate300 : AppConstants.slate600,
+                        color: AppConstants.slate600,
                       ),
                     ),
                   ],
                 ),
               ),
-              if (!isUnlimited)
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: AppConstants.primary,
-                    borderRadius: BorderRadius.circular(20),
-                    boxShadow: [
-                      BoxShadow(
-                        color: AppConstants.primary.withValues(alpha: 0.3),
-                        blurRadius: 6,
-                        offset: const Offset(0, 2),
-                      ),
-                    ],
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        'Upgrade ↗',
-                        style: GoogleFonts.plusJakartaSans(
-                          fontWeight: FontWeight.w800,
-                          fontSize: 11,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ],
-                  ),
-                )
-              else
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: AppConstants.primary,
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Text(
-                    'ACTIVE',
-                    style: GoogleFonts.plusJakartaSans(
-                      fontWeight: FontWeight.w800,
-                      fontSize: 10,
-                      color: Colors.white,
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(
+                  color: accentColor,
+                  borderRadius: BorderRadius.circular(20),
+                  boxShadow: [
+                    BoxShadow(
+                      color: accentColor.withValues(alpha: 0.3),
+                      blurRadius: 6,
+                      offset: const Offset(0, 2),
                     ),
+                  ],
+                ),
+                child: Text(
+                  ctaText,
+                  style: GoogleFonts.plusJakartaSans(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 11,
+                    color: Colors.white,
                   ),
                 ),
+              ),
             ],
           ),
         ),
@@ -678,48 +766,73 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
   }
 
   Widget _buildQuickActions() {
+    final ws = _activeWorkspace;
+    final canCreateInvoice = ws == null || ws.canCreateInvoice;
+    final canCreateQuote = ws == null || ws.canManageQuotations;
+    final canViewExpenses = ws == null || ws.canViewExpenses;
+    final showTeamAction = (_profile?.hasActiveBusinessWorkspace == true) ||
+        (_profile?.activeTeamMemberCount ?? 0) > 0 ||
+        (ws != null && !ws.isOwner);
+
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       clipBehavior: Clip.none,
       child: Row(
         children: [
-          _buildActionButton(
-            label: 'New Invoice',
-            icon: Icons.add_circle_outline_rounded,
-            color: AppConstants.primary,
-            onTap: () async {
-              final res = await Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const CreateInvoiceScreen()),
-              );
-              if (res == true) _loadAllDashboardData();
-            },
-          ),
-          const SizedBox(width: 10),
-          _buildActionButton(
-            label: 'New Quote',
-            icon: Icons.request_quote_outlined,
-            color: const Color(0xFF2563EB),
-            onTap: () async {
-              final res = await Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const CreateQuotationScreen()),
-              );
-              if (res == true) _loadAllDashboardData();
-            },
-          ),
-          const SizedBox(width: 10),
+          if (canCreateInvoice) ...[
+            _buildActionButton(
+              label: 'New Invoice',
+              icon: Icons.add_circle_outline_rounded,
+              color: AppConstants.primary,
+              onTap: () async {
+                final res = await Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const CreateInvoiceScreen()),
+                );
+                if (res == true) _loadAllDashboardData();
+              },
+            ),
+            const SizedBox(width: 10),
+          ],
+          if (canCreateQuote) ...[
+            _buildActionButton(
+              label: 'New Quote',
+              icon: Icons.request_quote_outlined,
+              color: const Color(0xFF2563EB),
+              onTap: () async {
+                final res = await Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const CreateQuotationScreen()),
+                );
+                if (res == true) _loadAllDashboardData();
+              },
+            ),
+            const SizedBox(width: 10),
+          ],
+          if (showTeamAction) ...[
+            _buildActionButton(
+              label: (_profile?.activeTeamMemberCount ?? 0) > 0
+                  ? 'Team (${_profile!.activeTeamMemberCount})'
+                  : 'Team',
+              icon: Icons.groups_rounded,
+              color: const Color(0xFF0F766E),
+              onTap: _navigateToTeamWorkspace,
+            ),
+            const SizedBox(width: 10),
+          ],
           _buildActionButton(
             label: 'Clients CRM',
             icon: Icons.people_alt_outlined,
             color: const Color(0xFF7C3AED),
             onTap: _navigateToCustomers,
           ),
-          const SizedBox(width: 10),
-          _buildActionButton(
-            label: 'Log Expense',
-            icon: Icons.account_balance_wallet_outlined,
-            color: const Color(0xFFEA580C),
-            onTap: _navigateToExpenses,
-          ),
+          if (canViewExpenses) ...[
+            const SizedBox(width: 10),
+            _buildActionButton(
+              label: 'Log Expense',
+              icon: Icons.account_balance_wallet_outlined,
+              color: const Color(0xFFEA580C),
+              onTap: _navigateToExpenses,
+            ),
+          ],
         ],
       ),
     );
@@ -804,13 +917,21 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
             ),
             const SizedBox(width: 12),
             Expanded(
-              child: _buildMetricCard(
-                title: 'Realized Profit',
-                amount: _netProfit,
-                subtitle: 'After costs & expenses',
-                icon: Icons.trending_up_rounded,
-                color: const Color(0xFF7C3AED),
-              ),
+              child: (_activeWorkspace == null || _activeWorkspace!.canViewCostsAndProfit)
+                  ? _buildMetricCard(
+                      title: 'Realized Profit',
+                      amount: _netProfit,
+                      subtitle: 'After costs & expenses',
+                      icon: Icons.trending_up_rounded,
+                      color: const Color(0xFF7C3AED),
+                    )
+                  : _buildMetricCard(
+                      title: 'Quotes Pipeline',
+                      amount: _quotations.fold(0.0, (acc, q) => acc + q.totalAmount),
+                      subtitle: '${_quotations.length} quotations sent',
+                      icon: Icons.request_quote_rounded,
+                      color: const Color(0xFF7C3AED),
+                    ),
             ),
           ],
         ),
@@ -845,14 +966,19 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                title,
-                style: GoogleFonts.plusJakartaSans(
-                  fontWeight: FontWeight.w600,
-                  fontSize: 11,
-                  color: AppConstants.slate500,
+              Expanded(
+                child: Text(
+                  title,
+                  style: GoogleFonts.plusJakartaSans(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 11,
+                    color: AppConstants.slate500,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
+              const SizedBox(width: 4),
               Container(
                 padding: const EdgeInsets.all(6),
                 decoration: BoxDecoration(
@@ -908,14 +1034,19 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                'Collection Rate & Cashflow Health',
-                style: GoogleFonts.plusJakartaSans(
-                  fontWeight: FontWeight.w700,
-                  fontSize: 12,
-                  color: AppConstants.slate800,
+              Expanded(
+                child: Text(
+                  'Collection Rate & Cashflow Health',
+                  style: GoogleFonts.plusJakartaSans(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 12,
+                    color: AppConstants.slate800,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
+              const SizedBox(width: 8),
               Text(
                 '$pct%',
                 style: GoogleFonts.plusJakartaSans(
@@ -1339,20 +1470,31 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                invoice.invoiceNumber,
-                style: GoogleFonts.plusJakartaSans(
-                  fontWeight: FontWeight.w600,
-                  fontSize: 11,
-                  color: AppConstants.slate500,
+              Expanded(
+                child: Text(
+                  invoice.invoiceNumber,
+                  style: GoogleFonts.plusJakartaSans(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 11,
+                    color: AppConstants.slate500,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
-              Text(
-                invoice.formatAmount(invoice.totalAmount),
-                style: GoogleFonts.plusJakartaSans(
-                  fontWeight: FontWeight.w800,
-                  fontSize: 13,
-                  color: AppConstants.slate900,
+              const SizedBox(width: 8),
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerRight,
+                  child: Text(
+                    invoice.formatAmount(invoice.totalAmount),
+                    style: GoogleFonts.plusJakartaSans(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 13,
+                      color: AppConstants.slate900,
+                    ),
+                  ),
                 ),
               ),
             ],

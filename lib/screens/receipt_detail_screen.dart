@@ -6,6 +6,7 @@ import '../models/receipt.dart';
 import '../models/user_profile.dart';
 import '../services/pdf_generator_service.dart';
 import '../services/supabase_service.dart';
+import '../widgets/cached_business_logo.dart';
 import '../widgets/network_error_dialog.dart';
 import 'package:open_filex/open_filex.dart';
 
@@ -265,35 +266,46 @@ class _ReceiptDetailScreenState extends State<ReceiptDetailScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(
-                        'Receipt Status',
-                        style: GoogleFonts.plusJakartaSans(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: AppConstants.slate600,
+                      Expanded(
+                        child: Text(
+                          'Receipt Status',
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: AppConstants.slate600,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                        decoration: BoxDecoration(
-                          color: Colors.green.shade50,
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(color: Colors.green.shade200),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(Icons.check_circle, size: 14, color: AppConstants.primary),
-                            const SizedBox(width: 4),
-                            Text(
-                              'OFFICIAL RECEIPT',
-                              style: GoogleFonts.plusJakartaSans(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w800,
-                                color: AppConstants.primary,
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: Colors.green.shade50,
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(color: Colors.green.shade200),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.check_circle, size: 14, color: AppConstants.primary),
+                              const SizedBox(width: 4),
+                              Flexible(
+                                child: Text(
+                                  'OFFICIAL RECEIPT',
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w800,
+                                    color: AppConstants.primary,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     ],
@@ -460,15 +472,12 @@ class _ReceiptDetailScreenState extends State<ReceiptDetailScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       if (logoUrl != null && logoUrl.isNotEmpty)
-                        ClipRRect(
+                        CachedBusinessLogo(
+                          url: logoUrl,
+                          width: 52,
+                          height: 52,
                           borderRadius: BorderRadius.circular(10),
-                          child: Image.network(
-                            logoUrl,
-                            width: 52,
-                            height: 52,
-                            fit: BoxFit.cover,
-                            errorBuilder: (context, error, stackTrace) => const SizedBox(),
-                          ),
+                          fallback: const SizedBox(),
                         ),
                       const SizedBox(width: 12),
                       Expanded(
@@ -508,19 +517,24 @@ class _ReceiptDetailScreenState extends State<ReceiptDetailScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('INVOICE REFERENCE', style: GoogleFonts.plusJakartaSans(fontSize: 10, color: AppConstants.slate400, fontWeight: FontWeight.bold)),
-                          Text(_receipt.invoiceNumber, style: GoogleFonts.plusJakartaSans(fontSize: 13, fontWeight: FontWeight.bold, color: AppConstants.slate800)),
-                        ],
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('INVOICE REFERENCE', style: GoogleFonts.plusJakartaSans(fontSize: 10, color: AppConstants.slate400, fontWeight: FontWeight.bold), maxLines: 1, overflow: TextOverflow.ellipsis),
+                            Text(_receipt.invoiceNumber, style: GoogleFonts.plusJakartaSans(fontSize: 13, fontWeight: FontWeight.bold, color: AppConstants.slate800), maxLines: 1, overflow: TextOverflow.ellipsis),
+                          ],
+                        ),
                       ),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          Text('PAYMENT DATE', style: GoogleFonts.plusJakartaSans(fontSize: 10, color: AppConstants.slate400, fontWeight: FontWeight.bold)),
-                          Text(AppConstants.formatDate(_receipt.paymentDate), style: GoogleFonts.plusJakartaSans(fontSize: 13, fontWeight: FontWeight.bold, color: AppConstants.slate800)),
-                        ],
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Text('PAYMENT DATE', style: GoogleFonts.plusJakartaSans(fontSize: 10, color: AppConstants.slate400, fontWeight: FontWeight.bold), maxLines: 1, overflow: TextOverflow.ellipsis),
+                            Text(AppConstants.formatDate(_receipt.paymentDate), style: GoogleFonts.plusJakartaSans(fontSize: 13, fontWeight: FontWeight.bold, color: AppConstants.slate800), maxLines: 1, overflow: TextOverflow.ellipsis),
+                          ],
+                        ),
                       ),
                     ],
                   ),
@@ -531,8 +545,13 @@ class _ReceiptDetailScreenState extends State<ReceiptDetailScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text('Payment Method', style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AppConstants.slate600)),
-                      Text(_receipt.formattedPaymentMethod, style: GoogleFonts.plusJakartaSans(fontSize: 12, fontWeight: FontWeight.w700, color: AppConstants.slate900)),
+                      Expanded(
+                        child: Text('Payment Method', style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AppConstants.slate600), maxLines: 1, overflow: TextOverflow.ellipsis),
+                      ),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(_receipt.formattedPaymentMethod, textAlign: TextAlign.right, style: GoogleFonts.plusJakartaSans(fontSize: 12, fontWeight: FontWeight.w700, color: AppConstants.slate900), maxLines: 1, overflow: TextOverflow.ellipsis),
+                      ),
                     ],
                   ),
 

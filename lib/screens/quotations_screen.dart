@@ -3,6 +3,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../core/constants.dart';
 import '../models/quotation.dart';
 import '../services/supabase_service.dart';
+import '../services/workspace_service.dart';
 import '../services/local_cache_service.dart';
 import 'create_quotation_screen.dart';
 import 'quotation_detail_screen.dart';
@@ -21,16 +22,29 @@ class _QuotationsScreenState extends State<QuotationsScreen> {
   @override
   void initState() {
     super.initState();
-    // Instant cache hydration: 0ms delay on opening Quotations
-    _quotations = LocalCacheService.getCachedQuotations();
+    WorkspaceService.workspaceVersion.addListener(_onWorkspaceChanged);
+    final userId = SupabaseService.currentUser?.id ?? '';
+    final cachedProfile = LocalCacheService.getCachedUserProfile(expectedUserId: userId);
+    _quotations = cachedProfile != null ? LocalCacheService.getCachedQuotations() : [];
     final hasData = _quotations.isNotEmpty;
     _isLoading = !hasData;
     _loadData(silent: hasData);
   }
 
-  Future<void> _loadData({bool silent = false}) async {
+  void _onWorkspaceChanged() {
+    if (!mounted) return;
+    _loadData(silent: false, forceRefresh: true);
+  }
+
+  @override
+  void dispose() {
+    WorkspaceService.workspaceVersion.removeListener(_onWorkspaceChanged);
+    super.dispose();
+  }
+
+  Future<void> _loadData({bool silent = false, bool forceRefresh = false}) async {
     if (!silent) setState(() => _isLoading = true);
-    final quotations = await SupabaseService.getQuotations();
+    final quotations = await SupabaseService.getQuotations(forceRefresh: forceRefresh);
     if (mounted) {
       setState(() {
         _quotations = quotations;
@@ -39,11 +53,15 @@ class _QuotationsScreenState extends State<QuotationsScreen> {
     }
   }
 
-  double get _totalQuoted => _quotations.fold(0.0, (acc, q) => acc + q.totalAmount);
-  int get _convertedCount => _quotations.where((q) => q.isConverted).length;
-
   @override
   Widget build(BuildContext context) {
+    double totalQuoted = 0.0;
+    int convertedCount = 0;
+    for (final q in _quotations) {
+      totalQuoted += q.totalAmount;
+      if (q.isConverted) convertedCount++;
+    }
+
     return Scaffold(
       backgroundColor: AppConstants.slate50,
       appBar: AppBar(
@@ -59,139 +77,159 @@ class _QuotationsScreenState extends State<QuotationsScreen> {
       body: _isLoading
           ? const Center(child: CircularProgressIndicator(color: AppConstants.primary))
           : RefreshIndicator(
-              onRefresh: _loadData,
+              onRefresh: () => _loadData(forceRefresh: true),
               color: AppConstants.primary,
-              child: ListView(
-                padding: const EdgeInsets.all(16),
-                children: [
-                  // Summary Banner
-                  Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: AppConstants.slate200),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.03),
-                          blurRadius: 10,
-                          offset: const Offset(0, 2),
-                        ),
-                      ],
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'TOTAL ESTIMATED',
-                                style: GoogleFonts.plusJakartaSans(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.bold,
-                                  color: AppConstants.slate500,
+              child: CustomScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                slivers: [
+                  SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                    sliver: SliverToBoxAdapter(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          // Summary Banner
+                          Container(
+                            padding: const EdgeInsets.all(16),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(color: AppConstants.slate200),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black.withValues(alpha: 0.03),
+                                  blurRadius: 10,
+                                  offset: const Offset(0, 2),
                                 ),
-                              ),
-                              const SizedBox(height: 4),
-                              FittedBox(
-                                fit: BoxFit.scaleDown,
-                                alignment: Alignment.centerLeft,
-                                child: Text(
-                                  AppConstants.formatNaira(_totalQuoted),
-                                  style: GoogleFonts.plusJakartaSans(
-                                    fontSize: 20,
-                                    fontWeight: FontWeight.w900,
-                                    color: AppConstants.slate900,
+                              ],
+                            ),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        'TOTAL ESTIMATED',
+                                        style: GoogleFonts.plusJakartaSans(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.bold,
+                                          color: AppConstants.slate500,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        alignment: Alignment.centerLeft,
+                                        child: Text(
+                                          AppConstants.formatNaira(totalQuoted),
+                                          style: GoogleFonts.plusJakartaSans(
+                                            fontSize: 20,
+                                            fontWeight: FontWeight.w900,
+                                            color: AppConstants.slate900,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
-                              ),
-                            ],
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                  decoration: BoxDecoration(
+                                    color: AppConstants.primaryLight,
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: Column(
+                                    children: [
+                                      Text(
+                                        '$convertedCount / ${_quotations.length}',
+                                        style: GoogleFonts.plusJakartaSans(
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w900,
+                                          color: AppConstants.primaryDark,
+                                        ),
+                                      ),
+                                      Text(
+                                        'Converted',
+                                        style: GoogleFonts.plusJakartaSans(
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.bold,
+                                          color: AppConstants.primaryDark,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                          decoration: BoxDecoration(
-                            color: AppConstants.primaryLight,
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Column(
+                          const SizedBox(height: 20),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              Text(
-                                '$_convertedCount / ${_quotations.length}',
-                                style: GoogleFonts.plusJakartaSans(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w900,
-                                  color: AppConstants.primaryDark,
+                              Expanded(
+                                child: Text(
+                                  'All Quotations',
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w800,
+                                    color: AppConstants.slate900,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                 ),
                               ),
+                              const SizedBox(width: 8),
                               Text(
-                                'Converted',
-                                style: GoogleFonts.plusJakartaSans(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.bold,
-                                  color: AppConstants.primaryDark,
-                                ),
+                                '${_quotations.length} total',
+                                style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AppConstants.slate500),
                               ),
                             ],
                           ),
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  const SizedBox(height: 20),
-
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        'All Quotations',
-                        style: GoogleFonts.plusJakartaSans(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w800,
-                          color: AppConstants.slate900,
-                        ),
-                      ),
-                      Text(
-                        '${_quotations.length} total',
-                        style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AppConstants.slate500),
-                      ),
-                    ],
-                  ),
-
-                  const SizedBox(height: 12),
-
-                  if (_quotations.isEmpty) ...[
-                    Container(
-                      padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 20),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: AppConstants.slate200),
-                      ),
-                      child: Column(
-                        children: [
-                          Icon(Icons.request_quote_outlined, size: 48, color: AppConstants.slate500.withValues(alpha: 0.5)),
                           const SizedBox(height: 12),
-                          Text(
-                            'No quotations yet',
-                            style: GoogleFonts.plusJakartaSans(fontSize: 15, fontWeight: FontWeight.bold, color: AppConstants.slate800),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            'Create professional price quotes and convert them to invoices with 1-tap.',
-                            textAlign: TextAlign.center,
-                            style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AppConstants.slate500),
-                          ),
                         ],
                       ),
                     ),
-                  ] else ...[
-                    ..._quotations.map((q) => _buildQuotationCard(q)),
-                  ],
-
-                  const SizedBox(height: 80),
+                  ),
+                  if (_quotations.isEmpty)
+                    SliverPadding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      sliver: SliverToBoxAdapter(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 20),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: AppConstants.slate200),
+                          ),
+                          child: Column(
+                            children: [
+                              Icon(Icons.request_quote_outlined, size: 48, color: AppConstants.slate500.withValues(alpha: 0.5)),
+                              const SizedBox(height: 12),
+                              Text(
+                                'No quotations yet',
+                                style: GoogleFonts.plusJakartaSans(fontSize: 15, fontWeight: FontWeight.bold, color: AppConstants.slate800),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                'Create professional price quotes and convert them to invoices with 1-tap.',
+                                textAlign: TextAlign.center,
+                                style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AppConstants.slate500),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    )
+                  else
+                    SliverPadding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      sliver: SliverList.builder(
+                        itemCount: _quotations.length,
+                        itemBuilder: (context, index) => _buildQuotationCard(_quotations[index]),
+                      ),
+                    ),
+                  const SliverToBoxAdapter(child: SizedBox(height: 96)),
                 ],
               ),
             ),
@@ -200,7 +238,7 @@ class _QuotationsScreenState extends State<QuotationsScreen> {
           final res = await Navigator.of(context).push(
             MaterialPageRoute(builder: (_) => const CreateQuotationScreen()),
           );
-          if (res == true) _loadData();
+          if (res == true) _loadData(forceRefresh: true);
         },
         backgroundColor: AppConstants.primary,
         icon: const Icon(Icons.add, color: Colors.white),
@@ -263,26 +301,35 @@ class _QuotationsScreenState extends State<QuotationsScreen> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    q.quotationNumber,
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 13,
-                      fontWeight: FontWeight.bold,
-                      color: AppConstants.primary,
+                  Expanded(
+                    child: Text(
+                      q.quotationNumber,
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 13,
+                        fontWeight: FontWeight.bold,
+                        color: AppConstants.primary,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: badgeBg,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Text(
-                      statusLabel,
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w700,
-                        color: badgeText,
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: badgeBg,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        statusLabel,
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          color: badgeText,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
                   ),

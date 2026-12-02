@@ -404,8 +404,11 @@ Thank you!
                     ),
                   ),
                   const SizedBox(height: 12),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       Text(
                         'Confirmed $_confirmedCount of $_totalCount',
@@ -415,14 +418,15 @@ Thank you!
                           color: AppConstants.slate800,
                         ),
                       ),
-                      Row(
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
                         children: [
                           _buildMiniPill(
                             '$_paidCount Paid',
                             const Color(0xFFDCFCE7),
                             const Color(0xFF15803D),
                           ),
-                          const SizedBox(width: 6),
                           _buildMiniPill(
                             '$_pendingCount Pending',
                             const Color(0xFFFEF3C7),
@@ -692,26 +696,30 @@ Thank you!
           // Top Row: Invoice Number + Urgency Badge + View Button
           Row(
             children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: isUrgent
-                      ? const Color(0xFFFEF2F2)
-                      : const Color(0xFFFEF3C7),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(
-                  badgeText,
-                  style: GoogleFonts.plusJakartaSans(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w800,
+              Flexible(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
                     color: isUrgent
-                        ? const Color(0xFFDC2626)
-                        : const Color(0xFFB45309),
+                        ? const Color(0xFFFEF2F2)
+                        : const Color(0xFFFEF3C7),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    badgeText,
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w800,
+                      color: isUrgent
+                          ? const Color(0xFFDC2626)
+                          : const Color(0xFFB45309),
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 6),
               Expanded(
                 child: Text(
                   invoice.invoiceNumber,
@@ -854,27 +862,33 @@ Thank you!
                             : const Color(0xFFBBF7D0),
                       ),
                     ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          Icons.check_circle_rounded,
-                          size: 16,
-                          color:
-                              isMarkedPaid ? Colors.white : AppConstants.primary,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              Icons.check_circle_rounded,
+                              size: 16,
+                              color:
+                                  isMarkedPaid ? Colors.white : AppConstants.primary,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              'Yes, Paid',
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w800,
+                                color: isMarkedPaid
+                                    ? Colors.white
+                                    : AppConstants.primaryDark,
+                              ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(width: 6),
-                        Text(
-                          'Yes, Paid',
-                          style: GoogleFonts.plusJakartaSans(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w800,
-                            color: isMarkedPaid
-                                ? Colors.white
-                                : AppConstants.primaryDark,
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
                   ),
                 ),
@@ -902,28 +916,34 @@ Thank you!
                             : const Color(0xFFFDE68A),
                       ),
                     ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          Icons.hourglass_top_rounded,
-                          size: 16,
-                          color: isMarkedPending
-                              ? Colors.white
-                              : const Color(0xFFB45309),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              Icons.hourglass_top_rounded,
+                              size: 16,
+                              color: isMarkedPending
+                                  ? Colors.white
+                                  : const Color(0xFFB45309),
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              'Still Pending',
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w800,
+                                color: isMarkedPending
+                                    ? Colors.white
+                                    : const Color(0xFFB45309),
+                              ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(width: 6),
-                        Text(
-                          'Still Pending',
-                          style: GoogleFonts.plusJakartaSans(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w800,
-                            color: isMarkedPending
-                                ? Colors.white
-                                : const Color(0xFFB45309),
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
                   ),
                 ),

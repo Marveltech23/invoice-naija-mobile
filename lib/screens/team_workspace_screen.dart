@@ -6,6 +6,7 @@ import '../core/constants.dart';
 import '../models/workspace_team.dart';
 import '../services/supabase_service.dart';
 import '../services/workspace_service.dart';
+import '../widgets/cached_business_logo.dart';
 import '../widgets/network_error_dialog.dart';
 
 class TeamWorkspaceScreen extends StatefulWidget {
@@ -20,7 +21,12 @@ class _TeamWorkspaceScreenState extends State<TeamWorkspaceScreen> {
   List<WorkspaceSummary> _allWorkspaces = [];
   List<WorkspaceMember> _members = [];
   List<WorkspaceInvitation> _invitations = [];
+  List<WorkspaceActivity> _activities = [];
+  Map<String, StaffPerformanceStat> _staffStats = {};
   WorkspaceSubscriptionInfo? _subInfo;
+  int _activeTab = 0; // 0: Team & Seats, 1: Staff Activity
+  String _activityMemberFilter = 'all';
+  String _activityTypeFilter = 'all';
   bool _loading = true;
   bool _switching = false;
   bool _didSwitchWorkspace = false;
@@ -45,6 +51,8 @@ class _TeamWorkspaceScreenState extends State<TeamWorkspaceScreen> {
 
       List<WorkspaceMember> members = [];
       List<WorkspaceInvitation> invites = [];
+      List<WorkspaceActivity> activities = [];
+      Map<String, StaffPerformanceStat> staffStats = {};
       WorkspaceSubscriptionInfo? sub;
 
       if (active != null && active.id.isNotEmpty) {
@@ -52,10 +60,14 @@ class _TeamWorkspaceScreenState extends State<TeamWorkspaceScreen> {
           WorkspaceService.getWorkspaceMembers(active.id),
           WorkspaceService.getWorkspaceInvitations(active.id),
           WorkspaceService.getWorkspaceSubscriptionInfo(active.id),
+          WorkspaceService.getWorkspaceActivities(active.id, limit: 80),
+          WorkspaceService.getStaffPerformanceStats(active.id),
         ]);
         members = detailResults[0] as List<WorkspaceMember>;
         invites = detailResults[1] as List<WorkspaceInvitation>;
         sub = detailResults[2] as WorkspaceSubscriptionInfo;
+        activities = detailResults[3] as List<WorkspaceActivity>;
+        staffStats = detailResults[4] as Map<String, StaffPerformanceStat>;
       }
 
       if (mounted) {
@@ -64,6 +76,8 @@ class _TeamWorkspaceScreenState extends State<TeamWorkspaceScreen> {
           _allWorkspaces = all;
           _members = members;
           _invitations = invites;
+          _activities = activities;
+          _staffStats = staffStats;
           _subInfo = sub;
           _loading = false;
         });
@@ -140,8 +154,10 @@ class _TeamWorkspaceScreenState extends State<TeamWorkspaceScreen> {
     final text = '''
 Hello! You've been invited to join *$bizName* on InvoiceNaija as *${invite.displayRole}*.
 
-Click the link below to accept your team invitation and start working together:
+• *On Web:* Tap your invite link:
 $link
+
+• *On Mobile App:* Open the InvoiceNaija app and sign up or log in using *${invite.email}* (or tap "Invited to a team?" / "Join with Invite Link" and paste the link above) — your team role activates automatically!
 ''';
 
     await SharePlus.instance.share(
@@ -163,6 +179,176 @@ $link
           backgroundColor: AppConstants.primary,
         ),
       );
+    }
+  }
+
+  Future<void> _openJoinWithLinkSheet() async {
+    final linkController = TextEditingController();
+    bool submitting = false;
+    String? errorMsg;
+
+    final joinedMsg = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          Future<void> submit() async {
+            final raw = linkController.text.trim();
+            if (raw.isEmpty) {
+              setSheetState(() => errorMsg = 'Please paste the team invite link or code.');
+              return;
+            }
+            setSheetState(() {
+              submitting = true;
+              errorMsg = null;
+            });
+            try {
+              final msg = await WorkspaceService.acceptInvitationByLinkOrToken(raw);
+              if (ctx.mounted) Navigator.of(ctx).pop(msg);
+            } on WorkspaceValidationException catch (ve) {
+              setSheetState(() {
+                errorMsg = ve.message;
+                submitting = false;
+              });
+            } catch (e, st) {
+              setSheetState(() {
+                errorMsg = NetworkErrorHelper.getFriendlyMessage(
+                  e,
+                  stackTrace: st,
+                  context: 'join_workspace_by_link',
+                  fallbackMessage: 'Unable to join workspace right now. Please try again.',
+                );
+                submitting = false;
+              });
+            }
+          }
+
+          return SafeArea(
+            top: false,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.85),
+              child: SingleChildScrollView(
+                padding: EdgeInsets.fromLTRB(
+                  20,
+                  16,
+                  20,
+                  MediaQuery.of(ctx).viewInsets.bottom + 24,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 40,
+                        height: 4,
+                        margin: const EdgeInsets.only(bottom: 14),
+                        decoration: BoxDecoration(
+                          color: AppConstants.slate300,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'Join Team with Invite Link',
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 17,
+                              fontWeight: FontWeight.w800,
+                              color: AppConstants.slate900,
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.close, color: AppConstants.slate500),
+                          onPressed: () => Navigator.of(ctx).pop(),
+                        ),
+                      ],
+                    ),
+                    Text(
+                      'Paste the invite link shared by your business owner to unlock your assigned team role on this device.',
+                      style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AppConstants.slate500),
+                    ),
+                    const SizedBox(height: 14),
+                    if (errorMsg != null) ...[
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(10),
+                        margin: const EdgeInsets.only(bottom: 12),
+                        decoration: BoxDecoration(
+                          color: Colors.red.shade50,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: Colors.red.shade200),
+                        ),
+                        child: Text(
+                          errorMsg!,
+                          style: GoogleFonts.plusJakartaSans(fontSize: 12, color: Colors.red.shade800),
+                        ),
+                      ),
+                    ],
+                    TextField(
+                      controller: linkController,
+                      minLines: 1,
+                      maxLines: 3,
+                      style: GoogleFonts.plusJakartaSans(fontSize: 13),
+                      decoration: InputDecoration(
+                        hintText: 'https://www.invoicenaijaapp.com/invite/...',
+                        prefixIcon: const Icon(Icons.link_rounded, size: 18, color: AppConstants.slate500),
+                        filled: true,
+                        fillColor: AppConstants.slate50,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: const BorderSide(color: AppConstants.slate200),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 46,
+                      child: ElevatedButton.icon(
+                        onPressed: submitting ? null : submit,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppConstants.primary,
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        ),
+                        icon: submitting
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                              )
+                            : const Icon(Icons.check_circle_outline_rounded, size: 18),
+                        label: Text(
+                          submitting ? 'Joining Workspace...' : 'Accept & Join Team',
+                          style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+
+    if (joinedMsg != null && mounted) {
+      _didSwitchWorkspace = true;
+      await _loadAll(silent: true);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('✅ $joinedMsg'), backgroundColor: AppConstants.primary),
+        );
+      }
     }
   }
 
@@ -220,14 +406,20 @@ $link
               }
             }
 
-            return Padding(
-              padding: EdgeInsets.only(
-                left: 20,
-                right: 20,
-                top: 20,
-                bottom: MediaQuery.of(ctx).viewInsets.bottom + 24,
-              ),
-              child: SingleChildScrollView(
+            return SafeArea(
+              top: false,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.of(ctx).size.height * 0.88,
+                ),
+                child: Padding(
+                  padding: EdgeInsets.only(
+                    left: 20,
+                    right: 20,
+                    top: 20,
+                    bottom: MediaQuery.of(ctx).viewInsets.bottom + 24,
+                  ),
+                  child: SingleChildScrollView(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -400,6 +592,8 @@ $link
                     ),
                   ],
                 ),
+                  ),
+                ),
               ),
             );
           },
@@ -465,100 +659,153 @@ $link
 
     final picked = await showModalBottomSheet<String>(
       context: context,
+      isScrollControlled: true,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (ctx) {
         return StatefulBuilder(
-          builder: (ctx, setSheetState) => Padding(
-            padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Change Role for ${member.name}',
-                  style: GoogleFonts.plusJakartaSans(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
-                    color: AppConstants.slate900,
-                  ),
+          builder: (ctx, setSheetState) => SafeArea(
+            top: false,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.of(ctx).size.height * 0.85,
+              ),
+              child: SingleChildScrollView(
+                padding: EdgeInsets.fromLTRB(
+                  20,
+                  14,
+                  20,
+                  MediaQuery.of(ctx).viewInsets.bottom + 24,
                 ),
-                const SizedBox(height: 12),
-                ...TeamPermissions.assignableRoles.map((r) {
-                  final isSelected = selectedRole == r.key;
-                  return InkWell(
-                    onTap: () => setSheetState(() => selectedRole = r.key),
-                    borderRadius: BorderRadius.circular(12),
-                    child: Container(
-                      margin: const EdgeInsets.only(bottom: 8),
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: isSelected
-                            ? AppConstants.primaryLight.withValues(alpha: 0.45)
-                            : Colors.white,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: isSelected ? AppConstants.primary : AppConstants.slate200,
-                          width: isSelected ? 1.5 : 1,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 40,
+                        height: 4,
+                        margin: const EdgeInsets.only(bottom: 14),
+                        decoration: BoxDecoration(
+                          color: AppConstants.slate300,
+                          borderRadius: BorderRadius.circular(2),
                         ),
                       ),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Icon(
-                            isSelected ? Icons.radio_button_checked : Icons.radio_button_off,
-                            size: 18,
-                            color: isSelected ? AppConstants.primary : AppConstants.slate400,
+                    ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Change Staff Role',
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 17,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppConstants.slate900,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                member.email.isNotEmpty
+                                    ? '${member.name} · ${member.email}'
+                                    : member.name,
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 12,
+                                  color: AppConstants.slate500,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ],
                           ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  r.label,
-                                  style: GoogleFonts.plusJakartaSans(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w700,
-                                    color: AppConstants.slate900,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  r.description,
-                                  style: GoogleFonts.plusJakartaSans(
-                                    fontSize: 11,
-                                    color: AppConstants.slate500,
-                                  ),
-                                ),
-                              ],
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.close, color: AppConstants.slate500),
+                          onPressed: () => Navigator.of(ctx).pop(),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    ...TeamPermissions.assignableRoles.map((r) {
+                      final isSelected = selectedRole == r.key;
+                      return InkWell(
+                        onTap: () => setSheetState(() => selectedRole = r.key),
+                        borderRadius: BorderRadius.circular(12),
+                        child: Container(
+                          margin: const EdgeInsets.only(bottom: 8),
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: isSelected
+                                ? AppConstants.primaryLight.withValues(alpha: 0.45)
+                                : Colors.white,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: isSelected ? AppConstants.primary : AppConstants.slate200,
+                              width: isSelected ? 1.5 : 1,
                             ),
                           ),
-                        ],
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Icon(
+                                isSelected ? Icons.radio_button_checked : Icons.radio_button_off,
+                                size: 18,
+                                color: isSelected ? AppConstants.primary : AppConstants.slate400,
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      r.label,
+                                      style: GoogleFonts.plusJakartaSans(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w700,
+                                        color: AppConstants.slate900,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      r.description,
+                                      style: GoogleFonts.plusJakartaSans(
+                                        fontSize: 11,
+                                        color: AppConstants.slate500,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    }),
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 46,
+                      child: ElevatedButton(
+                        onPressed: () => Navigator.of(ctx).pop(selectedRole),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppConstants.primary,
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        ),
+                        child: Text(
+                          'Update Role',
+                          style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold),
+                        ),
                       ),
                     ),
-                  );
-                }),
-                const SizedBox(height: 10),
-                SizedBox(
-                  width: double.infinity,
-                  height: 46,
-                  child: ElevatedButton(
-                    onPressed: () => Navigator.of(ctx).pop(selectedRole),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppConstants.primary,
-                      foregroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                    ),
-                    child: Text(
-                      'Update Role',
-                      style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold),
-                    ),
-                  ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
         );
@@ -780,6 +1027,11 @@ $link
           ),
           actions: [
             IconButton(
+              icon: const Icon(Icons.link_rounded, color: AppConstants.primaryDark),
+              tooltip: 'Join with Invite Link',
+              onPressed: _openJoinWithLinkSheet,
+            ),
+            IconButton(
               icon: const Icon(Icons.refresh, color: AppConstants.slate600),
               tooltip: 'Refresh Team',
               onPressed: _loadAll,
@@ -828,11 +1080,29 @@ $link
                                 ),
                                 const SizedBox(height: 6),
                                 Text(
-                                  'Complete your Business Profile in Settings first to create your workspace and invite staff members.',
+                                  'Complete your Business Profile in Settings first to create your workspace, or paste a team invite link to join an existing company.',
                                   textAlign: TextAlign.center,
                                   style: GoogleFonts.plusJakartaSans(
                                     fontSize: 13,
                                     color: AppConstants.slate500,
+                                  ),
+                                ),
+                                const SizedBox(height: 16),
+                                SizedBox(
+                                  width: double.infinity,
+                                  child: ElevatedButton.icon(
+                                    onPressed: _openJoinWithLinkSheet,
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: AppConstants.primary,
+                                      foregroundColor: Colors.white,
+                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                      padding: const EdgeInsets.symmetric(vertical: 12),
+                                    ),
+                                    icon: const Icon(Icons.link_rounded, size: 18),
+                                    label: Text(
+                                      'Join a Team with Invite Link',
+                                      style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold, fontSize: 13),
+                                    ),
                                   ),
                                 ),
                               ],
@@ -845,38 +1115,49 @@ $link
                         children: [
                           // 1. Active Workspace Hero Card
                           _buildActiveWorkspaceCard(ws, usedSeats),
-                          const SizedBox(height: 16),
+                          const SizedBox(height: 14),
 
-                          // 2. Workspace Switcher (if multiple workspaces)
-                          if (_allWorkspaces.length > 1) ...[
-                            _buildWorkspaceSwitcher(ws),
-                            const SizedBox(height: 16),
-                          ],
-
-                          // 3. Business Plan / Seat Usage Banner
+                          // 2. Team & Seats vs Staff Activity Tab Switcher (Owners, Admins & Managers)
                           if (canManageTeam) ...[
-                            _buildSeatStatusCard(usedSeats),
+                            _buildWorkspaceTabBar(),
                             const SizedBox(height: 16),
                           ],
 
-                          // 4. Active Team Members Section
-                          _buildSectionHeader(
-                            'Active Team Members',
-                            '${_members.length + (ws.isOwner && !_members.any((m) => m.isOwner) ? 1 : 0)} total',
-                          ),
-                          const SizedBox(height: 8),
-                          _buildMembersList(ws, canManageTeam),
+                          if (!canManageTeam || _activeTab == 0) ...[
+                            // Workspace Switcher (if multiple workspaces)
+                            if (_allWorkspaces.length > 1) ...[
+                              _buildWorkspaceSwitcher(ws),
+                              const SizedBox(height: 16),
+                            ],
 
-                          const SizedBox(height: 20),
+                            // Business Plan / Seat Usage Banner
+                            if (canManageTeam) ...[
+                              _buildSeatStatusCard(usedSeats),
+                              const SizedBox(height: 16),
+                            ],
 
-                          // 5. Pending Invitations Section
-                          if (canManageTeam || _invitations.isNotEmpty) ...[
+                            // Active Team Members Section (with per-staff sales metrics & drilldown)
                             _buildSectionHeader(
-                              'Pending Invitations',
-                              '${_invitations.length} pending',
+                              'Active Team Members',
+                              '${_members.length + (ws.isOwner && !_members.any((m) => m.isOwner) ? 1 : 0)} total',
                             ),
                             const SizedBox(height: 8),
-                            _buildInvitationsList(canManageTeam),
+                            _buildMembersList(ws, canManageTeam),
+
+                            const SizedBox(height: 20),
+
+                            // Pending Invitations Section
+                            if (canManageTeam || _invitations.isNotEmpty) ...[
+                              _buildSectionHeader(
+                                'Pending Invitations',
+                                '${_invitations.length} pending',
+                              ),
+                              const SizedBox(height: 8),
+                              _buildInvitationsList(canManageTeam),
+                            ],
+                          ] else ...[
+                            // Staff Activity Feed & Filter Controls (1:1 with Web Monitoring)
+                            _buildStaffActivitySection(ws),
                           ],
                         ],
                       ),
@@ -916,13 +1197,12 @@ $link
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: ws.logoUrl != null && ws.logoUrl!.isNotEmpty
-                    ? ClipRRect(
+                    ? CachedBusinessLogo(
+                        url: ws.logoUrl!,
+                        width: 48,
+                        height: 48,
                         borderRadius: BorderRadius.circular(12),
-                        child: Image.network(
-                          ws.logoUrl!,
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, _, _) => const Icon(Icons.business_rounded, color: Colors.white, size: 24),
-                        ),
+                        fallback: const Icon(Icons.business_rounded, color: Colors.white, size: 24),
                       )
                     : const Icon(Icons.business_rounded, color: Colors.white, size: 24),
               ),
@@ -1172,14 +1452,19 @@ $link
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(
-          title,
-          style: GoogleFonts.plusJakartaSans(
-            fontSize: 14,
-            fontWeight: FontWeight.w800,
-            color: AppConstants.slate900,
+        Expanded(
+          child: Text(
+            title,
+            style: GoogleFonts.plusJakartaSans(
+              fontSize: 14,
+              fontWeight: FontWeight.w800,
+              color: AppConstants.slate900,
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
           ),
         ),
+        const SizedBox(width: 8),
         Text(
           subtitle,
           style: GoogleFonts.plusJakartaSans(
@@ -1189,6 +1474,356 @@ $link
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildWorkspaceTabBar() {
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppConstants.slate200),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: InkWell(
+              onTap: () => setState(() => _activeTab = 0),
+              borderRadius: BorderRadius.circular(10),
+              child: Container(
+                padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+                decoration: BoxDecoration(
+                  color: _activeTab == 0 ? AppConstants.slate900 : Colors.transparent,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      Icons.groups_rounded,
+                      size: 16,
+                      color: _activeTab == 0 ? Colors.white : AppConstants.slate600,
+                    ),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        'Team & Seats',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                          color: _activeTab == 0 ? Colors.white : AppConstants.slate600,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 4),
+          Expanded(
+            child: InkWell(
+              onTap: () => setState(() => _activeTab = 1),
+              borderRadius: BorderRadius.circular(10),
+              child: Container(
+                padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+                decoration: BoxDecoration(
+                  color: _activeTab == 1 ? AppConstants.primary : Colors.transparent,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      Icons.history_rounded,
+                      size: 16,
+                      color: _activeTab == 1 ? Colors.white : AppConstants.slate600,
+                    ),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        'Staff Activity (${_activities.length})',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                          color: _activeTab == 1 ? Colors.white : AppConstants.slate600,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStaffActivitySection(WorkspaceSummary ws) {
+    final currentUserEmail = SupabaseService.currentUser?.email ?? '';
+    final hasOwnerRow = _members.any((m) => m.isOwner);
+    final memberChoices = <WorkspaceMember>[
+      if (ws.isOwner && !hasOwnerRow)
+        WorkspaceMember(
+          id: 'owner-self',
+          userId: SupabaseService.currentUser?.id,
+          businessProfileId: ws.id,
+          role: 'owner',
+          displayRole: 'Owner',
+          email: currentUserEmail,
+          name: TeamPermissions.formatNameFromEmail(currentUserEmail),
+          status: 'active',
+          isOwner: true,
+        ),
+      ..._members.where((m) => m.userId != null && m.userId!.isNotEmpty),
+    ];
+
+    final filtered = _activities.where((a) {
+      if (_activityMemberFilter != 'all' && a.userId != _activityMemberFilter) {
+        return false;
+      }
+      if (_activityTypeFilter != 'all' && a.entityType.toLowerCase() != _activityTypeFilter) {
+        return false;
+      }
+      return true;
+    }).toList();
+
+    const typeFilters = <Map<String, String>>[
+      {'id': 'all', 'label': 'All Actions'},
+      {'id': 'invoice', 'label': 'Invoices'},
+      {'id': 'quotation', 'label': 'Quotes'},
+      {'id': 'payment', 'label': 'Payments'},
+      {'id': 'customer', 'label': 'Clients'},
+      {'id': 'expense', 'label': 'Expenses'},
+    ];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _buildSectionHeader('Staff Activity Monitor', '${filtered.length} logs'),
+        const SizedBox(height: 6),
+        Text(
+          'Track invoices, quotes, payments, clients & expenses performed by your team across Web and Mobile.',
+          style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AppConstants.slate500),
+        ),
+        const SizedBox(height: 12),
+
+        // Member Filter Strip
+        SizedBox(
+          height: 36,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: ChoiceChip(
+                  label: const Text('All Staff'),
+                  selected: _activityMemberFilter == 'all',
+                  onSelected: (_) => setState(() => _activityMemberFilter = 'all'),
+                  selectedColor: AppConstants.slate900,
+                  labelStyle: GoogleFonts.plusJakartaSans(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: _activityMemberFilter == 'all' ? Colors.white : AppConstants.slate700,
+                  ),
+                ),
+              ),
+              ...memberChoices.map((m) {
+                final uid = m.userId ?? '';
+                final selected = _activityMemberFilter == uid;
+                return Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: ChoiceChip(
+                    label: Text(m.name),
+                    selected: selected,
+                    onSelected: (_) => setState(() => _activityMemberFilter = uid),
+                    selectedColor: AppConstants.primary,
+                    labelStyle: GoogleFonts.plusJakartaSans(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: selected ? Colors.white : AppConstants.slate700,
+                    ),
+                  ),
+                );
+              }),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+
+        // Entity Type Filter Strip
+        SizedBox(
+          height: 34,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            children: typeFilters.map((f) {
+              final selected = _activityTypeFilter == f['id'];
+              return Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: FilterChip(
+                  label: Text(f['label']!),
+                  selected: selected,
+                  onSelected: (_) => setState(() => _activityTypeFilter = f['id']!),
+                  backgroundColor: Colors.white,
+                  selectedColor: AppConstants.primaryLight,
+                  labelStyle: GoogleFonts.plusJakartaSans(
+                    fontSize: 11,
+                    fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                    color: selected ? AppConstants.primaryDark : AppConstants.slate600,
+                  ),
+                  side: BorderSide(color: selected ? AppConstants.primary : AppConstants.slate200),
+                ),
+              );
+            }).toList(),
+          ),
+        ),
+        const SizedBox(height: 14),
+
+        if (filtered.isEmpty)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(24),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: AppConstants.slate200),
+            ),
+            child: Column(
+              children: [
+                const Icon(Icons.history_toggle_off_rounded, size: 36, color: AppConstants.slate400),
+                const SizedBox(height: 8),
+                Text(
+                  'No Staff Activity Logged Yet',
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: AppConstants.slate800,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'When you or your team create invoices, send quotations, record payments, or log expenses, every action will appear here in real time.',
+                  textAlign: TextAlign.center,
+                  style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AppConstants.slate500),
+                ),
+              ],
+            ),
+          )
+        else
+          ...filtered.map(_buildActivityTile),
+      ],
+    );
+  }
+
+  Widget _buildActivityTile(WorkspaceActivity activity) {
+    final IconData icon;
+    final Color accent;
+    final Color bg;
+    switch (activity.entityType.toLowerCase()) {
+      case 'invoice':
+        icon = Icons.receipt_long_rounded;
+        accent = const Color(0xFF0284C7);
+        bg = const Color(0xFFE0F2FE);
+        break;
+      case 'quotation':
+        icon = Icons.request_quote_rounded;
+        accent = const Color(0xFF4F46E5);
+        bg = const Color(0xFFE0E7FF);
+        break;
+      case 'payment':
+        icon = Icons.check_circle_rounded;
+        accent = AppConstants.primaryDark;
+        bg = const Color(0xFFDCFCE7);
+        break;
+      case 'expense':
+        icon = Icons.account_balance_wallet_rounded;
+        accent = const Color(0xFFEA580C);
+        bg = const Color(0xFFFFEDD5);
+        break;
+      case 'customer':
+        icon = Icons.person_add_alt_1_rounded;
+        accent = const Color(0xFF7C3AED);
+        bg = const Color(0xFFF3E8FF);
+        break;
+      default:
+        icon = Icons.bolt_rounded;
+        accent = AppConstants.slate700;
+        bg = AppConstants.slate100;
+    }
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppConstants.slate200),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(10)),
+            child: Icon(icon, size: 18, color: accent),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  activity.summary,
+                  style: GoogleFonts.plusJakartaSans(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: AppConstants.slate900,
+                    height: 1.35,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: AppConstants.slate100,
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        '${activity.userName} · ${activity.userRole}',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          color: AppConstants.slate700,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      AppConstants.formatDate(activity.createdAt),
+                      style: GoogleFonts.plusJakartaSans(
+                        fontSize: 10,
+                        color: AppConstants.slate400,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -1291,20 +1926,65 @@ $link
                       overflow: TextOverflow.ellipsis,
                     ),
                     const SizedBox(height: 6),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                      decoration: BoxDecoration(
-                        color: _roleBadgeBg(member.role),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(
-                        member.displayRole,
-                        style: GoogleFonts.plusJakartaSans(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w800,
-                          color: _roleBadgeText(member.role),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: _roleBadgeBg(member.role),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            member.displayRole,
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800,
+                              color: _roleBadgeText(member.role),
+                            ),
+                          ),
                         ),
-                      ),
+                        if (canManageTeam && member.userId != null && _staffStats[member.userId!] != null)
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: AppConstants.slate100,
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              '${_staffStats[member.userId!]!.invoiceCount} inv · ${AppConstants.formatNaira(_staffStats[member.userId!]!.totalBilled)}',
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                                color: AppConstants.slate700,
+                              ),
+                            ),
+                          ),
+                        if (canManageTeam && member.userId != null && member.userId!.isNotEmpty)
+                          InkWell(
+                            onTap: () {
+                              setState(() {
+                                _activityMemberFilter = member.userId!;
+                                _activityTypeFilter = 'all';
+                                _activeTab = 1;
+                              });
+                            },
+                            borderRadius: BorderRadius.circular(6),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                              child: Text(
+                                'View Activity →',
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppConstants.primaryDark,
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
                   ],
                 ),

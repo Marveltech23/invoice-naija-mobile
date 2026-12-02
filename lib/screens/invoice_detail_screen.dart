@@ -6,13 +6,16 @@ import '../models/customer.dart';
 import '../models/invoice.dart';
 import '../models/receipt.dart';
 import '../models/user_profile.dart';
+import '../models/workspace_team.dart';
 import '../services/pdf_generator_service.dart';
 import '../services/supabase_service.dart';
+import '../services/workspace_service.dart';
 import '../services/local_cache_service.dart';
 import '../services/notification_service.dart';
 import 'create_invoice_screen.dart';
 import 'customer_detail_screen.dart';
 import 'receipt_detail_screen.dart';
+import '../widgets/cached_business_logo.dart';
 import '../widgets/network_error_dialog.dart';
 import 'package:open_filex/open_filex.dart';
 
@@ -33,24 +36,35 @@ class InvoiceDetailScreen extends StatefulWidget {
 class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
   late Invoice _invoice;
   UserProfile? _profile;
+  WorkspaceSummary? _activeWorkspace;
   bool _isSharing = false;
   bool _isDownloading = false;
   bool _isDownloadingImage = false;
   bool _isConvertingToReceipt = false;
+
+  bool get _canViewCosts =>
+      _activeWorkspace == null || _activeWorkspace!.canViewCostsAndProfit;
 
   @override
   void initState() {
     super.initState();
     _invoice = widget.invoice;
     _profile = widget.profile;
-    _fetchProfileIfNeeded();
+    _loadContextAndPrivateCosts();
   }
 
-  Future<void> _fetchProfileIfNeeded() async {
-    if (_profile == null) {
-      final p = await SupabaseService.getUserProfile();
-      if (mounted) setState(() => _profile = p);
-    }
+  Future<void> _loadContextAndPrivateCosts() async {
+    final results = await Future.wait<dynamic>([
+      if (_profile == null) SupabaseService.getUserProfile() else Future.value(_profile),
+      WorkspaceService.getActiveWorkspace().catchError((_) => null),
+      SupabaseService.hydrateSingleInvoiceCosts(_invoice).catchError((_) => _invoice),
+    ]);
+    if (!mounted) return;
+    setState(() {
+      _profile = results[0] as UserProfile?;
+      _activeWorkspace = results[1] as WorkspaceSummary?;
+      _invoice = results[2] as Invoice;
+    });
   }
 
   Future<void> _shareOnWhatsApp() async {
@@ -406,13 +420,18 @@ Thank you!
   Future<void> _openCloseUnpaidSheet() async {
     final chosen = await showModalBottomSheet<String>(
       context: context,
+      isScrollControlled: true,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
-        child: Column(
+      builder: (ctx) => SafeArea(
+        top: false,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.85),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
+            child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -502,6 +521,8 @@ Thank you!
               ),
             ),
           ],
+        ),
+          ),
         ),
       ),
     );
@@ -625,60 +646,43 @@ Thank you!
                         color: AppConstants.slate500,
                       ),
                     ),
-                    InkWell(
-                      onTap: _toggleStatus,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: isPaid
-                              ? Colors.green.shade50
-                              : _invoice.isCancelled
-                                  ? AppConstants.slate100
-                                  : _invoice.isWrittenOff
-                                      ? const Color(0xFFFFE4E6)
-                                      : Colors.amber.shade50,
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: InkWell(
+                        onTap: _toggleStatus,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                          decoration: BoxDecoration(
                             color: isPaid
-                                ? Colors.green.shade200
+                                ? Colors.green.shade50
                                 : _invoice.isCancelled
-                                    ? AppConstants.slate300
+                                    ? AppConstants.slate100
                                     : _invoice.isWrittenOff
-                                        ? const Color(0xFFFECDD3)
-                                        : Colors.amber.shade200,
-                          ),
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(
-                              isPaid
-                                  ? Icons.check_circle
-                                  : _invoice.isCancelled
-                                      ? Icons.block
-                                      : _invoice.isWrittenOff
-                                          ? Icons.warning_amber_rounded
-                                          : Icons.schedule,
-                              size: 14,
+                                        ? const Color(0xFFFFE4E6)
+                                        : Colors.amber.shade50,
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(
                               color: isPaid
-                                  ? Colors.green.shade700
+                                  ? Colors.green.shade200
                                   : _invoice.isCancelled
-                                      ? AppConstants.slate700
+                                      ? AppConstants.slate300
                                       : _invoice.isWrittenOff
-                                          ? const Color(0xFFBE123C)
-                                          : Colors.amber.shade800,
+                                          ? const Color(0xFFFECDD3)
+                                          : Colors.amber.shade200,
                             ),
-                            const SizedBox(width: 4),
-                            Text(
-                              isPaid
-                                  ? 'PAID (Tap to change)'
-                                  : _invoice.isCancelled
-                                      ? 'CANCELLED (Tap to Reopen)'
-                                      : _invoice.isWrittenOff
-                                          ? 'BAD DEBT (Tap to Reopen)'
-                                          : 'PENDING (Tap to Mark Paid)',
-                              style: GoogleFonts.plusJakartaSans(
-                                fontSize: 10,
-                                fontWeight: FontWeight.w800,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                isPaid
+                                    ? Icons.check_circle
+                                    : _invoice.isCancelled
+                                        ? Icons.block
+                                        : _invoice.isWrittenOff
+                                            ? Icons.warning_amber_rounded
+                                            : Icons.schedule,
+                                size: 14,
                                 color: isPaid
                                     ? Colors.green.shade700
                                     : _invoice.isCancelled
@@ -687,8 +691,33 @@ Thank you!
                                             ? const Color(0xFFBE123C)
                                             : Colors.amber.shade800,
                               ),
-                            ),
-                          ],
+                              const SizedBox(width: 4),
+                              Flexible(
+                                child: Text(
+                                  isPaid
+                                      ? 'PAID (Tap to change)'
+                                      : _invoice.isCancelled
+                                          ? 'CANCELLED (Tap to Reopen)'
+                                          : _invoice.isWrittenOff
+                                              ? 'BAD DEBT (Tap to Reopen)'
+                                              : 'PENDING (Tap to Mark Paid)',
+                                  style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w800,
+                                    color: isPaid
+                                        ? Colors.green.shade700
+                                        : _invoice.isCancelled
+                                            ? AppConstants.slate700
+                                            : _invoice.isWrittenOff
+                                                ? const Color(0xFFBE123C)
+                                                : Colors.amber.shade800,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -875,8 +904,8 @@ Thank you!
 
           const SizedBox(height: 16),
 
-          // 2. Private Owner Profit & Cost Card (Confidential)
-          if (_invoice.hasCostData) ...[
+          // 2. Private Owner Profit & Cost Card (Confidential — Privileged Roles Only)
+          if (_canViewCosts && _invoice.hasCostData) ...[
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
@@ -897,16 +926,20 @@ Thank you!
                     children: [
                       const Icon(Icons.lock, size: 15, color: Color(0xFF4ADE80)),
                       const SizedBox(width: 6),
-                      Text(
-                        'OWNER FINANCIAL BREAKDOWN',
-                        style: GoogleFonts.plusJakartaSans(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w800,
-                          color: const Color(0xFF4ADE80),
-                          letterSpacing: 0.5,
+                      Expanded(
+                        child: Text(
+                          'OWNER FINANCIAL BREAKDOWN',
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                            color: const Color(0xFF4ADE80),
+                            letterSpacing: 0.5,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
-                      const Spacer(),
+                      const SizedBox(width: 6),
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                         decoration: BoxDecoration(
@@ -914,7 +947,7 @@ Thank you!
                           borderRadius: BorderRadius.circular(4),
                         ),
                         child: Text(
-                          'PRIVATE / CONFIDENTIAL',
+                          'PRIVATE',
                           style: GoogleFonts.plusJakartaSans(fontSize: 9, color: Colors.white70, fontWeight: FontWeight.bold),
                         ),
                       ),
@@ -924,14 +957,88 @@ Thank you!
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      _buildDarkStat('Billed Revenue', _invoice.formatAmount(_invoice.subTotal)),
-                      _buildDarkStat('Internal Cost', _invoice.formatAmount(_invoice.totalCost), color: Colors.orangeAccent),
-                      _buildDarkStat(
-                        'Net Profit',
-                        _invoice.formatAmount(_invoice.totalProfit),
-                        color: _invoice.totalProfit >= 0 ? const Color(0xFF4ADE80) : Colors.redAccent,
+                      Expanded(child: _buildDarkStat('Billed Revenue', _invoice.formatAmount(_invoice.subTotal))),
+                      const SizedBox(width: 6),
+                      Expanded(child: _buildDarkStat('Internal Cost', _invoice.formatAmount(_invoice.totalCost), color: Colors.orangeAccent)),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: _buildDarkStat(
+                          'Net Profit',
+                          _invoice.formatAmount(_invoice.totalProfit),
+                          color: _invoice.totalProfit >= 0 ? const Color(0xFF4ADE80) : Colors.redAccent,
+                        ),
                       ),
                     ],
+                  ),
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.06),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'PRIVATE UNIT COSTS',
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 9,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.5,
+                            color: Colors.white60,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        ..._invoice.items.where((i) => (i.costPrice ?? 0) > 0).map(
+                          (item) => Padding(
+                            padding: const EdgeInsets.only(bottom: 4),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    '${item.description} (×${item.quantity})',
+                                    style: GoogleFonts.plusJakartaSans(fontSize: 11, color: Colors.white),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                ConstrainedBox(
+                                  constraints: const BoxConstraints(maxWidth: 150),
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    alignment: Alignment.centerRight,
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          '${_invoice.formatAmount(item.unitCost)}/unit',
+                                          style: GoogleFonts.plusJakartaSans(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w700,
+                                            color: Colors.orangeAccent,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 5),
+                                        Text(
+                                          '(${item.profitMarginPercent.toStringAsFixed(0)}%)',
+                                          style: GoogleFonts.plusJakartaSans(
+                                            fontSize: 10,
+                                            fontWeight: FontWeight.w700,
+                                            color: item.profit >= 0 ? const Color(0xFF4ADE80) : Colors.redAccent,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                   const SizedBox(height: 10),
                   Text(
@@ -961,15 +1068,12 @@ Thank you!
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     if (logo != null && logo.isNotEmpty)
-                      ClipRRect(
+                      CachedBusinessLogo(
+                        url: logo,
+                        width: 52,
+                        height: 52,
                         borderRadius: BorderRadius.circular(8),
-                        child: Image.network(
-                          logo,
-                          width: 52,
-                          height: 52,
-                          fit: BoxFit.cover,
-                          errorBuilder: (context, error, stackTrace) => const Icon(Icons.business, size: 36, color: AppConstants.primary),
-                        ),
+                        fallback: const Icon(Icons.business, size: 36, color: AppConstants.primary),
                       )
                     else
                       Container(
@@ -981,18 +1085,24 @@ Thank you!
                         ),
                         child: const Icon(Icons.receipt_long, color: AppConstants.primary, size: 24),
                       ),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Text(
-                          _invoice.businessNameSnapshot ?? _profile?.businessName ?? AppConstants.appName,
-                          style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold, fontSize: 14, color: AppConstants.slate900),
-                        ),
-                        Text(
-                          'Date: ${AppConstants.formatDate(_invoice.createdAt)}',
-                          style: GoogleFonts.plusJakartaSans(fontSize: 11, color: AppConstants.slate500),
-                        ),
-                      ],
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Text(
+                            _invoice.businessNameSnapshot ?? _profile?.businessName ?? AppConstants.appName,
+                            textAlign: TextAlign.right,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold, fontSize: 14, color: AppConstants.slate900),
+                          ),
+                          Text(
+                            'Date: ${AppConstants.formatDate(_invoice.createdAt)}',
+                            style: GoogleFonts.plusJakartaSans(fontSize: 11, color: AppConstants.slate500),
+                          ),
+                        ],
+                      ),
                     ),
                   ],
                 ),

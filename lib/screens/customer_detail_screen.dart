@@ -156,7 +156,9 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
                     children: [
                       const Icon(Icons.call_outlined, size: 16, color: AppConstants.slate500),
                       const SizedBox(width: 8),
-                      Text(_customer.phone!, style: GoogleFonts.plusJakartaSans(fontSize: 13, color: AppConstants.slate800)),
+                      Expanded(
+                        child: Text(_customer.phone!, style: GoogleFonts.plusJakartaSans(fontSize: 13, color: AppConstants.slate800), maxLines: 1, overflow: TextOverflow.ellipsis),
+                      ),
                     ],
                   ),
                   const SizedBox(height: 8),
@@ -166,7 +168,9 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
                     children: [
                       const Icon(Icons.email_outlined, size: 16, color: AppConstants.slate500),
                       const SizedBox(width: 8),
-                      Text(_customer.email!, style: GoogleFonts.plusJakartaSans(fontSize: 13, color: AppConstants.slate800)),
+                      Expanded(
+                        child: Text(_customer.email!, style: GoogleFonts.plusJakartaSans(fontSize: 13, color: AppConstants.slate800), maxLines: 1, overflow: TextOverflow.ellipsis),
+                      ),
                     ],
                   ),
                   const SizedBox(height: 8),
@@ -380,10 +384,15 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                'Customer Invoices',
-                style: GoogleFonts.plusJakartaSans(fontSize: 16, fontWeight: FontWeight.w800, color: AppConstants.slate900),
+              Expanded(
+                child: Text(
+                  'Customer Invoices',
+                  style: GoogleFonts.plusJakartaSans(fontSize: 16, fontWeight: FontWeight.w800, color: AppConstants.slate900),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
+              const SizedBox(width: 8),
               Text(
                 '${_customerInvoices.length} invoices',
                 style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AppConstants.slate500),

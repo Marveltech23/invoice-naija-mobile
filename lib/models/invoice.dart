@@ -2,12 +2,14 @@ import 'dart:convert';
 import '../core/constants.dart';
 
 class InvoiceItem {
+  String? id;
   String description;
   int quantity;
   double unitPrice;
   double? costPrice; // Owner's internal expense / cost per unit (hidden from customer)
 
   InvoiceItem({
+    this.id,
     required this.description,
     required this.quantity,
     required this.unitPrice,
@@ -20,8 +22,10 @@ class InvoiceItem {
   double get profit => total - totalCost;
   double get profitMarginPercent => total > 0 ? (profit / total) * 100 : 0.0;
 
+  /// Full serialization (used for local cache & internal models).
   Map<String, dynamic> toMap() {
     return {
+      if (id != null && id!.isNotEmpty) 'id': id,
       'description': description,
       'quantity': quantity,
       'unit_price': unitPrice,
@@ -30,12 +34,45 @@ class InvoiceItem {
     };
   }
 
+  /// Client-safe serialization for public `invoices.items` JSON (never exposes private unit cost).
+  Map<String, dynamic> toPublicMap() {
+    return {
+      if (id != null && id!.isNotEmpty) 'id': id,
+      'description': description,
+      'quantity': quantity,
+      'unit_price': unitPrice,
+      'total': total,
+    };
+  }
+
+  static double? _parseNullableDouble(dynamic raw) {
+    if (raw == null) return null;
+    if (raw is num) return raw.toDouble();
+    return double.tryParse(raw.toString());
+  }
+
   factory InvoiceItem.fromMap(Map<String, dynamic> map) {
+    final rawQty = map['quantity'];
+    final qty = rawQty is num
+        ? rawQty.toInt()
+        : (int.tryParse(rawQty?.toString() ?? '') ?? 1);
+    final rawPrice = map['unit_price'] ?? map['unitPrice'] ?? map['price'] ?? 0.0;
+    final price = rawPrice is num
+        ? rawPrice.toDouble()
+        : (double.tryParse(rawPrice.toString()) ?? 0.0);
+    final parsedCost = _parseNullableDouble(
+      map['cost_price'] ??
+          map['unit_cost'] ??
+          map['unitCost'] ??
+          map['costPrice'] ??
+          map['cost'],
+    );
     return InvoiceItem(
+      id: (map['id'] ?? map['item_id'] ?? map['itemId'])?.toString(),
       description: map['description'] ?? map['name'] ?? '',
-      quantity: (map['quantity'] is num) ? (map['quantity'] as num).toInt() : 1,
-      unitPrice: (map['unit_price'] ?? map['unitPrice'] ?? map['price'] ?? 0.0).toDouble(),
-      costPrice: (map['cost_price'] ?? map['costPrice'] ?? map['cost'] as num?)?.toDouble(),
+      quantity: qty > 0 ? qty : 1,
+      unitPrice: price,
+      costPrice: (parsedCost != null && parsedCost > 0) ? parsedCost : null,
     );
   }
 }

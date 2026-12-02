@@ -17,13 +17,24 @@ class LoginScreen extends StatefulWidget {
 class _LoginScreenState extends State<LoginScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
+  final _inviteLinkController = TextEditingController();
   bool _isLoading = false;
   bool _obscurePassword = true;
+  bool _showInviteField = false;
   String? _errorMessage;
+
+  @override
+  void dispose() {
+    _emailController.dispose();
+    _passwordController.dispose();
+    _inviteLinkController.dispose();
+    super.dispose();
+  }
 
   Future<void> _handleLogin() async {
     final email = _emailController.text.trim();
     final password = _passwordController.text;
+    final inviteLink = _inviteLinkController.text.trim();
 
     if (email.isEmpty || password.isEmpty) {
       setState(() => _errorMessage = 'Please enter both email and password');
@@ -37,11 +48,26 @@ class _LoginScreenState extends State<LoginScreen> {
 
     try {
       await SupabaseService.signIn(email: email, password: password);
-      // Silently accept any pending team workspace invitations for this email
-      try {
-        await WorkspaceService.autoAcceptPendingInvites();
-      } catch (_) {}
+      String? joinedNotice;
+      if (inviteLink.isNotEmpty) {
+        try {
+          joinedNotice = await WorkspaceService.acceptInvitationByLinkOrToken(inviteLink);
+        } on WorkspaceValidationException catch (ve) {
+          joinedNotice = ve.message;
+        } catch (_) {}
+      } else {
+        // Silently accept any pending team workspace invitations for this email
+        try {
+          final accepted = await WorkspaceService.autoAcceptPendingInvites();
+          if (accepted) joinedNotice = 'Welcome! Your team workspace access has been activated.';
+        } catch (_) {}
+      }
       if (mounted) {
+        if (joinedNotice != null && joinedNotice.isNotEmpty) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(joinedNotice), backgroundColor: AppConstants.primary),
+          );
+        }
         Navigator.of(context).pushReplacement(
           MaterialPageRoute(builder: (_) => const MainNavigationScreen()),
         );
@@ -222,7 +248,65 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                   ),
                 ),
-                const SizedBox(height: 24),
+                const SizedBox(height: 12),
+
+                // Optional Team Invite Link toggle (for invited staff logging in on Mobile)
+                InkWell(
+                  onTap: () => setState(() => _showInviteField = !_showInviteField),
+                  borderRadius: BorderRadius.circular(8),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Row(
+                      children: [
+                        Icon(
+                          _showInviteField ? Icons.expand_less_rounded : Icons.groups_rounded,
+                          size: 16,
+                          color: AppConstants.primaryDark,
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            _showInviteField
+                                ? 'Hide team invite link'
+                                : 'Invited to a team? Paste your invite link (optional)',
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: AppConstants.primaryDark,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                if (_showInviteField) ...[
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: _inviteLinkController,
+                    style: GoogleFonts.plusJakartaSans(fontSize: 13),
+                    decoration: InputDecoration(
+                      hintText: 'Paste invite link (invoicenaijaapp.com/invite/...)',
+                      prefixIcon: const Icon(Icons.link_rounded, size: 18, color: AppConstants.slate500),
+                      filled: true,
+                      fillColor: Colors.white,
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: const BorderSide(color: AppConstants.slate200),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: const BorderSide(color: AppConstants.slate200),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: const BorderSide(color: AppConstants.primary, width: 2),
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 20),
 
                 // Submit Button
                 ElevatedButton(
@@ -252,8 +336,9 @@ class _LoginScreenState extends State<LoginScreen> {
                 const SizedBox(height: 24),
 
                 // Sign Up Link
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Text(
                       "Don't have an account? ",

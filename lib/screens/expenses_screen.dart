@@ -3,7 +3,9 @@ import 'package:google_fonts/google_fonts.dart';
 import '../core/constants.dart';
 import '../models/expense.dart';
 import '../models/invoice.dart';
+import '../models/workspace_team.dart';
 import '../services/supabase_service.dart';
+import '../services/workspace_service.dart';
 import '../services/local_cache_service.dart';
 
 class ExpensesScreen extends StatefulWidget {
@@ -16,6 +18,7 @@ class ExpensesScreen extends StatefulWidget {
 class _ExpensesScreenState extends State<ExpensesScreen> {
   List<Expense> _expenses = [];
   List<Invoice> _invoices = [];
+  WorkspaceSummary? _activeWorkspace;
   String _timeframe = 'month'; // 'day', 'week', 'month', 'all'
   int _currentTab = 0; // 0: Overview & Profit, 1: Invoices Profit, 2: Expense Log
   String _selectedCategory = 'all';
@@ -39,36 +42,50 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
   @override
   void initState() {
     super.initState();
-    // Instant cache hydration: 0ms delay on opening Expenses tab
-    _expenses = LocalCacheService.getCachedExpenses();
-    _invoices = LocalCacheService.getCachedInvoices();
+    WorkspaceService.workspaceVersion.addListener(_onWorkspaceChanged);
+    final userId = SupabaseService.currentUser?.id ?? '';
+    final cachedProfile = LocalCacheService.getCachedUserProfile(expectedUserId: userId);
+    _expenses = cachedProfile != null ? LocalCacheService.getCachedExpenses() : [];
+    _invoices = cachedProfile != null ? LocalCacheService.getCachedInvoices() : [];
     final hasData = _expenses.isNotEmpty || _invoices.isNotEmpty;
     _isLoading = !hasData;
     _loadData(silent: hasData);
   }
 
-  Future<void> _loadData({bool silent = false}) async {
+  void _onWorkspaceChanged() {
+    if (!mounted) return;
+    _loadData(silent: false, forceRefresh: true);
+  }
+
+  @override
+  void dispose() {
+    WorkspaceService.workspaceVersion.removeListener(_onWorkspaceChanged);
+    super.dispose();
+  }
+
+  Future<void> _loadData({bool silent = false, bool forceRefresh = false}) async {
     if (!silent) setState(() => _isLoading = true);
-    final expenses = await SupabaseService.getExpenses();
-    final invoices = await SupabaseService.getInvoices();
+    final results = await Future.wait([
+      SupabaseService.getExpenses(forceRefresh: forceRefresh),
+      SupabaseService.getInvoices(forceRefresh: forceRefresh),
+      WorkspaceService.getActiveWorkspace(forceRefresh: forceRefresh).catchError((_) => null),
+    ]);
     if (mounted) {
       setState(() {
-        _expenses = expenses;
-        _invoices = invoices;
+        _expenses = results[0] as List<Expense>;
+        _invoices = results[1] as List<Invoice>;
+        _activeWorkspace = results[2] as WorkspaceSummary?;
         _isLoading = false;
       });
     }
   }
 
-  bool _matchesTimeframe(DateTime date) {
-    final now = DateTime.now();
+  bool _matchesTimeframe(DateTime date, DateTime now, DateTime startOfWeekZero) {
     switch (_timeframe) {
       case 'day':
         return date.year == now.year && date.month == now.month && date.day == now.day;
       case 'week':
-        final startOfWeek = now.subtract(Duration(days: now.weekday - 1));
-        final startZero = DateTime(startOfWeek.year, startOfWeek.month, startOfWeek.day);
-        return date.isAfter(startZero.subtract(const Duration(seconds: 1)));
+        return date.isAfter(startOfWeekZero.subtract(const Duration(seconds: 1)));
       case 'month':
         return date.year == now.year && date.month == now.month;
       case 'all':
@@ -89,23 +106,6 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
       default:
         return 'All Time';
     }
-  }
-
-  List<Invoice> get _periodInvoices => _invoices.where((i) => _matchesTimeframe(i.createdAt)).toList();
-  List<Expense> get _periodExpenses => _expenses.where((e) => _matchesTimeframe(e.expenseDate)).toList();
-
-  double get _periodRevenueBilled => _periodInvoices.fold(0.0, (acc, i) => acc + i.totalAmount);
-  double get _periodRevenuePaid => _periodInvoices.where((i) => i.isPaid).fold(0.0, (acc, i) => acc + i.totalAmount);
-  double get _periodItemCost => _periodInvoices.fold(0.0, (acc, i) => acc + i.totalCost);
-  double get _periodOperatingExpenses => _periodExpenses.fold(0.0, (acc, e) => acc + e.amount);
-  double get _periodTotalExpenses => _periodItemCost + _periodOperatingExpenses;
-  double get _periodNetProfit => _periodRevenuePaid - _periodTotalExpenses;
-  double get _periodProfitMargin => _periodRevenuePaid > 0 ? (_periodNetProfit / _periodRevenuePaid) * 100 : 0.0;
-
-  List<Expense> get _filteredExpenses {
-    final list = _periodExpenses;
-    if (_selectedCategory == 'all') return list;
-    return list.where((e) => e.category.toLowerCase() == _selectedCategory).toList();
   }
 
   Future<void> _showAddExpenseDialog() async {
@@ -257,13 +257,52 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
       ),
     );
 
+    descCtrl.dispose();
+    amountCtrl.dispose();
+    vendorCtrl.dispose();
+
     if (result == true) {
-      _loadData();
+      _loadData(forceRefresh: true);
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    // Compute timeframe slices & financial totals in a single pass per build
+    final now = DateTime.now();
+    final startOfWeek = now.subtract(Duration(days: now.weekday - 1));
+    final startOfWeekZero = DateTime(startOfWeek.year, startOfWeek.month, startOfWeek.day);
+
+    final periodInvoices = <Invoice>[];
+    double revenueBilled = 0.0;
+    double revenuePaid = 0.0;
+    double itemCost = 0.0;
+    for (final inv in _invoices) {
+      if (_matchesTimeframe(inv.createdAt, now, startOfWeekZero)) {
+        periodInvoices.add(inv);
+        revenueBilled += inv.totalAmount;
+        if (inv.isPaid) revenuePaid += inv.totalAmount;
+        itemCost += inv.totalCost;
+      }
+    }
+
+    final periodExpenses = <Expense>[];
+    final filteredExpenses = <Expense>[];
+    double operatingExpenses = 0.0;
+    for (final exp in _expenses) {
+      if (_matchesTimeframe(exp.expenseDate, now, startOfWeekZero)) {
+        periodExpenses.add(exp);
+        operatingExpenses += exp.amount;
+        if (_selectedCategory == 'all' || exp.category.toLowerCase() == _selectedCategory) {
+          filteredExpenses.add(exp);
+        }
+      }
+    }
+
+    final totalExpenses = itemCost + operatingExpenses;
+    final netProfit = revenuePaid - totalExpenses;
+    final profitMargin = revenuePaid > 0 ? (netProfit / revenuePaid) * 100 : 0.0;
+
     return Scaffold(
       backgroundColor: AppConstants.slate50,
       appBar: AppBar(
@@ -274,48 +313,176 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh, color: AppConstants.slate600),
-            onPressed: _loadData,
+            onPressed: () => _loadData(forceRefresh: true),
           ),
         ],
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator(color: AppConstants.primary))
-          : RefreshIndicator(
-              onRefresh: _loadData,
-              color: AppConstants.primary,
-              child: ListView(
-                padding: const EdgeInsets.all(16),
-                children: [
-                  // 1. Timeframe Filter Selector (Daily, Weekly, Monthly, All)
-                  _buildTimeframeSelector(),
-
-                  const SizedBox(height: 14),
-
-                  // 2. Net Profit Hero Banner for selected timeframe
-                  _buildNetProfitHeroBanner(),
-
-                  const SizedBox(height: 16),
-
-                  // 3. Tab Navigation (Summary, Invoices & Margins, Expenses)
-                  _buildSegmentedTabSelector(),
-
-                  const SizedBox(height: 16),
-
-                  // 4. Tab Body Content
-                  if (_currentTab == 0) _buildOverviewTab(),
-                  if (_currentTab == 1) _buildInvoiceProfitsTab(),
-                  if (_currentTab == 2) _buildExpensesLogTab(),
-
-                  const SizedBox(height: 60),
-                ],
-              ),
+          : (_activeWorkspace != null && !_activeWorkspace!.canViewExpenses)
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(28),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(16),
+                          decoration: const BoxDecoration(
+                            color: AppConstants.slate100,
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(Icons.lock_outline_rounded, size: 32, color: AppConstants.slate500),
+                        ),
+                        const SizedBox(height: 16),
+                        Text(
+                          'Restricted to Owner & Finance Roles',
+                          textAlign: TextAlign.center,
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                            color: AppConstants.slate900,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'Your workspace role (${_activeWorkspace!.displayRole}) does not include permission to view business expenses or internal profit margins.',
+                          textAlign: TextAlign.center,
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 13,
+                            color: AppConstants.slate600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                )
+              : RefreshIndicator(
+                  onRefresh: () => _loadData(forceRefresh: true),
+                  color: AppConstants.primary,
+                  child: CustomScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    slivers: [
+                      SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                        sliver: SliverToBoxAdapter(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              // 1. Timeframe Filter Selector (Daily, Weekly, Monthly, All)
+                              _buildTimeframeSelector(),
+                              const SizedBox(height: 14),
+                              // 2. Net Profit Hero Banner for selected timeframe
+                              _buildNetProfitHeroBanner(
+                                netProfit: netProfit,
+                                profitMargin: profitMargin,
+                                revenuePaid: revenuePaid,
+                                itemCost: itemCost,
+                                operatingExpenses: operatingExpenses,
+                              ),
+                              const SizedBox(height: 16),
+                              // 3. Tab Navigation (Summary, Invoices & Margins, Expenses)
+                              _buildSegmentedTabSelector(
+                                invoiceCount: periodInvoices.length,
+                                expenseCount: periodExpenses.length,
+                              ),
+                              const SizedBox(height: 16),
+                            ],
+                          ),
+                        ),
+                      ),
+                      if (_currentTab == 0)
+                        SliverPadding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          sliver: SliverToBoxAdapter(
+                            child: _buildOverviewTab(
+                              invoiceCount: periodInvoices.length,
+                              revenueBilled: revenueBilled,
+                              revenuePaid: revenuePaid,
+                              itemCost: itemCost,
+                              operatingExpenses: operatingExpenses,
+                              totalExpenses: totalExpenses,
+                              netProfit: netProfit,
+                            ),
+                          ),
+                        )
+                      else if (_currentTab == 1) ...[
+                        if (periodInvoices.isEmpty)
+                          SliverPadding(
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            sliver: SliverToBoxAdapter(
+                              child: Container(
+                                padding: const EdgeInsets.all(32),
+                                alignment: Alignment.center,
+                                child: Column(
+                                  children: [
+                                    const Icon(Icons.receipt_long, size: 48, color: AppConstants.slate400),
+                                    const SizedBox(height: 8),
+                                    Text(
+                                      'No invoices in $_timeframeLabel',
+                                      style: GoogleFonts.plusJakartaSans(color: AppConstants.slate600, fontSize: 14),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          )
+                        else
+                          SliverPadding(
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            sliver: SliverList.builder(
+                              itemCount: periodInvoices.length,
+                              itemBuilder: (context, index) => _buildInvoiceProfitCard(periodInvoices[index]),
+                            ),
+                          ),
+                      ] else ...[
+                        SliverPadding(
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+                          sliver: SliverToBoxAdapter(
+                            child: _buildCategoryFilterChips(),
+                          ),
+                        ),
+                        if (filteredExpenses.isEmpty)
+                          SliverPadding(
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            sliver: SliverToBoxAdapter(
+                              child: Container(
+                                padding: const EdgeInsets.all(32),
+                                alignment: Alignment.center,
+                                child: Column(
+                                  children: [
+                                    const Icon(Icons.receipt_outlined, size: 48, color: AppConstants.slate400),
+                                    const SizedBox(height: 8),
+                                    Text(
+                                      'No expenses recorded for $_timeframeLabel',
+                                      style: GoogleFonts.plusJakartaSans(color: AppConstants.slate600, fontSize: 13),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          )
+                        else
+                          SliverPadding(
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            sliver: SliverList.builder(
+                              itemCount: filteredExpenses.length,
+                              itemBuilder: (context, index) => _buildExpenseCard(filteredExpenses[index]),
+                            ),
+                          ),
+                      ],
+                      const SliverToBoxAdapter(child: SizedBox(height: 80)),
+                    ],
+                  ),
+                ),
+      floatingActionButton: (_activeWorkspace != null && !_activeWorkspace!.canViewExpenses)
+          ? null
+          : FloatingActionButton.extended(
+              onPressed: _showAddExpenseDialog,
+              backgroundColor: AppConstants.primary,
+              icon: const Icon(Icons.add, color: Colors.white),
+              label: Text('Add Expense', style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold, color: Colors.white)),
             ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _showAddExpenseDialog,
-        backgroundColor: AppConstants.primary,
-        icon: const Icon(Icons.add, color: Colors.white),
-        label: Text('Add Expense', style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold, color: Colors.white)),
-      ),
     );
   }
 
@@ -364,8 +531,14 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
     );
   }
 
-  Widget _buildNetProfitHeroBanner() {
-    final isPositive = _periodNetProfit >= 0;
+  Widget _buildNetProfitHeroBanner({
+    required double netProfit,
+    required double profitMargin,
+    required double revenuePaid,
+    required double itemCost,
+    required double operatingExpenses,
+  }) {
+    final isPositive = netProfit >= 0;
 
     return Container(
       padding: const EdgeInsets.all(20),
@@ -392,34 +565,43 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  _timeframeLabel.toUpperCase(),
-                  style: GoogleFonts.plusJakartaSans(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 11,
-                    letterSpacing: 0.5,
+              Flexible(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    _timeframeLabel.toUpperCase(),
+                    style: GoogleFonts.plusJakartaSans(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 11,
+                      letterSpacing: 0.5,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
               ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: isPositive ? const Color(0xFF22C55E).withValues(alpha: 0.25) : Colors.red.withValues(alpha: 0.25),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  isPositive ? 'PROFIT: ${_periodProfitMargin.toStringAsFixed(1)}%' : 'DEFICIT',
-                  style: GoogleFonts.plusJakartaSans(
-                    color: isPositive ? const Color(0xFF4ADE80) : Colors.red.shade200,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 11,
+              const SizedBox(width: 8),
+              Flexible(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: isPositive ? const Color(0xFF22C55E).withValues(alpha: 0.25) : Colors.red.withValues(alpha: 0.25),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    isPositive ? 'PROFIT: ${profitMargin.toStringAsFixed(1)}%' : 'DEFICIT',
+                    style: GoogleFonts.plusJakartaSans(
+                      color: isPositive ? const Color(0xFF4ADE80) : Colors.red.shade200,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 11,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
               ),
@@ -435,7 +617,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
             child: Text(
-              AppConstants.formatNaira(_periodNetProfit),
+              AppConstants.formatNaira(netProfit),
               style: GoogleFonts.plusJakartaSans(
                 color: isPositive ? const Color(0xFF4ADE80) : Colors.white,
                 fontSize: 28,
@@ -449,11 +631,11 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              _buildHeroSubStat('Revenue Paid', AppConstants.formatNaira(_periodRevenuePaid), Colors.white),
+              _buildHeroSubStat('Revenue Paid', AppConstants.formatNaira(revenuePaid), Colors.white),
               const SizedBox(width: 8),
-              _buildHeroSubStat('Item Costs', AppConstants.formatNaira(_periodItemCost), Colors.orangeAccent),
+              _buildHeroSubStat('Item Costs', AppConstants.formatNaira(itemCost), Colors.orangeAccent),
               const SizedBox(width: 8),
-              _buildHeroSubStat('Operating Exp', AppConstants.formatNaira(_periodOperatingExpenses), Colors.amberAccent),
+              _buildHeroSubStat('Operating Exp', AppConstants.formatNaira(operatingExpenses), Colors.amberAccent),
             ],
           ),
         ],
@@ -478,7 +660,10 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
     );
   }
 
-  Widget _buildSegmentedTabSelector() {
+  Widget _buildSegmentedTabSelector({
+    required int invoiceCount,
+    required int expenseCount,
+  }) {
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
@@ -488,8 +673,8 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
       child: Row(
         children: [
           _buildTabItem(0, 'Overview', Icons.analytics_outlined),
-          _buildTabItem(1, 'Invoice Profits (${_periodInvoices.length})', Icons.receipt_long_outlined),
-          _buildTabItem(2, 'Expenses (${_periodExpenses.length})', Icons.account_balance_wallet_outlined),
+          _buildTabItem(1, 'Invoice Profits ($invoiceCount)', Icons.receipt_long_outlined),
+          _buildTabItem(2, 'Expenses ($expenseCount)', Icons.account_balance_wallet_outlined),
         ],
       ),
     );
@@ -530,7 +715,15 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
     );
   }
 
-  Widget _buildOverviewTab() {
+  Widget _buildOverviewTab({
+    required int invoiceCount,
+    required double revenueBilled,
+    required double revenuePaid,
+    required double itemCost,
+    required double operatingExpenses,
+    required double totalExpenses,
+    required double netProfit,
+  }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -540,8 +733,8 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
             Expanded(
               child: _buildMetricCard(
                 title: 'TOTAL INVOICED',
-                value: AppConstants.formatNaira(_periodRevenueBilled),
-                subtitle: '${_periodInvoices.length} invoices generated',
+                value: AppConstants.formatNaira(revenueBilled),
+                subtitle: '$invoiceCount invoices generated',
                 icon: Icons.receipt,
                 color: AppConstants.primary,
               ),
@@ -550,7 +743,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
             Expanded(
               child: _buildMetricCard(
                 title: 'TOTAL EXPENSES',
-                value: AppConstants.formatNaira(_periodTotalExpenses),
+                value: AppConstants.formatNaira(totalExpenses),
                 subtitle: 'COGS + operating costs',
                 icon: Icons.trending_down,
                 color: Colors.orange.shade700,
@@ -577,17 +770,17 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                 style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold, fontSize: 14, color: AppConstants.slate900),
               ),
               const SizedBox(height: 12),
-              _buildCalcRow('Total Billed Revenue', AppConstants.formatNaira(_periodRevenueBilled)),
-              _buildCalcRow('Paid Collected Revenue', AppConstants.formatNaira(_periodRevenuePaid), isPositive: true),
-              _buildCalcRow('Direct Product/Service Costs', '- ${AppConstants.formatNaira(_periodItemCost)}', isNegative: true),
-              _buildCalcRow('Operating Overhead Expenses', '- ${AppConstants.formatNaira(_periodOperatingExpenses)}', isNegative: true),
+              _buildCalcRow('Total Billed Revenue', AppConstants.formatNaira(revenueBilled)),
+              _buildCalcRow('Paid Collected Revenue', AppConstants.formatNaira(revenuePaid), isPositive: true),
+              _buildCalcRow('Direct Product/Service Costs', '- ${AppConstants.formatNaira(itemCost)}', isNegative: true),
+              _buildCalcRow('Operating Overhead Expenses', '- ${AppConstants.formatNaira(operatingExpenses)}', isNegative: true),
               const Divider(height: 18, color: AppConstants.slate200),
               _buildCalcRow(
                 'Calculated Net Profit',
-                AppConstants.formatNaira(_periodNetProfit),
+                AppConstants.formatNaira(netProfit),
                 isBold: true,
-                isPositive: _periodNetProfit >= 0,
-                isNegative: _periodNetProfit < 0,
+                isPositive: netProfit >= 0,
+                isNegative: netProfit < 0,
               ),
             ],
           ),
@@ -606,214 +799,187 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(label, style: GoogleFonts.plusJakartaSans(fontSize: 12, fontWeight: isBold ? FontWeight.bold : FontWeight.w500, color: AppConstants.slate600)),
-          Text(value, style: GoogleFonts.plusJakartaSans(fontSize: 13, fontWeight: isBold ? FontWeight.w900 : FontWeight.bold, color: color)),
+          Expanded(
+            child: Text(
+              label,
+              style: GoogleFonts.plusJakartaSans(fontSize: 12, fontWeight: isBold ? FontWeight.bold : FontWeight.w500, color: AppConstants.slate600),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Flexible(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerRight,
+              child: Text(value, style: GoogleFonts.plusJakartaSans(fontSize: 13, fontWeight: isBold ? FontWeight.w900 : FontWeight.bold, color: color)),
+            ),
+          ),
         ],
       ),
     );
   }
 
-  Widget _buildInvoiceProfitsTab() {
-    if (_periodInvoices.isEmpty) {
-      return Container(
-        padding: const EdgeInsets.all(32),
-        alignment: Alignment.center,
-        child: Column(
-          children: [
-            const Icon(Icons.receipt_long, size: 48, color: AppConstants.slate400),
-            const SizedBox(height: 8),
-            Text('No invoices in $_timeframeLabel', style: GoogleFonts.plusJakartaSans(color: AppConstants.slate600, fontSize: 14)),
-          ],
-        ),
-      );
-    }
-
-    return Column(
-      children: _periodInvoices.map((inv) {
-        return Container(
-          margin: const EdgeInsets.only(bottom: 10),
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: AppConstants.slate200),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+  Widget _buildInvoiceProfitCard(Invoice inv) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppConstants.slate200),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              Text(inv.invoiceNumber, style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold, fontSize: 14, color: AppConstants.slate900)),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: inv.isPaid ? AppConstants.primaryLight : const Color(0xFFFEF3C7),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(
+                  inv.status.toUpperCase(),
+                  style: GoogleFonts.plusJakartaSans(fontSize: 10, fontWeight: FontWeight.bold, color: inv.isPaid ? AppConstants.primaryDark : const Color(0xFFB45309)),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(inv.customerName, style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AppConstants.slate600)),
+          const Divider(height: 16, color: AppConstants.slate100),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(inv.invoiceNumber, style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold, fontSize: 14, color: AppConstants.slate900)),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: inv.isPaid ? AppConstants.primaryLight : const Color(0xFFFEF3C7),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Text(
-                      inv.status.toUpperCase(),
-                      style: GoogleFonts.plusJakartaSans(fontSize: 10, fontWeight: FontWeight.bold, color: inv.isPaid ? AppConstants.primaryDark : const Color(0xFFB45309)),
-                    ),
-                  ),
+                  Text('Billed', style: GoogleFonts.plusJakartaSans(fontSize: 10, color: AppConstants.slate500)),
+                  Text(inv.formatAmount(inv.totalAmount), style: GoogleFonts.plusJakartaSans(fontSize: 13, fontWeight: FontWeight.bold, color: AppConstants.slate800)),
                 ],
               ),
-              const SizedBox(height: 4),
-              Text(inv.customerName, style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AppConstants.slate600)),
-              const Divider(height: 16, color: AppConstants.slate100),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Billed', style: GoogleFonts.plusJakartaSans(fontSize: 10, color: AppConstants.slate500)),
-                      Text(inv.formatAmount(inv.totalAmount), style: GoogleFonts.plusJakartaSans(fontSize: 13, fontWeight: FontWeight.bold, color: AppConstants.slate800)),
-                    ],
-                  ),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Item Cost', style: GoogleFonts.plusJakartaSans(fontSize: 10, color: AppConstants.slate500)),
-                      Text(inv.formatAmount(inv.totalCost), style: GoogleFonts.plusJakartaSans(fontSize: 13, fontWeight: FontWeight.bold, color: Colors.orange.shade800)),
-                    ],
-                  ),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Text('Est. Profit', style: GoogleFonts.plusJakartaSans(fontSize: 10, color: AppConstants.slate500)),
-                      Text(
-                        inv.formatAmount(inv.totalProfit),
-                        style: GoogleFonts.plusJakartaSans(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w900,
-                          color: inv.totalProfit >= 0 ? AppConstants.primaryDark : Colors.red,
-                        ),
-                      ),
-                    ],
+                  Text('Item Cost', style: GoogleFonts.plusJakartaSans(fontSize: 10, color: AppConstants.slate500)),
+                  Text(inv.formatAmount(inv.totalCost), style: GoogleFonts.plusJakartaSans(fontSize: 13, fontWeight: FontWeight.bold, color: Colors.orange.shade800)),
+                ],
+              ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text('Est. Profit', style: GoogleFonts.plusJakartaSans(fontSize: 10, color: AppConstants.slate500)),
+                  Text(
+                    inv.formatAmount(inv.totalProfit),
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w900,
+                      color: inv.totalProfit >= 0 ? AppConstants.primaryDark : Colors.red,
+                    ),
                   ),
                 ],
               ),
             ],
           ),
-        );
-      }).toList(),
+        ],
+      ),
     );
   }
 
-  Widget _buildExpensesLogTab() {
-    final list = _filteredExpenses;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // Category Filter Chips
-        SizedBox(
-          height: 38,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            itemCount: _categories.length,
-            separatorBuilder: (context, index) => const SizedBox(width: 8),
-            itemBuilder: (ctx, i) {
-              final cat = _categories[i];
-              final isSelected = _selectedCategory == cat['id'];
-              return FilterChip(
-                label: Text(cat['label']!),
-                selected: isSelected,
-                onSelected: (_) {
-                  setState(() => _selectedCategory = cat['id']!);
-                },
-                backgroundColor: Colors.white,
-                selectedColor: AppConstants.primaryLight,
-                labelStyle: GoogleFonts.plusJakartaSans(
-                  fontSize: 11,
-                  fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                  color: isSelected ? AppConstants.primaryDark : AppConstants.slate700,
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(20),
-                  side: BorderSide(color: isSelected ? AppConstants.primary : AppConstants.slate200),
-                ),
-              );
+  Widget _buildCategoryFilterChips() {
+    return SizedBox(
+      height: 38,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: _categories.length,
+        separatorBuilder: (context, index) => const SizedBox(width: 8),
+        itemBuilder: (ctx, i) {
+          final cat = _categories[i];
+          final isSelected = _selectedCategory == cat['id'];
+          return FilterChip(
+            label: Text(cat['label']!),
+            selected: isSelected,
+            onSelected: (_) {
+              setState(() => _selectedCategory = cat['id']!);
             },
-          ),
-        ),
+            backgroundColor: Colors.white,
+            selectedColor: AppConstants.primaryLight,
+            labelStyle: GoogleFonts.plusJakartaSans(
+              fontSize: 11,
+              fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+              color: isSelected ? AppConstants.primaryDark : AppConstants.slate700,
+            ),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20),
+              side: BorderSide(color: isSelected ? AppConstants.primary : AppConstants.slate200),
+            ),
+          );
+        },
+      ),
+    );
+  }
 
-        const SizedBox(height: 14),
-
-        if (list.isEmpty)
+  Widget _buildExpenseCard(Expense expense) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppConstants.slate200),
+      ),
+      child: Row(
+        children: [
           Container(
-            padding: const EdgeInsets.all(32),
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: AppConstants.slate100,
+              borderRadius: BorderRadius.circular(10),
+            ),
             alignment: Alignment.center,
+            child: Text(
+              _getCategoryEmoji(expense.category),
+              style: const TextStyle(fontSize: 18),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Icon(Icons.receipt_outlined, size: 48, color: AppConstants.slate400),
-                const SizedBox(height: 8),
-                Text('No expenses recorded for $_timeframeLabel', style: GoogleFonts.plusJakartaSans(color: AppConstants.slate600, fontSize: 13)),
+                Text(
+                  expense.description,
+                  style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold, fontSize: 13, color: AppConstants.slate900),
+                ),
+                Text(
+                  [
+                    _getCategoryLabel(expense.category),
+                    if (expense.vendorName != null) expense.vendorName,
+                    AppConstants.formatDate(expense.expenseDate),
+                  ].join(' • '),
+                  style: GoogleFonts.plusJakartaSans(fontSize: 11, color: AppConstants.slate500),
+                ),
               ],
             ),
-          )
-        else
-          ...list.map((expense) {
-            return Container(
-              margin: const EdgeInsets.only(bottom: 10),
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: AppConstants.slate200),
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: AppConstants.slate100,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    alignment: Alignment.center,
-                    child: Text(
-                      _getCategoryEmoji(expense.category),
-                      style: const TextStyle(fontSize: 18),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          expense.description,
-                          style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold, fontSize: 13, color: AppConstants.slate900),
-                        ),
-                        Text(
-                          [
-                            _getCategoryLabel(expense.category),
-                            if (expense.vendorName != null) expense.vendorName,
-                            AppConstants.formatDate(expense.expenseDate),
-                          ].join(' • '),
-                          style: GoogleFonts.plusJakartaSans(fontSize: 11, color: AppConstants.slate500),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Text(
-                    AppConstants.formatNaira(expense.amount),
-                    style: GoogleFonts.plusJakartaSans(fontSize: 14, fontWeight: FontWeight.w800, color: Colors.red.shade700),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.delete_outline, size: 18, color: AppConstants.slate400),
-                    onPressed: () async {
-                      await SupabaseService.deleteExpense(expense.id);
-                      _loadData();
-                    },
-                  ),
-                ],
-              ),
-            );
-          }),
-      ],
+          ),
+          Text(
+            AppConstants.formatNaira(expense.amount),
+            style: GoogleFonts.plusJakartaSans(fontSize: 14, fontWeight: FontWeight.w800, color: Colors.red.shade700),
+          ),
+          IconButton(
+            icon: const Icon(Icons.delete_outline, size: 18, color: AppConstants.slate400),
+            onPressed: () async {
+              await SupabaseService.deleteExpense(expense.id);
+              _loadData(forceRefresh: true);
+            },
+          ),
+        ],
+      ),
     );
   }
 
@@ -837,12 +1003,19 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(title, style: GoogleFonts.plusJakartaSans(fontSize: 10, fontWeight: FontWeight.bold, color: AppConstants.slate500)),
+              Expanded(
+                child: Text(title, style: GoogleFonts.plusJakartaSans(fontSize: 10, fontWeight: FontWeight.bold, color: AppConstants.slate500), maxLines: 1, overflow: TextOverflow.ellipsis),
+              ),
+              const SizedBox(width: 4),
               Icon(icon, size: 16, color: color),
             ],
           ),
           const SizedBox(height: 6),
-          Text(value, style: GoogleFonts.plusJakartaSans(fontSize: 16, fontWeight: FontWeight.w900, color: AppConstants.slate900)),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(value, style: GoogleFonts.plusJakartaSans(fontSize: 16, fontWeight: FontWeight.w900, color: AppConstants.slate900)),
+          ),
           const SizedBox(height: 2),
           Text(subtitle, style: GoogleFonts.plusJakartaSans(fontSize: 10, color: AppConstants.slate500)),
         ],

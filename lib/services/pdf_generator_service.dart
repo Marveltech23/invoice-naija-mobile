@@ -10,8 +10,24 @@ import '../models/invoice.dart';
 import '../models/quotation.dart';
 import '../models/receipt.dart';
 import '../models/user_profile.dart';
+import '../widgets/cached_business_logo.dart';
 
 class PdfGeneratorService {
+  static Future<pw.ImageProvider?> _loadCachedLogoImage(String? logoUrl) async {
+    if (logoUrl == null || logoUrl.trim().isEmpty) return null;
+    try {
+      final cachedFile = await CachedBusinessLogo.resolveCachedFile(logoUrl);
+      if (cachedFile != null && await cachedFile.exists()) {
+        final bytes = await cachedFile.readAsBytes();
+        if (bytes.isNotEmpty) {
+          return pw.MemoryImage(bytes);
+        }
+      }
+      return await networkImage(logoUrl);
+    } catch (_) {
+      return null;
+    }
+  }
   /// Generates the raw PDF bytes for an invoice (or quotation via labels)
   static Future<Uint8List> generateInvoicePdf({
     required Invoice invoice,
@@ -35,13 +51,8 @@ class PdfGeneratorService {
             ? 'DC2626'
             : accentHex;
 
-    pw.ImageProvider? logoImage;
     final logoUrl = invoice.businessLogoUrl ?? profile.logoUrl;
-    if (logoUrl != null && logoUrl.isNotEmpty) {
-      try {
-        logoImage = await networkImage(logoUrl);
-      } catch (_) {}
-    }
+    final pw.ImageProvider? logoImage = await _loadCachedLogoImage(logoUrl);
 
     // Standard A4 page
     pdf.addPage(
@@ -336,7 +347,7 @@ class PdfGeneratorService {
               pw.Spacer(),
 
               // -------------------------------------------------------------
-              // 5. WATERMARK / FOOTER (FREE STARTER ONLY)
+              // 5. REFERRAL FOOTER (FREE STARTER ONLY — REMOVED ON ALL PAID PLANS)
               // -------------------------------------------------------------
               if (profile.isStarter) ...[
                 pw.Center(
@@ -347,8 +358,8 @@ class PdfGeneratorService {
                       borderRadius: const pw.BorderRadius.all(pw.Radius.circular(12)),
                     ),
                     child: pw.Text(
-                      'Created with InvoiceNaija • Free Starter Tier • www.invoicenaijaapp.com',
-                      style: pw.TextStyle(fontSize: 8, color: PdfColor.fromHex('64748B'), fontWeight: pw.FontWeight.bold),
+                      'Powered by InvoiceNaija - www.invoicenaijaapp.com',
+                      style: pw.TextStyle(fontSize: 8, color: PdfColor.fromHex('475569'), fontWeight: pw.FontWeight.bold),
                     ),
                   ),
                 ),
@@ -586,13 +597,8 @@ ${validUntilStr}Thank you for considering our services!
   }) async {
     final pdf = pw.Document();
 
-    pw.ImageProvider? logoImage;
     final logoUrl = receipt.businessLogoUrl ?? invoice.businessLogoUrl ?? profile.logoUrl;
-    if (logoUrl != null && logoUrl.isNotEmpty) {
-      try {
-        logoImage = await networkImage(logoUrl);
-      } catch (_) {}
-    }
+    final pw.ImageProvider? logoImage = await _loadCachedLogoImage(logoUrl);
 
     pdf.addPage(
       pw.Page(
@@ -851,13 +857,18 @@ ${validUntilStr}Thank you for considering our services!
 
               pw.Spacer(),
 
-              // Footer
+              // Footer (Free Starter carries referral footer; paid plans stay white-label)
               pw.Divider(color: PdfColor.fromHex('CBD5E1')),
               pw.Row(
                 mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                 children: [
                   pw.Text('Thank you for your prompt payment!', style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey600)),
-                  pw.Text('Generated electronically via InvoiceNaija', style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey500)),
+                  pw.Text(
+                    profile.isStarter
+                        ? 'Powered by InvoiceNaija - www.invoicenaijaapp.com'
+                        : 'Official Electronic Receipt',
+                    style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey500),
+                  ),
                 ],
               ),
             ],

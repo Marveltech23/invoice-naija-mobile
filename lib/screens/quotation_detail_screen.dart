@@ -5,11 +5,14 @@ import '../core/constants.dart';
 import '../models/customer.dart';
 import '../models/quotation.dart';
 import '../models/user_profile.dart';
+import '../models/workspace_team.dart';
 import '../services/supabase_service.dart';
+import '../services/workspace_service.dart';
 import 'create_quotation_screen.dart';
 import 'customer_detail_screen.dart';
 import 'invoice_detail_screen.dart';
 import '../services/pdf_generator_service.dart';
+import '../widgets/cached_business_logo.dart';
 import '../widgets/plan_upgrade_dialog.dart';
 import '../widgets/network_error_dialog.dart';
 import 'package:open_filex/open_filex.dart';
@@ -26,11 +29,15 @@ class QuotationDetailScreen extends StatefulWidget {
 class _QuotationDetailScreenState extends State<QuotationDetailScreen> {
   late Quotation _quotation;
   UserProfile? _profile;
+  WorkspaceSummary? _activeWorkspace;
   bool _isConverting = false;
   bool _isDownloading = false;
   bool _isDownloadingImage = false;
   bool _isSharing = false;
   bool _isUpdatingStatus = false;
+
+  bool get _canViewCosts =>
+      _activeWorkspace == null || _activeWorkspace!.canViewCostsAndProfit;
 
   @override
   void initState() {
@@ -40,8 +47,16 @@ class _QuotationDetailScreenState extends State<QuotationDetailScreen> {
   }
 
   Future<void> _loadProfile() async {
-    final p = await SupabaseService.getUserProfile();
-    if (mounted) setState(() => _profile = p);
+    final results = await Future.wait<dynamic>([
+      SupabaseService.getUserProfile(),
+      WorkspaceService.getActiveWorkspace().catchError((_) => null),
+    ]);
+    if (mounted) {
+      setState(() {
+        _profile = results[0] as UserProfile?;
+        _activeWorkspace = results[1] as WorkspaceSummary?;
+      });
+    }
   }
 
   Future<void> _navigateToCustomer() async {
@@ -430,35 +445,40 @@ Thank you for your business!
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Status', style: GoogleFonts.plusJakartaSans(fontSize: 11, color: AppConstants.slate500)),
-                    const SizedBox(height: 4),
-                    Text(
-                      _quotation.isConverted
-                          ? 'Converted to Invoice'
-                          : _quotation.isRejected
-                              ? 'Declined by Client'
-                              : _quotation.isAccepted
-                                  ? 'Accepted by Client'
-                                  : _quotation.isExpired
-                                      ? 'Validity Expired'
-                                      : 'Sent / Open',
-                      style: GoogleFonts.plusJakartaSans(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 14,
-                        color: _quotation.isConverted || _quotation.isAccepted
-                            ? AppConstants.primaryDark
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Status', style: GoogleFonts.plusJakartaSans(fontSize: 11, color: AppConstants.slate500)),
+                      const SizedBox(height: 4),
+                      Text(
+                        _quotation.isConverted
+                            ? 'Converted to Invoice'
                             : _quotation.isRejected
-                                ? const Color(0xFFBE123C)
-                                : _quotation.isExpired
-                                    ? AppConstants.slate600
-                                    : const Color(0xFFB45309),
+                                ? 'Declined by Client'
+                                : _quotation.isAccepted
+                                    ? 'Accepted by Client'
+                                    : _quotation.isExpired
+                                        ? 'Validity Expired'
+                                        : 'Sent / Open',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 14,
+                          color: _quotation.isConverted || _quotation.isAccepted
+                              ? AppConstants.primaryDark
+                              : _quotation.isRejected
+                                  ? const Color(0xFFBE123C)
+                                  : _quotation.isExpired
+                                      ? AppConstants.slate600
+                                      : const Color(0xFFB45309),
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
+                const SizedBox(width: 8),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(
@@ -500,8 +520,8 @@ Thank you for your business!
 
           const SizedBox(height: 16),
 
-          // Private Owner Cost / Profit Breakdown
-          if (_quotation.hasCostData) ...[
+          // Private Owner Cost / Profit Breakdown (Privileged Roles Only)
+          if (_canViewCosts && _quotation.hasCostData) ...[
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
@@ -522,16 +542,20 @@ Thank you for your business!
                     children: [
                       const Icon(Icons.lock, size: 15, color: Color(0xFF4ADE80)),
                       const SizedBox(width: 6),
-                      Text(
-                        'OWNER PROFIT ESTIMATE',
-                        style: GoogleFonts.plusJakartaSans(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w800,
-                          color: const Color(0xFF4ADE80),
-                          letterSpacing: 0.5,
+                      Expanded(
+                        child: Text(
+                          'OWNER PROFIT ESTIMATE',
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                            color: const Color(0xFF4ADE80),
+                            letterSpacing: 0.5,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
-                      const Spacer(),
+                      const SizedBox(width: 6),
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                         decoration: BoxDecoration(
@@ -549,12 +573,16 @@ Thank you for your business!
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      _buildDarkStat('Quoted Subtotal', _quotation.formatAmount(_quotation.subTotal)),
-                      _buildDarkStat('Est. Cost', _quotation.formatAmount(_quotation.totalCost), color: Colors.orangeAccent),
-                      _buildDarkStat(
-                        'Projected Profit',
-                        _quotation.formatAmount(_quotation.totalProfit),
-                        color: _quotation.totalProfit >= 0 ? const Color(0xFF4ADE80) : Colors.redAccent,
+                      Expanded(child: _buildDarkStat('Quoted Subtotal', _quotation.formatAmount(_quotation.subTotal))),
+                      const SizedBox(width: 6),
+                      Expanded(child: _buildDarkStat('Est. Cost', _quotation.formatAmount(_quotation.totalCost), color: Colors.orangeAccent)),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: _buildDarkStat(
+                          'Projected Profit',
+                          _quotation.formatAmount(_quotation.totalProfit),
+                          color: _quotation.totalProfit >= 0 ? const Color(0xFF4ADE80) : Colors.redAccent,
+                        ),
                       ),
                     ],
                   ),
@@ -756,15 +784,12 @@ Thank you for your business!
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     if (logo != null && logo.isNotEmpty)
-                      ClipRRect(
+                      CachedBusinessLogo(
+                        url: logo,
+                        width: 48,
+                        height: 48,
                         borderRadius: BorderRadius.circular(8),
-                        child: Image.network(
-                          logo,
-                          width: 48,
-                          height: 48,
-                          fit: BoxFit.cover,
-                          errorBuilder: (context, error, stackTrace) => const Icon(Icons.business, size: 32, color: AppConstants.primary),
-                        ),
+                        fallback: const Icon(Icons.business, size: 32, color: AppConstants.primary),
                       )
                     else
                       Container(
@@ -776,18 +801,24 @@ Thank you for your business!
                         ),
                         child: const Icon(Icons.request_quote, color: AppConstants.primary, size: 22),
                       ),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Text(
-                          _profile?.businessName ?? AppConstants.appName,
-                          style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold, fontSize: 14, color: AppConstants.slate900),
-                        ),
-                        Text(
-                          'Created: ${AppConstants.formatDate(_quotation.createdAt)}',
-                          style: GoogleFonts.plusJakartaSans(fontSize: 11, color: AppConstants.slate500),
-                        ),
-                      ],
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Text(
+                            _profile?.businessName ?? AppConstants.appName,
+                            textAlign: TextAlign.right,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold, fontSize: 14, color: AppConstants.slate900),
+                          ),
+                          Text(
+                            'Created: ${AppConstants.formatDate(_quotation.createdAt)}',
+                            style: GoogleFonts.plusJakartaSans(fontSize: 11, color: AppConstants.slate500),
+                          ),
+                        ],
+                      ),
                     ),
                   ],
                 ),
@@ -814,23 +845,40 @@ Thank you for your business!
                               children: [
                                 const Icon(Icons.phone, size: 13, color: AppConstants.slate500),
                                 const SizedBox(width: 4),
-                                Text(_quotation.customerPhone!, style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AppConstants.slate600)),
+                                Expanded(
+                                  child: Text(
+                                    _quotation.customerPhone!,
+                                    style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AppConstants.slate600),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
                               ],
                             ),
                           ],
                           if (_quotation.customerAddress != null) ...[
                             const SizedBox(height: 2),
                             Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                const Icon(Icons.location_on, size: 13, color: AppConstants.slate500),
+                                const Padding(
+                                  padding: EdgeInsets.only(top: 2),
+                                  child: Icon(Icons.location_on, size: 13, color: AppConstants.slate500),
+                                ),
                                 const SizedBox(width: 4),
-                                Text(_quotation.customerAddress!, style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AppConstants.slate600)),
+                                Expanded(
+                                  child: Text(
+                                    _quotation.customerAddress!,
+                                    style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AppConstants.slate600),
+                                  ),
+                                ),
                               ],
                             ),
                           ],
                         ],
                       ),
                     ),
+                    const SizedBox(width: 8),
                     InkWell(
                       onTap: _navigateToCustomer,
                       child: Container(

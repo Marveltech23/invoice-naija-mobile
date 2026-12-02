@@ -3,7 +3,9 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../core/constants.dart';
 import '../models/customer.dart';
+import '../services/local_cache_service.dart';
 import '../services/supabase_service.dart';
+import '../services/workspace_service.dart';
 import 'customer_detail_screen.dart';
 
 class CustomersScreen extends StatefulWidget {
@@ -22,40 +24,57 @@ class _CustomersScreenState extends State<CustomersScreen> {
   @override
   void initState() {
     super.initState();
-    _loadData();
+    WorkspaceService.workspaceVersion.addListener(_onWorkspaceChanged);
+    final userId = SupabaseService.currentUser?.id ?? '';
+    final cachedProfile = LocalCacheService.getCachedUserProfile(expectedUserId: userId);
+    _customers = cachedProfile != null ? LocalCacheService.getCachedCustomers() : [];
+    _filteredCustomers = _customers;
+    final hasData = _customers.isNotEmpty;
+    _isLoading = !hasData;
+    _loadData(silent: hasData);
     _searchCtrl.addListener(_onSearchChanged);
+  }
+
+  void _onWorkspaceChanged() {
+    if (!mounted) return;
+    _loadData(silent: false, forceRefresh: true);
   }
 
   @override
   void dispose() {
+    WorkspaceService.workspaceVersion.removeListener(_onWorkspaceChanged);
     _searchCtrl.dispose();
     super.dispose();
   }
 
+  List<Customer> _applyFilter(List<Customer> source, String rawQuery) {
+    final query = rawQuery.trim().toLowerCase();
+    if (query.isEmpty) return source;
+    return source.where((c) {
+      final name = c.name.toLowerCase();
+      final phone = c.phone?.toLowerCase() ?? '';
+      final email = c.email?.toLowerCase() ?? '';
+      final company = c.companyName?.toLowerCase() ?? '';
+      return name.contains(query) ||
+          phone.contains(query) ||
+          email.contains(query) ||
+          company.contains(query);
+    }).toList();
+  }
+
   void _onSearchChanged() {
-    final query = _searchCtrl.text.trim().toLowerCase();
     setState(() {
-      if (query.isEmpty) {
-        _filteredCustomers = _customers;
-      } else {
-        _filteredCustomers = _customers.where((c) {
-          final name = c.name.toLowerCase();
-          final phone = c.phone?.toLowerCase() ?? '';
-          final email = c.email?.toLowerCase() ?? '';
-          final company = c.companyName?.toLowerCase() ?? '';
-          return name.contains(query) || phone.contains(query) || email.contains(query) || company.contains(query);
-        }).toList();
-      }
+      _filteredCustomers = _applyFilter(_customers, _searchCtrl.text);
     });
   }
 
-  Future<void> _loadData() async {
-    setState(() => _isLoading = true);
-    final customers = await SupabaseService.getCustomers();
+  Future<void> _loadData({bool silent = false, bool forceRefresh = false}) async {
+    if (!silent) setState(() => _isLoading = true);
+    final customers = await SupabaseService.getCustomers(forceRefresh: forceRefresh);
     if (mounted) {
       setState(() {
         _customers = customers;
-        _filteredCustomers = customers;
+        _filteredCustomers = _applyFilter(customers, _searchCtrl.text);
         _isLoading = false;
       });
     }
@@ -175,8 +194,15 @@ class _CustomersScreenState extends State<CustomersScreen> {
       ),
     );
 
+    nameCtrl.dispose();
+    phoneCtrl.dispose();
+    emailCtrl.dispose();
+    companyCtrl.dispose();
+    addressCtrl.dispose();
+    notesCtrl.dispose();
+
     if (result == true) {
-      _loadData();
+      _loadData(forceRefresh: true);
     }
   }
 
@@ -222,78 +248,98 @@ class _CustomersScreenState extends State<CustomersScreen> {
       body: _isLoading
           ? const Center(child: CircularProgressIndicator(color: AppConstants.primary))
           : RefreshIndicator(
-              onRefresh: _loadData,
+              onRefresh: () => _loadData(forceRefresh: true),
               color: AppConstants.primary,
-              child: ListView(
-                padding: const EdgeInsets.all(16),
-                children: [
-                  // Search Bar
-                  TextField(
-                    controller: _searchCtrl,
-                    style: GoogleFonts.plusJakartaSans(fontSize: 14),
-                    decoration: InputDecoration(
-                      hintText: 'Search by customer name, phone, or company...',
-                      hintStyle: GoogleFonts.plusJakartaSans(color: AppConstants.slate500, fontSize: 13),
-                      prefixIcon: const Icon(Icons.search, color: AppConstants.slate500, size: 20),
-                      isDense: true,
-                      filled: true,
-                      fillColor: Colors.white,
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: AppConstants.slate200)),
-                      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: AppConstants.slate200)),
-                    ),
-                  ),
-
-                  const SizedBox(height: 16),
-
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        'Client Directory',
-                        style: GoogleFonts.plusJakartaSans(fontSize: 16, fontWeight: FontWeight.w800, color: AppConstants.slate900),
-                      ),
-                      Text(
-                        '${_filteredCustomers.length} total',
-                        style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AppConstants.slate500),
-                      ),
-                    ],
-                  ),
-
-                  const SizedBox(height: 12),
-
-                  if (_filteredCustomers.isEmpty) ...[
-                    Container(
-                      padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 20),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: AppConstants.slate200),
-                      ),
+              child: CustomScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                slivers: [
+                  SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                    sliver: SliverToBoxAdapter(
                       child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Icon(Icons.people_outline, size: 48, color: AppConstants.slate500.withValues(alpha: 0.5)),
+                          // Search Bar
+                          TextField(
+                            controller: _searchCtrl,
+                            style: GoogleFonts.plusJakartaSans(fontSize: 14),
+                            decoration: InputDecoration(
+                              hintText: 'Search by customer name, phone, or company...',
+                              hintStyle: GoogleFonts.plusJakartaSans(color: AppConstants.slate500, fontSize: 13),
+                              prefixIcon: const Icon(Icons.search, color: AppConstants.slate500, size: 20),
+                              isDense: true,
+                              filled: true,
+                              fillColor: Colors.white,
+                              contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: AppConstants.slate200)),
+                              enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: AppConstants.slate200)),
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  'Client Directory',
+                                  style: GoogleFonts.plusJakartaSans(fontSize: 16, fontWeight: FontWeight.w800, color: AppConstants.slate900),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                '${_filteredCustomers.length} total',
+                                style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AppConstants.slate500),
+                              ),
+                            ],
+                          ),
                           const SizedBox(height: 12),
-                          Text(
-                            _customers.isEmpty ? 'No customers added yet' : 'No matching customers',
-                            style: GoogleFonts.plusJakartaSans(fontSize: 15, fontWeight: FontWeight.bold, color: AppConstants.slate800),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            _customers.isEmpty
-                                ? 'Add customer contacts to streamline invoicing and track customer balances.'
-                                : 'Try searching with a different name or phone number.',
-                            textAlign: TextAlign.center,
-                            style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AppConstants.slate500),
-                          ),
                         ],
                       ),
                     ),
-                  ] else ...[
-                    ..._filteredCustomers.map((c) => _buildCustomerCard(c)),
-                  ],
-
-                  const SizedBox(height: 80),
+                  ),
+                  if (_filteredCustomers.isEmpty)
+                    SliverPadding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      sliver: SliverToBoxAdapter(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 20),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: AppConstants.slate200),
+                          ),
+                          child: Column(
+                            children: [
+                              Icon(Icons.people_outline, size: 48, color: AppConstants.slate500.withValues(alpha: 0.5)),
+                              const SizedBox(height: 12),
+                              Text(
+                                _customers.isEmpty ? 'No customers added yet' : 'No matching customers',
+                                style: GoogleFonts.plusJakartaSans(fontSize: 15, fontWeight: FontWeight.bold, color: AppConstants.slate800),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                _customers.isEmpty
+                                    ? 'Add customer contacts to streamline invoicing and track customer balances.'
+                                    : 'Try searching with a different name or phone number.',
+                                textAlign: TextAlign.center,
+                                style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AppConstants.slate500),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    )
+                  else
+                    SliverPadding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      sliver: SliverList.builder(
+                        itemCount: _filteredCustomers.length,
+                        itemBuilder: (context, index) => _buildCustomerCard(_filteredCustomers[index]),
+                      ),
+                    ),
+                  const SliverToBoxAdapter(child: SizedBox(height: 96)),
                 ],
               ),
             ),
@@ -396,7 +442,9 @@ class _CustomersScreenState extends State<CustomersScreen> {
                         children: [
                           const Icon(Icons.call_outlined, size: 14, color: AppConstants.slate500),
                           const SizedBox(width: 4),
-                          Text(customer.phone!, style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AppConstants.slate700)),
+                          Flexible(
+                            child: Text(customer.phone!, style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AppConstants.slate700), maxLines: 1, overflow: TextOverflow.ellipsis),
+                          ),
                         ],
                       ),
                     if (customer.email != null && customer.email!.isNotEmpty)
@@ -405,7 +453,9 @@ class _CustomersScreenState extends State<CustomersScreen> {
                         children: [
                           const Icon(Icons.email_outlined, size: 14, color: AppConstants.slate500),
                           const SizedBox(width: 4),
-                          Text(customer.email!, style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AppConstants.slate700)),
+                          Flexible(
+                            child: Text(customer.email!, style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AppConstants.slate700), maxLines: 1, overflow: TextOverflow.ellipsis),
+                          ),
                         ],
                       ),
                   ],
