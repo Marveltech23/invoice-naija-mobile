@@ -1,8 +1,15 @@
 import 'package:flutter/material.dart';
 import '../core/constants.dart';
+import '../models/admin_message.dart';
+import '../services/admin_messages_service.dart';
+import '../services/local_cache_service.dart';
+import '../services/notification_service.dart';
+import '../services/supabase_service.dart';
 import '../services/workspace_service.dart';
+import '../widgets/admin_alert_banner_overlay.dart';
 import 'dashboard_screen.dart';
 import 'invoices_screen.dart';
+import 'messages_screen.dart';
 import 'quotations_screen.dart';
 import 'expenses_screen.dart';
 import 'profile_screen.dart';
@@ -15,20 +22,98 @@ class MainNavigationScreen extends StatefulWidget {
   State<MainNavigationScreen> createState() => _MainNavigationScreenState();
 }
 
-class _MainNavigationScreenState extends State<MainNavigationScreen> {
+class _MainNavigationScreenState extends State<MainNavigationScreen>
+    with WidgetsBindingObserver {
+  static const Duration _adminAlertSyncCooldown = Duration(seconds: 15);
+
   late int _currentIndex;
   late final Set<int> _visitedTabs;
   late final List<Widget?> _screens;
+  DateTime? _lastAdminAlertSyncAt;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    InvoiceNotificationService.tappedPayload.addListener(_onAdminNotificationTapped);
+
     _currentIndex = widget.initialIndex;
     _visitedTabs = {widget.initialIndex};
     _screens = List<Widget?>.filled(5, null);
     _screens[widget.initialIndex] = _buildTab(widget.initialIndex);
+
+    // Hydrate unread admin alert badge immediately from local cache
+    final cachedMessages = LocalCacheService.getCachedAdminMessages();
+    AdminMessagesService.unreadCountNotifier.value =
+        cachedMessages.where((m) => !m.isRead).length;
+
     // Automatically accept any pending team invite for this logged-in user on app launch
     WorkspaceService.autoAcceptPendingInvites().catchError((_) => false);
+
+    // Check for new admin alert notifications right on app launch
+    _syncAdminAlerts(forceRefresh: true);
+
+    // Handle cold-start tap on an admin alert notification
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _onAdminNotificationTapped();
+    });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    InvoiceNotificationService.tappedPayload.removeListener(_onAdminNotificationTapped);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      final elapsed = _lastAdminAlertSyncAt == null
+          ? _adminAlertSyncCooldown
+          : DateTime.now().difference(_lastAdminAlertSyncAt!);
+      if (elapsed >= _adminAlertSyncCooldown) {
+        _syncAdminAlerts(forceRefresh: true);
+      }
+    }
+  }
+
+  Future<void> _syncAdminAlerts({bool forceRefresh = false}) async {
+    final userId = SupabaseService.currentUser?.id ?? '';
+    if (userId.isEmpty) return;
+    _lastAdminAlertSyncAt = DateTime.now();
+    try {
+      final profile = LocalCacheService.getCachedUserProfile(expectedUserId: userId);
+      await AdminMessagesService.syncAndNotifyNewMessages(
+        profile: profile,
+        forceRefresh: forceRefresh,
+      );
+    } catch (_) {}
+  }
+
+  void _onAdminNotificationTapped() {
+    final payload = InvoiceNotificationService.tappedPayload.value;
+    final adminMsgId = InvoiceNotificationService.parseAdminMessagePayload(payload);
+    if (adminMsgId == null) return;
+    InvoiceNotificationService.tappedPayload.value = null;
+    if (!mounted) return;
+
+    final userId = SupabaseService.currentUser?.id ?? '';
+    final profile = LocalCacheService.getCachedUserProfile(expectedUserId: userId);
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => MessagesScreen(
+          initialMessageId: adminMsgId,
+          profile: profile,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openAlertMessage(AdminMessage msg) async {
+    AdminMessagesService.dismissAlertBanner();
+    if (!mounted) return;
+    await showAdminMessageReaderSheet(context, msg);
   }
 
   Widget _buildTab(int index) {
@@ -64,12 +149,31 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: IndexedStack(
-        index: _currentIndex,
-        children: List<Widget>.generate(
-          _screens.length,
-          (i) => _screens[i] ?? const SizedBox.shrink(),
-        ),
+      body: Stack(
+        children: [
+          IndexedStack(
+            index: _currentIndex,
+            children: List<Widget>.generate(
+              _screens.length,
+              (i) => _screens[i] ?? const SizedBox.shrink(),
+            ),
+          ),
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: ValueListenableBuilder<AdminMessage?>(
+              valueListenable: AdminMessagesService.latestAlertBanner,
+              builder: (context, alertMsg, _) {
+                return AdminAlertBannerOverlay(
+                  message: alertMsg,
+                  onTapRead: _openAlertMessage,
+                  onDismiss: AdminMessagesService.dismissAlertBanner,
+                );
+              },
+            ),
+          ),
+        ],
       ),
       bottomNavigationBar: Container(
         decoration: BoxDecoration(

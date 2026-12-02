@@ -6,7 +6,6 @@ import '../models/expense.dart';
 import '../models/invoice.dart';
 import '../models/quotation.dart';
 import '../models/receipt.dart';
-import '../models/admin_message.dart';
 import '../models/user_profile.dart';
 import '../models/workspace_team.dart';
 import '../services/supabase_service.dart';
@@ -70,28 +69,10 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
   List<Receipt> _receipts = [];
   List<Customer> _customers = [];
   List<Expense> _expenses = [];
-  List<AdminMessage> _adminMessages = [];
-  final Set<String> _dismissedAnnouncementIds = <String>{};
   bool _isLoading = true;
   bool _isReconciliationOpen = false;
   bool _permissionsRequested = false;
   ReconciliationCheckResult? _reconciliationStatus;
-
-  int get _unreadAdminMessageCount =>
-      _adminMessages.where((m) => !m.isRead).length;
-
-  AdminMessage? get _bannerAdminMessage {
-    final unread = _adminMessages
-        .where((m) => !m.isRead && !_dismissedAnnouncementIds.contains(m.id))
-        .toList();
-    if (unread.isEmpty) return null;
-    for (final m in unread) {
-      if (m.category == 'urgent' || m.category == 'maintenance') {
-        return m;
-      }
-    }
-    return unread.first;
-  }
 
   // Multi-currency filter ('ALL' or ISO currency code like 'NGN', 'USD', 'GBP')
   String _selectedCurrency = 'ALL';
@@ -209,7 +190,9 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
       _receipts = LocalCacheService.getCachedReceipts();
       _customers = LocalCacheService.getCachedCustomers();
       _expenses = LocalCacheService.getCachedExpenses();
-      _adminMessages = LocalCacheService.getCachedAdminMessages();
+      final cachedMsgs = LocalCacheService.getCachedAdminMessages();
+      AdminMessagesService.unreadCountNotifier.value =
+          cachedMsgs.where((m) => !m.isRead).length;
       _recomputeMetrics();
     }
     final hasCachedData = _profile != null || _invoices.isNotEmpty;
@@ -263,15 +246,12 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
   void _onNotificationTapped() {
     final payload = InvoiceNotificationService.tappedPayload.value;
     if (payload == null) return;
-    InvoiceNotificationService.tappedPayload.value = null;
-    if (!mounted) return;
-
-    final adminMsgId = InvoiceNotificationService.parseAdminMessagePayload(payload);
-    if (adminMsgId != null) {
-      _openMessagesScreen(initialMessageId: adminMsgId);
+    // Admin alert notifications are handled globally in MainNavigationScreen
+    if (InvoiceNotificationService.parseAdminMessagePayload(payload) != null) {
       return;
     }
-
+    InvoiceNotificationService.tappedPayload.value = null;
+    if (!mounted) return;
     _openReconciliationFlow(forceOverride: false);
   }
 
@@ -284,24 +264,6 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
           profile: _profile,
         ),
       ),
-    );
-    if (!mounted) return;
-    final updated = LocalCacheService.getCachedAdminMessages();
-    setState(() => _adminMessages = updated);
-  }
-
-  Future<void> _openBannerAdminMessage(AdminMessage msg) async {
-    await showAdminMessageReaderSheet(
-      context,
-      msg,
-      onMarkedRead: () {
-        if (!mounted) return;
-        setState(() {
-          _adminMessages = _adminMessages
-              .map((m) => m.id == msg.id ? m.copyWith(isRead: true) : m)
-              .toList();
-        });
-      },
     );
   }
 
@@ -381,15 +343,12 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
       userId: userId,
     );
 
-    // Sync Admin Broadcast & Direct Messages and notify phone tray for any brand-new unread notice
+    // Sync Admin Broadcast & Direct Messages and notify phone tray + heads-up alert for any new unread alert
     try {
-      final msgs = await AdminMessagesService.syncAndNotifyNewMessages(
+      await AdminMessagesService.syncAndNotifyNewMessages(
         profile: profile ?? _profile,
         forceRefresh: forceRefreshMessages,
       );
-      if (mounted) {
-        setState(() => _adminMessages = msgs);
-      }
     } catch (_) {}
 
     if (!mounted) return;
@@ -609,51 +568,56 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
           ],
         ),
         actions: [
-          // Admin Messages & Announcements Inbox Button
-          Stack(
-            clipBehavior: Clip.none,
-            children: [
-              IconButton(
-                constraints: const BoxConstraints(minWidth: 38, minHeight: 38),
-                padding: EdgeInsets.zero,
-                icon: Icon(
-                  _unreadAdminMessageCount > 0
-                      ? Icons.campaign_rounded
-                      : Icons.campaign_outlined,
-                  color: _unreadAdminMessageCount > 0
-                      ? AppConstants.primaryDark
-                      : AppConstants.slate700,
-                ),
-                tooltip: 'Messages & Updates',
-                onPressed: () => _openMessagesScreen(),
-              ),
-              if (_unreadAdminMessageCount > 0)
-                Positioned(
-                  right: 2,
-                  top: 4,
-                  child: IgnorePointer(
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                      constraints: const BoxConstraints(minWidth: 17, minHeight: 17),
-                      decoration: BoxDecoration(
-                        color: AppConstants.primary,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: Colors.white, width: 1.5),
-                      ),
-                      child: Center(
-                        child: Text(
-                          _unreadAdminMessageCount > 99 ? '99+' : '$_unreadAdminMessageCount',
-                          style: GoogleFonts.plusJakartaSans(
-                            fontSize: 9,
-                            fontWeight: FontWeight.w800,
-                            color: Colors.white,
+          // Admin Alert Notifications & Messages Inbox Button
+          ValueListenableBuilder<int>(
+            valueListenable: AdminMessagesService.unreadCountNotifier,
+            builder: (context, unreadCount, _) {
+              return Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  IconButton(
+                    constraints: const BoxConstraints(minWidth: 38, minHeight: 38),
+                    padding: EdgeInsets.zero,
+                    icon: Icon(
+                      unreadCount > 0
+                          ? Icons.campaign_rounded
+                          : Icons.campaign_outlined,
+                      color: unreadCount > 0
+                          ? AppConstants.primaryDark
+                          : AppConstants.slate700,
+                    ),
+                    tooltip: 'Alerts & Messages',
+                    onPressed: () => _openMessagesScreen(),
+                  ),
+                  if (unreadCount > 0)
+                    Positioned(
+                      right: 2,
+                      top: 4,
+                      child: IgnorePointer(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                          constraints: const BoxConstraints(minWidth: 17, minHeight: 17),
+                          decoration: BoxDecoration(
+                            color: AppConstants.primary,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: Colors.white, width: 1.5),
+                          ),
+                          child: Center(
+                            child: Text(
+                              unreadCount > 99 ? '99+' : '$unreadCount',
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 9,
+                                fontWeight: FontWeight.w800,
+                                color: Colors.white,
+                              ),
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                ),
-            ],
+                ],
+              );
+            },
           ),
           Stack(
             clipBehavior: Clip.none,
@@ -727,12 +691,6 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // 0. Unread Admin Announcement Banner (Tap to read full message)
-              if (_bannerAdminMessage != null) ...[
-                _buildAdminAnnouncementBanner(_bannerAdminMessage!),
-                const SizedBox(height: 14),
-              ],
-
               // 1. Upgrade / Renewal Banner: ONLY shown for Free Starter or when a paid plan has finished/expired.
               //    Completely hidden for active paid users (Business Workspace, Solo Pro, PAYG with units > 0, Admin).
               if (profile != null && profile.shouldShowUpgradeBanner) ...[
@@ -883,123 +841,6 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
           color: Colors.white,
           fontWeight: FontWeight.w800,
           fontSize: 18,
-        ),
-      ),
-    );
-  }
-
-  Widget _buildAdminAnnouncementBanner(AdminMessage msg) {
-    final visual = adminMessageVisualFor(msg.category);
-
-    return Material(
-      color: visual.bg,
-      borderRadius: BorderRadius.circular(14),
-      child: InkWell(
-        onTap: () => _openBannerAdminMessage(msg),
-        borderRadius: BorderRadius.circular(14),
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(12, 11, 8, 11),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: visual.border),
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.85),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Icon(visual.icon, size: 18, color: visual.fg),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: visual.fg,
-                            borderRadius: BorderRadius.circular(5),
-                          ),
-                          child: Text(
-                            msg.categoryLabel.toUpperCase(),
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 9,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 0.4,
-                              color: Colors.white,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: Text(
-                            formatAdminMessageTime(msg.createdAt),
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w600,
-                              color: AppConstants.slate500,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      msg.title,
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w800,
-                        color: AppConstants.slate900,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      msg.body,
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 12,
-                        color: AppConstants.slate600,
-                        height: 1.35,
-                      ),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: 5),
-                    Text(
-                      'Tap to read message →',
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w800,
-                        color: visual.fg,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              IconButton(
-                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                padding: EdgeInsets.zero,
-                icon: const Icon(Icons.close_rounded, size: 18, color: AppConstants.slate500),
-                tooltip: 'Dismiss',
-                onPressed: () {
-                  setState(() => _dismissedAnnouncementIds.add(msg.id));
-                },
-              ),
-            ],
-          ),
         ),
       ),
     );

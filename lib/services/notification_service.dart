@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest_all.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
@@ -30,10 +31,10 @@ class InvoiceNotificationService {
   static const String _weeklyChannelDesc =
       'Weekly reminders to verify pending invoices and confirm paid vs unpaid records.';
 
-  static const String _adminChannelId = 'admin_announcements';
-  static const String _adminChannelName = 'Announcements & Messages';
+  static const String _adminChannelId = 'admin_alert_notifications';
+  static const String _adminChannelName = 'Admin Alert Notifications';
   static const String _adminChannelDesc =
-      'Important updates, new features, offers, and direct messages from InvoiceNaija.';
+      'High-priority alert notifications, updates, and direct messages from InvoiceNaija.';
 
   static const String adminMessagePayloadPrefix = 'admin_message:';
 
@@ -85,6 +86,25 @@ class InvoiceNotificationService {
           }
         },
       );
+
+      // Ensure high-priority Android heads-up alert channel is registered upfront
+      try {
+        final android = _plugin.resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin>();
+        await android?.createNotificationChannel(
+          const AndroidNotificationChannel(
+            _adminChannelId,
+            _adminChannelName,
+            description: _adminChannelDesc,
+            importance: Importance.max,
+            playSound: true,
+            enableVibration: true,
+            enableLights: true,
+            ledColor: AppConstants.primary,
+            showBadge: true,
+          ),
+        );
+      } catch (_) {}
 
       // Check if the app was launched cold by tapping a notification
       final launchDetails = await _plugin.getNotificationAppLaunchDetails();
@@ -193,6 +213,8 @@ class InvoiceNotificationService {
   static NotificationDetails _adminMessageNotificationDetails({
     required String bigText,
     String? title,
+    String? categoryLabel,
+    bool isUrgent = false,
   }) {
     return NotificationDetails(
       android: AndroidNotificationDetails(
@@ -200,31 +222,50 @@ class InvoiceNotificationService {
         _adminChannelName,
         channelDescription: _adminChannelDesc,
         importance: Importance.max,
-        priority: Priority.high,
+        priority: Priority.max,
+        playSound: true,
+        enableVibration: true,
+        enableLights: true,
+        ledColor: isUrgent ? const Color(0xFFDC2626) : AppConstants.primary,
+        ledOnMs: 700,
+        ledOffMs: 500,
+        autoCancel: true,
+        channelShowBadge: true,
+        visibility: NotificationVisibility.public,
+        category: AndroidNotificationCategory.message,
+        ticker: title ?? AppConstants.appName,
+        subText: categoryLabel ?? 'Alert',
         icon: '@drawable/ic_stat_invoice',
-        color: AppConstants.primary,
+        color: isUrgent ? const Color(0xFFDC2626) : AppConstants.primary,
         styleInformation: BigTextStyleInformation(
           bigText,
           contentTitle: title,
           summaryText: AppConstants.appName,
         ),
       ),
-      iOS: const DarwinNotificationDetails(
+      iOS: DarwinNotificationDetails(
         presentAlert: true,
+        presentBanner: true,
+        presentList: true,
         presentBadge: true,
         presentSound: true,
+        subtitle: categoryLabel,
+        interruptionLevel: isUrgent
+            ? InterruptionLevel.timeSensitive
+            : InterruptionLevel.active,
       ),
     );
   }
 
-  /// Displays a tappable native Android/iOS notification tray alert for an admin broadcast
-  /// or direct message. Tapping it sets `tappedPayload` to `admin_message:<messageId>`,
-  /// allowing the app to open and display the full message immediately.
+  /// Displays a tappable native Android/iOS heads-up alert notification for an admin
+  /// broadcast or direct message. Tapping it sets `tappedPayload` to
+  /// `admin_message:<messageId>`, opening the full message immediately.
   static Future<bool> showAdminMessageNotification({
     required String messageId,
     required String title,
     required String body,
     String? categoryLabel,
+    String? category,
   }) async {
     if (messageId.trim().isEmpty) return false;
     if (!LocalCacheService.getNotificationsEnabled()) return false;
@@ -232,6 +273,7 @@ class InvoiceNotificationService {
     if (!_initialized) return false;
 
     final notifId = _adminMessageBaseId + (messageId.hashCode.abs() % 5000);
+    final isUrgent = (category ?? '').toLowerCase() == 'urgent';
     final displayTitle = (categoryLabel != null &&
             categoryLabel.isNotEmpty &&
             categoryLabel != 'Announcement')
@@ -246,6 +288,8 @@ class InvoiceNotificationService {
         notificationDetails: _adminMessageNotificationDetails(
           bigText: body,
           title: displayTitle,
+          categoryLabel: categoryLabel,
+          isUrgent: isUrgent,
         ),
         payload: '$adminMessagePayloadPrefix$messageId',
       );

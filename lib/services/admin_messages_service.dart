@@ -23,11 +23,29 @@ class AdminMessagesService {
   static DateTime? _memFetchedAt;
   static Future<List<AdminMessage>>? _inFlight;
 
+  /// Emits the newest unseen unread admin message so the app can drop down a
+  /// native-style heads-up alert notification banner across any active tab.
+  static final ValueNotifier<AdminMessage?> latestAlertBanner =
+      ValueNotifier<AdminMessage?>(null);
+
+  /// Live unread count synced across Dashboard AppBar badge & Messages Inbox.
+  static final ValueNotifier<int> unreadCountNotifier = ValueNotifier<int>(0);
+
+  static void _publishUnreadCount(List<AdminMessage> messages) {
+    unreadCountNotifier.value = messages.where((m) => !m.isRead).length;
+  }
+
+  static void dismissAlertBanner() {
+    latestAlertBanner.value = null;
+  }
+
   static void clearMemoryCache() {
     _cacheOwnerUserId = null;
     _memMessages = null;
     _memFetchedAt = null;
     _inFlight = null;
+    latestAlertBanner.value = null;
+    unreadCountNotifier.value = 0;
   }
 
   static bool _isFresh(DateTime? ts) =>
@@ -138,6 +156,7 @@ class AdminMessagesService {
 
         _memMessages = list;
         _memFetchedAt = DateTime.now();
+        _publishUnreadCount(list);
         await LocalCacheService.saveAdminMessages(list);
         return list;
       } catch (e) {
@@ -189,8 +208,12 @@ class AdminMessagesService {
           title: msg.title,
           body: msg.body,
           categoryLabel: msg.categoryLabel,
+          category: msg.category,
         );
       }
+
+      // Drop down an immediate heads-up in-app alert banner for the newest alert
+      latestAlertBanner.value = newUnread.first;
 
       // Mark all currently visible unseen messages as notified so older items
       // don't flood the notification tray on subsequent syncs (they remain unread in Inbox).
@@ -235,6 +258,7 @@ class AdminMessagesService {
       _memMessages = _memMessages!
           .map((m) => m.id == messageId ? m.copyWith(isRead: true) : m)
           .toList();
+      _publishUnreadCount(_memMessages!);
       await LocalCacheService.saveAdminMessages(_memMessages!);
     } else {
       final cached = LocalCacheService.getCachedAdminMessages();
@@ -242,8 +266,12 @@ class AdminMessagesService {
         final updated = cached
             .map((m) => m.id == messageId ? m.copyWith(isRead: true) : m)
             .toList();
+        _publishUnreadCount(updated);
         await LocalCacheService.saveAdminMessages(updated);
       }
+    }
+    if (latestAlertBanner.value?.id == messageId) {
+      latestAlertBanner.value = null;
     }
 
     try {
@@ -270,6 +298,7 @@ class AdminMessagesService {
       _memMessages = _memMessages!
           .map((m) => ids.contains(m.id) ? m.copyWith(isRead: true) : m)
           .toList();
+      _publishUnreadCount(_memMessages!);
       await LocalCacheService.saveAdminMessages(_memMessages!);
     } else {
       final cached = LocalCacheService.getCachedAdminMessages();
@@ -277,8 +306,13 @@ class AdminMessagesService {
         final updated = cached
             .map((m) => ids.contains(m.id) ? m.copyWith(isRead: true) : m)
             .toList();
+        _publishUnreadCount(updated);
         await LocalCacheService.saveAdminMessages(updated);
       }
+    }
+    if (latestAlertBanner.value != null &&
+        ids.contains(latestAlertBanner.value!.id)) {
+      latestAlertBanner.value = null;
     }
 
     try {

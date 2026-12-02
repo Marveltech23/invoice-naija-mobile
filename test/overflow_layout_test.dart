@@ -30,6 +30,7 @@ import 'package:invoicenaija_mobile/screens/receipts_screen.dart';
 import 'package:invoicenaija_mobile/screens/signup_screen.dart';
 import 'package:invoicenaija_mobile/screens/team_workspace_screen.dart';
 import 'package:invoicenaija_mobile/services/local_cache_service.dart';
+import 'package:invoicenaija_mobile/widgets/admin_alert_banner_overlay.dart';
 import 'package:invoicenaija_mobile/widgets/plan_upgrade_dialog.dart';
 
 void main() {
@@ -392,6 +393,29 @@ void main() {
       'ProfileScreen': () => const ProfileScreen(),
       'TeamWorkspaceScreen': () => const TeamWorkspaceScreen(),
       'MessagesScreen': () => MessagesScreen(profile: stressProfile),
+      'AdminAlertBannerOverlay': () => Scaffold(
+            body: Stack(
+              children: [
+                const SizedBox.expand(),
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  child: AdminAlertBannerOverlay(
+                    message: AdminMessage(
+                      id: 'msg-banner-stress',
+                      title: 'Urgent Platform Alert: Multi-Currency Receipts Now Live!',
+                      body: 'Open your app to check USD, GBP, and NGN totals cleanly across all records.',
+                      category: 'urgent',
+                      createdAt: DateTime.now(),
+                    ),
+                    onTapRead: (_) {},
+                    onDismiss: () {},
+                  ),
+                ),
+              ],
+            ),
+          ),
       'PendingReconciliationScreen': () => PendingReconciliationScreen(
             invoicesToReview: [stressOverdueInvoice],
             isForced: false,
