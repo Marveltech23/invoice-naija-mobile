@@ -366,13 +366,18 @@ class SupabaseService {
     String newStatus, {
     double? totalAmount,
   }) async {
-    final isPaid = newStatus.toLowerCase() == 'paid';
+    final normalized = newStatus.toLowerCase();
+    final isPaid = normalized == 'paid';
+    final isClosedUnpaid = normalized == 'cancelled' || normalized == 'written_off';
     final payload = <String, dynamic>{
-      'status': newStatus,
+      'status': normalized,
       'updated_at': DateTime.now().toIso8601String(),
     };
 
-    if (totalAmount != null) {
+    if (isClosedUnpaid) {
+      // Closed unpaid invoices (cancelled / written_off) have 0 active balance due
+      payload['balance_due'] = 0.0;
+    } else if (totalAmount != null) {
       payload['amount_paid'] = isPaid ? totalAmount : 0.0;
       payload['balance_due'] = isPaid ? 0.0 : totalAmount;
     } else if (isPaid) {
@@ -399,10 +404,10 @@ class SupabaseService {
         vatEnabled: old.vatEnabled,
         vatAmount: old.vatAmount,
         totalAmount: old.totalAmount,
-        amountPaid: isPaid ? effectiveTotal : 0.0,
-        balanceDue: isPaid ? 0.0 : effectiveTotal,
+        amountPaid: isClosedUnpaid ? old.amountPaid : (isPaid ? effectiveTotal : 0.0),
+        balanceDue: (isPaid || isClosedUnpaid) ? 0.0 : effectiveTotal,
         currency: old.currency,
-        status: newStatus,
+        status: normalized,
         dueDate: old.dueDate,
         createdAt: old.createdAt,
         bankName: old.bankName,
@@ -722,6 +727,42 @@ class SupabaseService {
     LocalCacheService.saveQuotations(cachedQuotes);
 
     return updatedQuotation;
+  }
+
+  static Future<void> updateQuotationStatus(String quotationId, String newStatus) async {
+    final normalized = newStatus.toLowerCase();
+    await client.from('quotations').update({
+      'status': normalized,
+      'updated_at': DateTime.now().toIso8601String(),
+    }).eq('id', quotationId);
+
+    final cached = LocalCacheService.getCachedQuotations();
+    final idx = cached.indexWhere((q) => q.id == quotationId);
+    if (idx != -1) {
+      final old = cached[idx];
+      cached[idx] = Quotation(
+        id: old.id,
+        quotationNumber: old.quotationNumber,
+        customerName: old.customerName,
+        customerId: old.customerId,
+        customerPhone: old.customerPhone,
+        customerAddress: old.customerAddress,
+        items: old.items,
+        subTotal: old.subTotal,
+        vatEnabled: old.vatEnabled,
+        vatAmount: old.vatAmount,
+        totalAmount: old.totalAmount,
+        currency: old.currency,
+        validUntil: old.validUntil,
+        notes: old.notes,
+        status: normalized,
+        convertedInvoiceId: old.convertedInvoiceId,
+        createdAt: old.createdAt,
+        userId: old.userId,
+        businessProfileId: old.businessProfileId,
+      );
+      await LocalCacheService.saveQuotations(cached);
+    }
   }
 
   static Future<void> deleteQuotation(String quotationId) async {

@@ -45,9 +45,27 @@ class Quotation {
     this.businessProfileId,
   });
 
-  bool get isConverted => status == 'converted' || convertedInvoiceId != null;
-  bool get isSent => status == 'sent';
-  bool get isAccepted => status == 'accepted';
+  bool get isConverted => status.toLowerCase() == 'converted' || convertedInvoiceId != null;
+  bool get isSent => status.toLowerCase() == 'sent';
+  bool get isAccepted => status.toLowerCase() == 'accepted';
+  bool get isRejected => status.toLowerCase() == 'rejected' || status.toLowerCase() == 'declined';
+  bool get isExpired {
+    if (isConverted || isAccepted || isRejected) return false;
+    if (status.toLowerCase() == 'expired') return true;
+    if (validUntil == null) return false;
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final expiry = DateTime(validUntil!.year, validUntil!.month, validUntil!.day);
+    return expiry.isBefore(today);
+  }
+
+  String get effectiveStatus {
+    if (isConverted) return 'converted';
+    if (isRejected) return 'rejected';
+    if (isAccepted) return 'accepted';
+    if (isExpired) return 'expired';
+    return status.toLowerCase();
+  }
 
   // Cost and profit analysis
   String get currencySymbol => AppConstants.getCurrencySymbol(currency);

@@ -50,8 +50,10 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
     return _invoices.where((inv) {
       // Status filter
       if (_statusFilter == 'paid' && !inv.isPaid) return false;
-      if (_statusFilter == 'pending' && !inv.isPending) return false;
+      if (_statusFilter == 'pending' && !inv.isOpenUnpaid) return false;
       if (_statusFilter == 'overdue' && !inv.isOverdue) return false;
+      if (_statusFilter == 'cancelled' && !inv.isCancelled) return false;
+      if (_statusFilter == 'written_off' && !inv.isWrittenOff) return false;
 
       // Search query
       if (_searchQuery.trim().isNotEmpty) {
@@ -154,9 +156,13 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
                               const SizedBox(width: 8),
                               _buildFilterChip('paid', 'Paid (${_invoices.where((i) => i.isPaid).length})'),
                               const SizedBox(width: 8),
-                              _buildFilterChip('pending', 'Pending (${_invoices.where((i) => i.isPending).length})'),
+                              _buildFilterChip('pending', 'Pending (${_invoices.where((i) => i.isOpenUnpaid).length})'),
                               const SizedBox(width: 8),
                               _buildFilterChip('overdue', 'Overdue (${_invoices.where((i) => i.isOverdue).length})'),
+                              const SizedBox(width: 8),
+                              _buildFilterChip('cancelled', 'Cancelled (${_invoices.where((i) => i.isCancelled).length})'),
+                              const SizedBox(width: 8),
+                              _buildFilterChip('written_off', 'Bad Debt (${_invoices.where((i) => i.isWrittenOff).length})'),
                             ],
                           ),
                         ),
@@ -253,10 +259,23 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
     Color statusBg;
     String statusLabel = inv.status.toUpperCase();
 
+    IconData statusIcon = Icons.schedule_rounded;
+
     if (inv.isPaid) {
       statusColor = AppConstants.primary;
       statusBg = const Color(0xFFDCFCE7);
       statusLabel = 'PAID';
+      statusIcon = Icons.check_circle_rounded;
+    } else if (inv.isCancelled) {
+      statusColor = AppConstants.slate600;
+      statusBg = AppConstants.slate200;
+      statusLabel = 'CANCELLED';
+      statusIcon = Icons.block_rounded;
+    } else if (inv.isWrittenOff) {
+      statusColor = const Color(0xFFBE123C);
+      statusBg = const Color(0xFFFFE4E6);
+      statusLabel = 'BAD DEBT';
+      statusIcon = Icons.warning_amber_rounded;
     } else if (inv.isOverdue) {
       statusColor = AppConstants.errorRed;
       statusBg = const Color(0xFFFEE2E2);
@@ -305,7 +324,7 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Icon(
-                    inv.isPaid ? Icons.check_circle_rounded : Icons.schedule_rounded,
+                    statusIcon,
                     color: statusColor,
                     size: 22,
                   ),

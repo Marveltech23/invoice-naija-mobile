@@ -45,9 +45,15 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
     }
   }
 
-  double get _totalBilled => _customerInvoices.fold(0.0, (acc, inv) => acc + inv.totalAmount);
-  double get _totalPaid => _customerInvoices.where((inv) => inv.isPaid).fold(0.0, (acc, inv) => acc + inv.totalAmount);
-  double get _balanceDue => _totalBilled - _totalPaid;
+  double get _totalBilled => _customerInvoices
+      .where((inv) => !inv.isCancelled)
+      .fold(0.0, (acc, inv) => acc + inv.totalAmount);
+  double get _balanceDue => _customerInvoices
+      .where((inv) => inv.isOpenUnpaid)
+      .fold(0.0, (acc, inv) => acc + (inv.balanceDue > 0 ? inv.balanceDue : inv.totalAmount - inv.amountPaid));
+  List<Invoice> get _writtenOffInvoices => _customerInvoices.where((inv) => inv.isWrittenOff).toList();
+  List<Invoice> get _overdueInvoices => _customerInvoices.where((inv) => inv.isOverdue).toList();
+  double get _writtenOffTotal => _writtenOffInvoices.fold(0.0, (acc, inv) => acc + (inv.totalAmount - inv.amountPaid));
 
   @override
   Widget build(BuildContext context) {
@@ -216,6 +222,58 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
 
           const SizedBox(height: 16),
 
+          if (_writtenOffInvoices.isNotEmpty || _overdueInvoices.isNotEmpty) ...[
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: _writtenOffInvoices.isNotEmpty ? const Color(0xFFFFF1F2) : const Color(0xFFFFFBEB),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: _writtenOffInvoices.isNotEmpty ? const Color(0xFFFECDD3) : const Color(0xFFFDE68A),
+                ),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    Icons.warning_amber_rounded,
+                    size: 20,
+                    color: _writtenOffInvoices.isNotEmpty ? const Color(0xFFBE123C) : const Color(0xFFB45309),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _writtenOffInvoices.isNotEmpty
+                              ? 'Payment Risk Alert: ${_writtenOffInvoices.length} Bad Debt Invoice${_writtenOffInvoices.length > 1 ? 's' : ''} (${AppConstants.formatNaira(_writtenOffTotal)})'
+                              : 'Overdue Notice: ${_overdueInvoices.length} Overdue Invoice${_overdueInvoices.length > 1 ? 's' : ''}',
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w800,
+                            color: _writtenOffInvoices.isNotEmpty ? const Color(0xFF9F1239) : const Color(0xFF92400E),
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          _writtenOffInvoices.isNotEmpty
+                              ? 'Consider requiring upfront deposit or full payment before delivering new work.'
+                              : 'Follow up on overdue invoices before extending further credit.',
+                          style: GoogleFonts.plusJakartaSans(
+                            fontSize: 11,
+                            color: _writtenOffInvoices.isNotEmpty ? const Color(0xFFBE123C) : const Color(0xFFB45309),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+          ],
+
           // Billing Metrics
           Row(
             children: [
@@ -379,11 +437,25 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
                       children: [
                         Text(inv.formatAmount(inv.totalAmount), style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w900, fontSize: 14)),
                         Text(
-                          inv.isPaid ? 'PAID' : 'PENDING',
+                          inv.isPaid
+                              ? 'PAID'
+                              : inv.isCancelled
+                                  ? 'CANCELLED'
+                                  : inv.isWrittenOff
+                                      ? 'BAD DEBT'
+                                      : inv.isOverdue
+                                          ? 'OVERDUE'
+                                          : 'PENDING',
                           style: TextStyle(
                             fontSize: 10,
                             fontWeight: FontWeight.bold,
-                            color: inv.isPaid ? AppConstants.primaryDark : const Color(0xFFB45309),
+                            color: inv.isPaid
+                                ? AppConstants.primaryDark
+                                : inv.isCancelled
+                                    ? AppConstants.slate600
+                                    : inv.isWrittenOff || inv.isOverdue
+                                        ? const Color(0xFFBE123C)
+                                        : const Color(0xFFB45309),
                           ),
                         ),
                       ],

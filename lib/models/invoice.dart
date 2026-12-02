@@ -98,10 +98,15 @@ class Invoice {
   });
 
   bool get isPaid => status.toLowerCase() == 'paid';
+  bool get isCancelled => status.toLowerCase() == 'cancelled';
+  bool get isWrittenOff => status.toLowerCase() == 'written_off';
+  bool get isClosedUnpaid => isCancelled || isWrittenOff;
   bool get isPending => status.toLowerCase() == 'pending';
+  bool get isOpenUnpaid => !isPaid && !isClosedUnpaid && status.toLowerCase() != 'draft';
   bool get isOverdue =>
-      status.toLowerCase() == 'overdue' ||
-      (dueDate != null && dueDate!.isBefore(DateTime.now()) && !isPaid);
+      isOpenUnpaid &&
+      (status.toLowerCase() == 'overdue' ||
+          (dueDate != null && dueDate!.isBefore(DateTime.now())));
 
   // Financial analysis helpers
   String get currencySymbol => AppConstants.getCurrencySymbol(currency);

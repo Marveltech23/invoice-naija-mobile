@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:share_plus/share_plus.dart';
 import '../core/constants.dart';
 import '../models/customer.dart';
 import '../models/invoice.dart';
@@ -320,8 +321,7 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
     }
   }
 
-  Future<void> _toggleStatus() async {
-    final newStatus = _invoice.status.toLowerCase() == 'paid' ? 'pending' : 'paid';
+  Future<void> _setStatus(String newStatus) async {
     await SupabaseService.updateInvoiceStatus(
       _invoice.id,
       newStatus,
@@ -334,6 +334,9 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
         userId: userId,
       );
     }
+    final isPaid = newStatus == 'paid';
+    final isClosed = newStatus == 'cancelled' || newStatus == 'written_off';
+    if (!mounted) return;
     setState(() {
       _invoice = Invoice(
         id: _invoice.id,
@@ -347,8 +350,9 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
         vatEnabled: _invoice.vatEnabled,
         vatAmount: _invoice.vatAmount,
         totalAmount: _invoice.totalAmount,
-        amountPaid: newStatus == 'paid' ? _invoice.totalAmount : 0.0,
-        balanceDue: newStatus == 'paid' ? 0.0 : _invoice.totalAmount,
+        amountPaid: isClosed ? _invoice.amountPaid : (isPaid ? _invoice.totalAmount : 0.0),
+        balanceDue: (isPaid || isClosed) ? 0.0 : _invoice.totalAmount,
+        currency: _invoice.currency,
         status: newStatus,
         dueDate: _invoice.dueDate,
         createdAt: _invoice.createdAt,
@@ -363,6 +367,175 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
         businessProfileId: _invoice.businessProfileId,
       );
     });
+  }
+
+  Future<void> _toggleStatus() async {
+    final newStatus = _invoice.isPaid || _invoice.isClosedUnpaid ? 'pending' : 'paid';
+    await _setStatus(newStatus);
+  }
+
+  Future<void> _sendPaymentReminder() async {
+    final bizName = _profile?.businessName ?? _invoice.businessNameSnapshot ?? 'our business';
+    final amt = _invoice.formatAmount(
+      _invoice.balanceDue > 0 ? _invoice.balanceDue : _invoice.totalAmount,
+    );
+    final dueText = _invoice.dueDate != null ? AppConstants.formatDate(_invoice.dueDate!) : 'recently';
+    final bankBlock = (_invoice.bankName != null && _invoice.accountNumber != null)
+        ? '\n\n*Payment Details:*\nBank: ${_invoice.bankName}\nAccount: ${_invoice.accountNumber}${_invoice.accountName != null ? '\nName: ${_invoice.accountName}' : ''}'
+        : '';
+
+    final msg = '''
+Hello ${_invoice.customerName},
+
+Friendly payment reminder for Invoice *${_invoice.invoiceNumber}* ($amt), due *$dueText*.
+
+Please let us know once payment has been made so we can issue your official receipt.$bankBlock
+
+Thank you!
+— $bizName
+''';
+
+    await SharePlus.instance.share(
+      ShareParams(
+        text: msg.trim(),
+        subject: 'Payment Reminder: ${_invoice.invoiceNumber}',
+      ),
+    );
+  }
+
+  Future<void> _openCloseUnpaidSheet() async {
+    final chosen = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Close Unpaid Invoice',
+              style: GoogleFonts.plusJakartaSans(
+                fontSize: 17,
+                fontWeight: FontWeight.w800,
+                color: AppConstants.slate900,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Keep sequential numbering intact without deleting. Choose what happened:',
+              style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AppConstants.slate500),
+            ),
+            const SizedBox(height: 16),
+            InkWell(
+              onTap: () => Navigator.of(ctx).pop('cancelled'),
+              borderRadius: BorderRadius.circular(14),
+              child: Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: AppConstants.slate50,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: AppConstants.slate200),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(Icons.block_rounded, color: AppConstants.slate700),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Cancel Invoice (Not Delivered)',
+                            style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w800, fontSize: 14, color: AppConstants.slate900),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Client did not proceed and no goods/work were delivered. Excludes from revenue, receivables & weekly checks.',
+                            style: GoogleFonts.plusJakartaSans(fontSize: 11, color: AppConstants.slate600),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            InkWell(
+              onTap: () => Navigator.of(ctx).pop('written_off'),
+              borderRadius: BorderRadius.circular(14),
+              child: Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFF1F2),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: const Color(0xFFFECDD3)),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(Icons.warning_amber_rounded, color: Color(0xFFBE123C)),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Write Off as Bad Debt (Client Ghosted)',
+                            style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w800, fontSize: 14, color: const Color(0xFF9F1239)),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Work/goods were delivered but payment is uncollectible. Removes from pending checks, flags customer CRM, and can be reopened if paid later.',
+                            style: GoogleFonts.plusJakartaSans(fontSize: 11, color: AppConstants.slate600),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (chosen == null || !mounted) return;
+    try {
+      await _setStatus(chosen);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              chosen == 'cancelled'
+                  ? 'Invoice marked as Cancelled (Void).'
+                  : 'Invoice written off as Bad Debt and cleared from pending checks.',
+            ),
+            backgroundColor: chosen == 'cancelled' ? AppConstants.slate800 : const Color(0xFFBE123C),
+          ),
+        );
+      }
+    } catch (e, st) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(NetworkErrorHelper.getFriendlyMessage(
+              e,
+              stackTrace: st,
+              context: 'close_unpaid_invoice',
+              fallbackMessage: 'Unable to update invoice status right now.',
+            )),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
   }
 
   @override
@@ -457,20 +630,62 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
                       child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                         decoration: BoxDecoration(
-                          color: isPaid ? Colors.green.shade50 : Colors.amber.shade50,
+                          color: isPaid
+                              ? Colors.green.shade50
+                              : _invoice.isCancelled
+                                  ? AppConstants.slate100
+                                  : _invoice.isWrittenOff
+                                      ? const Color(0xFFFFE4E6)
+                                      : Colors.amber.shade50,
                           borderRadius: BorderRadius.circular(20),
-                          border: Border.all(color: isPaid ? Colors.green.shade200 : Colors.amber.shade200),
+                          border: Border.all(
+                            color: isPaid
+                                ? Colors.green.shade200
+                                : _invoice.isCancelled
+                                    ? AppConstants.slate300
+                                    : _invoice.isWrittenOff
+                                        ? const Color(0xFFFECDD3)
+                                        : Colors.amber.shade200,
+                          ),
                         ),
                         child: Row(
                           children: [
-                            Icon(isPaid ? Icons.check_circle : Icons.schedule, size: 14, color: isPaid ? Colors.green.shade700 : Colors.amber.shade800),
+                            Icon(
+                              isPaid
+                                  ? Icons.check_circle
+                                  : _invoice.isCancelled
+                                      ? Icons.block
+                                      : _invoice.isWrittenOff
+                                          ? Icons.warning_amber_rounded
+                                          : Icons.schedule,
+                              size: 14,
+                              color: isPaid
+                                  ? Colors.green.shade700
+                                  : _invoice.isCancelled
+                                      ? AppConstants.slate700
+                                      : _invoice.isWrittenOff
+                                          ? const Color(0xFFBE123C)
+                                          : Colors.amber.shade800,
+                            ),
                             const SizedBox(width: 4),
                             Text(
-                              isPaid ? 'PAID (Tap to change)' : 'PENDING (Tap to Mark Paid)',
+                              isPaid
+                                  ? 'PAID (Tap to change)'
+                                  : _invoice.isCancelled
+                                      ? 'CANCELLED (Tap to Reopen)'
+                                      : _invoice.isWrittenOff
+                                          ? 'BAD DEBT (Tap to Reopen)'
+                                          : 'PENDING (Tap to Mark Paid)',
                               style: GoogleFonts.plusJakartaSans(
                                 fontSize: 10,
                                 fontWeight: FontWeight.w800,
-                                color: isPaid ? Colors.green.shade700 : Colors.amber.shade800,
+                                color: isPaid
+                                    ? Colors.green.shade700
+                                    : _invoice.isCancelled
+                                        ? AppConstants.slate700
+                                        : _invoice.isWrittenOff
+                                            ? const Color(0xFFBE123C)
+                                            : Colors.amber.shade800,
                               ),
                             ),
                           ],
@@ -559,32 +774,101 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
                   ],
                 ),
                 const SizedBox(height: 10),
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton.icon(
-                    onPressed: _isConvertingToReceipt ? null : _handleConvertToReceipt,
-                    icon: _isConvertingToReceipt
-                        ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                        : const Icon(Icons.receipt_long_rounded, size: 18, color: Colors.white),
-                    label: Text(
-                      _isConvertingToReceipt
-                          ? 'Generating Official Receipt...'
-                          : (_invoice.isPaid ? 'View Official Stamped Receipt' : 'Convert Invoice to Official Receipt'),
-                      style: GoogleFonts.plusJakartaSans(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 13,
-                        color: Colors.white,
+                if (!_invoice.isClosedUnpaid)
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton.icon(
+                      onPressed: _isConvertingToReceipt ? null : _handleConvertToReceipt,
+                      icon: _isConvertingToReceipt
+                          ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                          : const Icon(Icons.receipt_long_rounded, size: 18, color: Colors.white),
+                      label: Text(
+                        _isConvertingToReceipt
+                            ? 'Generating Official Receipt...'
+                            : (_invoice.isPaid ? 'View Official Stamped Receipt' : 'Convert Invoice to Official Receipt'),
+                        style: GoogleFonts.plusJakartaSans(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 13,
+                          color: Colors.white,
+                        ),
+                      ),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF7C3AED),
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        elevation: 0,
                       ),
                     ),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF7C3AED),
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                      elevation: 0,
+                  ),
+                if (_invoice.isOpenUnpaid) ...[
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: _sendPaymentReminder,
+                          icon: const Icon(Icons.notifications_active_outlined, size: 15, color: AppConstants.primaryDark),
+                          label: Text(
+                            'Remind Client',
+                            style: GoogleFonts.plusJakartaSans(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 12,
+                              color: AppConstants.primaryDark,
+                            ),
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(vertical: 10),
+                            side: const BorderSide(color: Color(0xFF86EFAC)),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: _openCloseUnpaidSheet,
+                          icon: const Icon(Icons.block_rounded, size: 15, color: Color(0xFFBE123C)),
+                          label: Text(
+                            'Cancel / Bad Debt',
+                            style: GoogleFonts.plusJakartaSans(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 12,
+                              color: const Color(0xFFBE123C),
+                            ),
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(vertical: 10),
+                            side: const BorderSide(color: Color(0xFFFECDD3)),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+                if (_invoice.isClosedUnpaid) ...[
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: _toggleStatus,
+                      icon: const Icon(Icons.refresh_rounded, size: 16, color: AppConstants.primaryDark),
+                      label: Text(
+                        'Reopen Invoice as Pending',
+                        style: GoogleFonts.plusJakartaSans(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 13,
+                          color: AppConstants.primaryDark,
+                        ),
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 11),
+                        side: const BorderSide(color: AppConstants.primary),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      ),
                     ),
                   ),
-                ),
+                ],
               ],
             ),
           ),

@@ -11,7 +11,7 @@ import '../services/supabase_service.dart';
 import '../widgets/network_error_dialog.dart';
 import 'invoice_detail_screen.dart';
 
-enum _InvoiceDecision { paid, stillPending }
+enum _InvoiceDecision { paid, stillPending, cancelled, writtenOff }
 
 class PendingReconciliationScreen extends StatefulWidget {
   final List<Invoice> invoicesToReview;
@@ -170,6 +170,7 @@ Thank you!
 
     try {
       final paidIds = <String>[];
+      final closedIds = <String>[];
       final pendingIds = <String>[];
 
       for (final inv in widget.invoicesToReview) {
@@ -181,6 +182,20 @@ Thank you!
             totalAmount: inv.totalAmount,
           );
           paidIds.add(inv.id);
+        } else if (decision == _InvoiceDecision.cancelled) {
+          await SupabaseService.updateInvoiceStatus(
+            inv.id,
+            'cancelled',
+            totalAmount: inv.totalAmount,
+          );
+          closedIds.add(inv.id);
+        } else if (decision == _InvoiceDecision.writtenOff) {
+          await SupabaseService.updateInvoiceStatus(
+            inv.id,
+            'written_off',
+            totalAmount: inv.totalAmount,
+          );
+          closedIds.add(inv.id);
         } else {
           if (_extendDueDateIds.contains(inv.id)) {
             final baseDate = (inv.dueDate != null && inv.dueDate!.isAfter(DateTime.now()))
@@ -200,13 +215,13 @@ Thank you!
         // Check whether all unpaid invoices were covered (weekly audit or manual full check)
         final cached = LocalCacheService.getCachedInvoices();
         final allUnpaidCovered = cached
-            .where((i) => !i.isPaid)
-            .every((i) => paidIds.contains(i.id) || pendingIds.contains(i.id));
+            .where((i) => i.isOpenUnpaid)
+            .every((i) => paidIds.contains(i.id) || closedIds.contains(i.id) || pendingIds.contains(i.id));
 
         await WeeklyReconciliationService.recordAuditCompletion(
           userId: userId,
           confirmedPendingIds: pendingIds,
-          markedPaidIds: paidIds,
+          markedPaidIds: [...paidIds, ...closedIds],
           markWeeklyCycleComplete: widget.isWeeklyAudit || allUnpaidCovered,
         );
 
@@ -220,6 +235,9 @@ Thank you!
         final summaryParts = <String>[];
         if (paidIds.isNotEmpty) {
           summaryParts.add('${paidIds.length} marked Paid');
+        }
+        if (closedIds.isNotEmpty) {
+          summaryParts.add('${closedIds.length} closed');
         }
         if (pendingIds.isNotEmpty) {
           summaryParts.add('${pendingIds.length} confirmed Pending');
@@ -630,6 +648,8 @@ Thank you!
     final decision = _decisions[invoice.id];
     final isMarkedPaid = decision == _InvoiceDecision.paid;
     final isMarkedPending = decision == _InvoiceDecision.stillPending;
+    final isMarkedCancelled = decision == _InvoiceDecision.cancelled;
+    final isMarkedWrittenOff = decision == _InvoiceDecision.writtenOff;
     final isExtended = _extendDueDateIds.contains(invoice.id);
     final badgeText = WeeklyReconciliationService.dueBadgeLabel(invoice);
     final displayAmount =
@@ -640,6 +660,10 @@ Thank you!
       borderColor = AppConstants.primary;
     } else if (isMarkedPending) {
       borderColor = const Color(0xFFF59E0B);
+    } else if (isMarkedCancelled) {
+      borderColor = AppConstants.slate600;
+    } else if (isMarkedWrittenOff) {
+      borderColor = const Color(0xFFBE123C);
     } else if (isUrgent) {
       borderColor = const Color(0xFFFCA5A5);
     }
@@ -897,6 +921,103 @@ Thank you!
                             color: isMarkedPending
                                 ? Colors.white
                                 : const Color(0xFFB45309),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 8),
+
+          // Ghosted / Unpaid Closure Options
+          Row(
+            children: [
+              Expanded(
+                child: InkWell(
+                  onTap: () {
+                    setState(() {
+                      _decisions[invoice.id] = _InvoiceDecision.cancelled;
+                      _extendDueDateIds.remove(invoice.id);
+                    });
+                  },
+                  borderRadius: BorderRadius.circular(8),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7),
+                    decoration: BoxDecoration(
+                      color: isMarkedCancelled ? AppConstants.slate700 : AppConstants.slate50,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: isMarkedCancelled ? AppConstants.slate700 : AppConstants.slate200,
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          Icons.block_rounded,
+                          size: 13,
+                          color: isMarkedCancelled ? Colors.white : AppConstants.slate600,
+                        ),
+                        const SizedBox(width: 4),
+                        Flexible(
+                          child: Text(
+                            'Cancel (Void)',
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: isMarkedCancelled ? Colors.white : AppConstants.slate600,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: InkWell(
+                  onTap: () {
+                    setState(() {
+                      _decisions[invoice.id] = _InvoiceDecision.writtenOff;
+                      _extendDueDateIds.remove(invoice.id);
+                    });
+                  },
+                  borderRadius: BorderRadius.circular(8),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7),
+                    decoration: BoxDecoration(
+                      color: isMarkedWrittenOff ? const Color(0xFFBE123C) : const Color(0xFFFFF1F2),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: isMarkedWrittenOff ? const Color(0xFFBE123C) : const Color(0xFFFECDD3),
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          Icons.warning_amber_rounded,
+                          size: 13,
+                          color: isMarkedWrittenOff ? Colors.white : const Color(0xFFBE123C),
+                        ),
+                        const SizedBox(width: 4),
+                        Flexible(
+                          child: Text(
+                            'Write Off (Bad Debt)',
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: isMarkedWrittenOff ? Colors.white : const Color(0xFFBE123C),
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                           ),
                         ),
                       ],

@@ -221,10 +221,18 @@ class _QuotationsScreenState extends State<QuotationsScreen> {
       badgeBg = const Color(0xFFDCFCE7);
       badgeText = const Color(0xFF15803D);
       statusLabel = 'Converted to Invoice';
-    } else if (q.status == 'accepted') {
+    } else if (q.isRejected) {
+      badgeBg = const Color(0xFFFFE4E6);
+      badgeText = const Color(0xFFBE123C);
+      statusLabel = 'Declined';
+    } else if (q.isAccepted) {
       badgeBg = const Color(0xFFE0E7FF);
       badgeText = const Color(0xFF4338CA);
       statusLabel = 'Accepted';
+    } else if (q.isExpired) {
+      badgeBg = AppConstants.slate200;
+      badgeText = AppConstants.slate700;
+      statusLabel = 'Expired';
     } else {
       badgeBg = const Color(0xFFFEF3C7);
       badgeText = const Color(0xFFB45309);

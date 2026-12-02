@@ -856,4 +856,93 @@ void main() {
       expect(header, '%PDF-');
     });
   });
+
+  group('Unpaid Invoice Closure (Cancelled / Bad Debt) & Quotation Rejection/Expiry', () {
+    test('Cancelled and written_off invoices are excluded from overdue and weekly reconciliation checks', () {
+      final now = DateTime(2026, 12, 2, 10, 0);
+      final cancelled = Invoice(
+        id: 'inv-cancel-1',
+        invoiceNumber: 'INV-2026-0101',
+        customerName: 'Ghost Before Delivery',
+        items: [InvoiceItem(description: 'Consulting', quantity: 1, unitPrice: 100000)],
+        subTotal: 100000,
+        vatEnabled: false,
+        vatAmount: 0,
+        totalAmount: 100000,
+        balanceDue: 0,
+        status: 'cancelled',
+        dueDate: DateTime(2026, 11, 1),
+        createdAt: DateTime(2026, 10, 15),
+      );
+      final writtenOff = Invoice(
+        id: 'inv-baddebt-1',
+        invoiceNumber: 'INV-2026-0102',
+        customerName: 'Ghost After Delivery',
+        items: [InvoiceItem(description: 'Goods Delivered', quantity: 1, unitPrice: 250000)],
+        subTotal: 250000,
+        vatEnabled: false,
+        vatAmount: 0,
+        totalAmount: 250000,
+        balanceDue: 0,
+        status: 'written_off',
+        dueDate: DateTime(2026, 10, 1),
+        createdAt: DateTime(2026, 9, 15),
+      );
+
+      expect(cancelled.isCancelled, isTrue);
+      expect(cancelled.isClosedUnpaid, isTrue);
+      expect(cancelled.isOpenUnpaid, isFalse);
+      expect(cancelled.isOverdue, isFalse);
+
+      expect(writtenOff.isWrittenOff, isTrue);
+      expect(writtenOff.isClosedUnpaid, isTrue);
+      expect(writtenOff.isOpenUnpaid, isFalse);
+      expect(writtenOff.isOverdue, isFalse);
+
+      final result = WeeklyReconciliationService.evaluate(
+        invoices: [cancelled, writtenOff],
+        lastAuditAt: null,
+        confirmedPendingMap: {},
+        now: now,
+      );
+
+      expect(result.isRequired, isFalse);
+      expect(result.totalUnpaidCount, 0);
+      expect(result.dueCount, 0);
+    });
+
+    test('Quotation detects rejected and auto-expired states cleanly', () {
+      final declined = Quotation(
+        id: 'q-dec-1',
+        quotationNumber: 'QT-2026-0111',
+        customerName: 'Budget Client',
+        items: [InvoiceItem(description: 'Design', quantity: 1, unitPrice: 50000)],
+        subTotal: 50000,
+        vatEnabled: false,
+        vatAmount: 0,
+        totalAmount: 50000,
+        status: 'rejected',
+        createdAt: DateTime(2026, 11, 1),
+      );
+      expect(declined.isRejected, isTrue);
+      expect(declined.isExpired, isFalse);
+      expect(declined.effectiveStatus, 'rejected');
+
+      final expired = Quotation(
+        id: 'q-exp-1',
+        quotationNumber: 'QT-2026-0112',
+        customerName: 'Silent Prospect',
+        items: [InvoiceItem(description: 'Web App', quantity: 1, unitPrice: 500000)],
+        subTotal: 500000,
+        vatEnabled: false,
+        vatAmount: 0,
+        totalAmount: 500000,
+        status: 'sent',
+        validUntil: DateTime(2026, 11, 1),
+        createdAt: DateTime(2026, 10, 1),
+      );
+      expect(expired.isExpired, isTrue);
+      expect(expired.effectiveStatus, 'expired');
+    });
+  });
 }

@@ -24,6 +24,16 @@ class PdfGeneratorService {
   }) async {
     final pdf = pw.Document();
     final currencyCode = invoice.currency.toUpperCase();
+    final effectiveBadge = (documentBadge == 'INVOICE' && invoice.isCancelled)
+        ? 'CANCELLED INVOICE'
+        : (documentBadge == 'INVOICE' && invoice.isWrittenOff)
+            ? 'WRITTEN OFF (BAD DEBT)'
+            : documentBadge;
+    final effectiveAccent = (documentBadge == 'INVOICE' && invoice.isCancelled)
+        ? '64748B'
+        : (documentBadge == 'INVOICE' && invoice.isWrittenOff)
+            ? 'DC2626'
+            : accentHex;
 
     pw.ImageProvider? logoImage;
     final logoUrl = invoice.businessLogoUrl ?? profile.logoUrl;
@@ -106,11 +116,11 @@ class PdfGeneratorService {
                       pw.Container(
                         padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                         decoration: pw.BoxDecoration(
-                          color: PdfColor.fromHex(accentHex),
+                          color: PdfColor.fromHex(effectiveAccent),
                           borderRadius: const pw.BorderRadius.all(pw.Radius.circular(4)),
                         ),
                         child: pw.Text(
-                          documentBadge,
+                          effectiveBadge,
                           style: pw.TextStyle(
                             color: PdfColors.white,
                             fontWeight: pw.FontWeight.bold,

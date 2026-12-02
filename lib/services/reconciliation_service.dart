@@ -58,9 +58,9 @@ class WeeklyReconciliationService {
         invoice.createdAt.add(const Duration(days: defaultPaymentTermDays));
   }
 
-  /// Returns true if the invoice is unpaid and its due date has arrived or passed.
+  /// Returns true if the invoice is open/unpaid and its due date has arrived or passed.
   static bool isDueOrOverdue(Invoice invoice, {DateTime? now}) {
-    if (invoice.isPaid) return false;
+    if (!invoice.isOpenUnpaid) return false;
     if (invoice.status.toLowerCase() == 'overdue') return true;
     final today = dateOnly(now ?? DateTime.now());
     final dueDay = dateOnly(effectiveDueDate(invoice));
@@ -99,7 +99,7 @@ class WeeklyReconciliationService {
     DateTime? now,
   }) {
     final currentTime = now ?? DateTime.now();
-    final unpaid = invoices.where((inv) => !inv.isPaid).toList();
+    final unpaid = invoices.where((inv) => inv.isOpenUnpaid).toList();
 
     final dueOrOverdue = <Invoice>[];
     final otherPending = <Invoice>[];

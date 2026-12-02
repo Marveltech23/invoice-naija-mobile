@@ -228,7 +228,9 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
   }
 
   // --- Financial Computations ---
-  double get _totalBilled => _invoices.fold(0.0, (acc, inv) => acc + inv.totalAmount);
+  double get _totalBilled => _invoices
+      .where((inv) => !inv.isCancelled)
+      .fold(0.0, (acc, inv) => acc + inv.totalAmount);
 
   double get _totalCollected => _invoices.fold(0.0, (acc, inv) {
         if (inv.isPaid) return acc + inv.totalAmount;
@@ -236,7 +238,7 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
       });
 
   double get _totalOutstanding => _invoices.fold(0.0, (acc, inv) {
-        if (inv.isPaid) return acc;
+        if (!inv.isOpenUnpaid) return acc;
         return acc + inv.balanceDue;
       });
 

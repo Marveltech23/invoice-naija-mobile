@@ -30,6 +30,7 @@ class _QuotationDetailScreenState extends State<QuotationDetailScreen> {
   bool _isDownloading = false;
   bool _isDownloadingImage = false;
   bool _isSharing = false;
+  bool _isUpdatingStatus = false;
 
   @override
   void initState() {
@@ -195,6 +196,63 @@ Thank you for your business!
       }
     } finally {
       if (mounted) setState(() => _isSharing = false);
+    }
+  }
+
+  Future<void> _updateQuotationStatus(String newStatus) async {
+    if (_isUpdatingStatus) return;
+    setState(() => _isUpdatingStatus = true);
+    try {
+      await SupabaseService.updateQuotationStatus(_quotation.id, newStatus);
+      if (mounted) {
+        setState(() {
+          _quotation = Quotation(
+            id: _quotation.id,
+            quotationNumber: _quotation.quotationNumber,
+            customerName: _quotation.customerName,
+            customerId: _quotation.customerId,
+            customerPhone: _quotation.customerPhone,
+            customerAddress: _quotation.customerAddress,
+            items: _quotation.items,
+            subTotal: _quotation.subTotal,
+            vatEnabled: _quotation.vatEnabled,
+            vatAmount: _quotation.vatAmount,
+            totalAmount: _quotation.totalAmount,
+            currency: _quotation.currency,
+            validUntil: _quotation.validUntil,
+            notes: _quotation.notes,
+            status: newStatus,
+            convertedInvoiceId: _quotation.convertedInvoiceId,
+            createdAt: _quotation.createdAt,
+            userId: _quotation.userId,
+            businessProfileId: _quotation.businessProfileId,
+          );
+        });
+        final msg = newStatus == 'accepted'
+            ? '✅ Quotation marked as Accepted.'
+            : newStatus == 'rejected'
+                ? 'Quotation marked as Declined (excluded from revenue).'
+                : 'Quotation reopened as Sent.';
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(msg), backgroundColor: AppConstants.slate800),
+        );
+      }
+    } catch (e, st) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(NetworkErrorHelper.getFriendlyMessage(
+              e,
+              stackTrace: st,
+              context: 'update_quotation_status',
+              fallbackMessage: 'Unable to update quotation status right now.',
+            )),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isUpdatingStatus = false);
     }
   }
 
@@ -378,11 +436,25 @@ Thank you for your business!
                     Text('Status', style: GoogleFonts.plusJakartaSans(fontSize: 11, color: AppConstants.slate500)),
                     const SizedBox(height: 4),
                     Text(
-                      _quotation.isConverted ? 'Converted to Invoice' : 'Sent / Active',
+                      _quotation.isConverted
+                          ? 'Converted to Invoice'
+                          : _quotation.isRejected
+                              ? 'Declined by Client'
+                              : _quotation.isAccepted
+                                  ? 'Accepted by Client'
+                                  : _quotation.isExpired
+                                      ? 'Validity Expired'
+                                      : 'Sent / Open',
                       style: GoogleFonts.plusJakartaSans(
                         fontWeight: FontWeight.w800,
                         fontSize: 14,
-                        color: _quotation.isConverted ? AppConstants.primaryDark : const Color(0xFFB45309),
+                        color: _quotation.isConverted || _quotation.isAccepted
+                            ? AppConstants.primaryDark
+                            : _quotation.isRejected
+                                ? const Color(0xFFBE123C)
+                                : _quotation.isExpired
+                                    ? AppConstants.slate600
+                                    : const Color(0xFFB45309),
                       ),
                     ),
                   ],
@@ -390,15 +462,35 @@ Thank you for your business!
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(
-                    color: _quotation.isConverted ? AppConstants.primaryLight : const Color(0xFFFEF3C7),
+                    color: _quotation.isConverted || _quotation.isAccepted
+                        ? AppConstants.primaryLight
+                        : _quotation.isRejected
+                            ? const Color(0xFFFFE4E6)
+                            : _quotation.isExpired
+                                ? AppConstants.slate200
+                                : const Color(0xFFFEF3C7),
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Text(
-                    _quotation.isConverted ? 'CONVERTED' : 'ESTIMATE',
+                    _quotation.isConverted
+                        ? 'CONVERTED'
+                        : _quotation.isRejected
+                            ? 'DECLINED'
+                            : _quotation.isAccepted
+                                ? 'ACCEPTED'
+                                : _quotation.isExpired
+                                    ? 'EXPIRED'
+                                    : 'ESTIMATE',
                     style: GoogleFonts.plusJakartaSans(
                       fontSize: 11,
                       fontWeight: FontWeight.bold,
-                      color: _quotation.isConverted ? AppConstants.primaryDark : const Color(0xFFB45309),
+                      color: _quotation.isConverted || _quotation.isAccepted
+                          ? AppConstants.primaryDark
+                          : _quotation.isRejected
+                              ? const Color(0xFFBE123C)
+                              : _quotation.isExpired
+                                  ? AppConstants.slate700
+                                  : const Color(0xFFB45309),
                     ),
                   ),
                 ),
@@ -478,7 +570,7 @@ Thank you for your business!
           ],
 
           // Actions
-          if (!_quotation.isConverted)
+          if (!_quotation.isConverted && !_quotation.isRejected)
             SizedBox(
               width: double.infinity,
               height: 48,
@@ -497,6 +589,63 @@ Thank you for your business!
                 ),
               ),
             ),
+
+          if (!_quotation.isConverted) ...[
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                if (!_quotation.isAccepted)
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: _isUpdatingStatus ? null : () => _updateQuotationStatus('accepted'),
+                      style: OutlinedButton.styleFrom(
+                        side: const BorderSide(color: Color(0xFF86EFAC)),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        padding: const EdgeInsets.symmetric(vertical: 11),
+                      ),
+                      icon: const Icon(Icons.check_circle_outline, size: 16, color: AppConstants.primaryDark),
+                      label: Text(
+                        'Mark Accepted',
+                        style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold, fontSize: 12, color: AppConstants.primaryDark),
+                      ),
+                    ),
+                  ),
+                if (!_quotation.isAccepted && !_quotation.isRejected) const SizedBox(width: 10),
+                if (!_quotation.isRejected)
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: _isUpdatingStatus ? null : () => _updateQuotationStatus('rejected'),
+                      style: OutlinedButton.styleFrom(
+                        side: const BorderSide(color: Color(0xFFFECDD3)),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        padding: const EdgeInsets.symmetric(vertical: 11),
+                      ),
+                      icon: const Icon(Icons.cancel_outlined, size: 16, color: Color(0xFFBE123C)),
+                      label: Text(
+                        'Mark Declined',
+                        style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold, fontSize: 12, color: const Color(0xFFBE123C)),
+                      ),
+                    ),
+                  )
+                else
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: _isUpdatingStatus ? null : () => _updateQuotationStatus('sent'),
+                      style: OutlinedButton.styleFrom(
+                        side: const BorderSide(color: AppConstants.slate300),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        padding: const EdgeInsets.symmetric(vertical: 11),
+                      ),
+                      icon: const Icon(Icons.refresh_rounded, size: 16, color: AppConstants.slate700),
+                      label: Text(
+                        'Reopen Quote',
+                        style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold, fontSize: 12, color: AppConstants.slate800),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ],
 
           const SizedBox(height: 10),
 
