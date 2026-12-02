@@ -5,6 +5,8 @@ import '../models/invoice.dart';
 import '../models/quotation.dart';
 import '../models/customer.dart';
 import '../models/expense.dart';
+import '../models/receipt.dart';
+import '../models/admin_message.dart';
 
 class LocalCacheService {
   static SharedPreferences? _prefs;
@@ -14,10 +16,13 @@ class LocalCacheService {
   static const String _keyQuotations = 'cache_quotations';
   static const String _keyCustomers = 'cache_customers';
   static const String _keyExpenses = 'cache_expenses';
+  static const String _keyReceipts = 'cache_receipts';
+  static const String _keyAdminMessages = 'cache_admin_messages';
   static const String _keyNotificationsEnabled = 'pref_notifications_enabled';
   static const String _keyLastWeeklyAuditPrefix = 'reconcile_last_weekly_audit_';
   static const String _keyConfirmedPendingPrefix = 'reconcile_confirmed_pending_';
   static const String _keyLastDueNotifiedPrefix = 'reconcile_last_due_notified_';
+  static const String _keyNotifiedAdminMsgIdsPrefix = 'notified_admin_msg_ids_';
 
   static Future<void> init() async {
     _prefs ??= await SharedPreferences.getInstance();
@@ -132,6 +137,25 @@ class LocalCacheService {
     }
   }
 
+  // --- RECEIPTS ---
+  static Future<void> saveReceipts(List<Receipt> receipts) async {
+    await init();
+    final list = receipts.map((r) => r.toMap()).toList();
+    await prefs.setString(_keyReceipts, jsonEncode(list));
+  }
+
+  static List<Receipt> getCachedReceipts() {
+    if (_prefs == null) return [];
+    final jsonStr = prefs.getString(_keyReceipts);
+    if (jsonStr == null || jsonStr.isEmpty) return [];
+    try {
+      final list = jsonDecode(jsonStr) as List;
+      return list.map((r) => Receipt.fromMap(Map<String, dynamic>.from(r))).toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
   // --- WEEKLY RECONCILIATION & NOTIFICATIONS ---
   static bool getNotificationsEnabled() {
     if (_prefs == null) return true;
@@ -191,6 +215,61 @@ class LocalCacheService {
     await prefs.setString('$_keyLastDueNotifiedPrefix$userId', signature);
   }
 
+  // --- ADMIN BROADCAST & DIRECT MESSAGES ---
+  static Future<void> saveAdminMessages(List<AdminMessage> messages) async {
+    await init();
+    final list = messages.map((m) => m.toMap()).toList();
+    await prefs.setString(_keyAdminMessages, jsonEncode(list));
+  }
+
+  static List<AdminMessage> getCachedAdminMessages() {
+    if (_prefs == null) return [];
+    final jsonStr = prefs.getString(_keyAdminMessages);
+    if (jsonStr == null || jsonStr.isEmpty) return [];
+    try {
+      final list = jsonDecode(jsonStr) as List;
+      return list
+          .map((m) => AdminMessage.fromMap(Map<String, dynamic>.from(m)))
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  static Set<String> getNotifiedAdminMessageIds(String userId) {
+    if (_prefs == null || userId.isEmpty) return <String>{};
+    final raw = prefs.getString('$_keyNotifiedAdminMsgIdsPrefix$userId');
+    if (raw == null || raw.isEmpty) return <String>{};
+    try {
+      final list = jsonDecode(raw) as List;
+      return list.map((e) => e.toString()).toSet();
+    } catch (_) {
+      return <String>{};
+    }
+  }
+
+  static Future<void> markAdminMessagesNotified(
+    String userId,
+    Iterable<String> messageIds,
+  ) async {
+    if (userId.isEmpty) return;
+    await init();
+    final existing = getNotifiedAdminMessageIds(userId).toList();
+    for (final id in messageIds) {
+      if (id.isNotEmpty && !existing.contains(id)) {
+        existing.add(id);
+      }
+    }
+    // Keep bounded so SharedPreferences stays tiny
+    final trimmed = existing.length > 100
+        ? existing.sublist(existing.length - 100)
+        : existing;
+    await prefs.setString(
+      '$_keyNotifiedAdminMsgIdsPrefix$userId',
+      jsonEncode(trimmed),
+    );
+  }
+
   // --- CLEAR ON LOGOUT ---
   static Future<void> clearAll() async {
     await init();
@@ -199,5 +278,7 @@ class LocalCacheService {
     await prefs.remove(_keyQuotations);
     await prefs.remove(_keyCustomers);
     await prefs.remove(_keyExpenses);
+    await prefs.remove(_keyReceipts);
+    await prefs.remove(_keyAdminMessages);
   }
 }

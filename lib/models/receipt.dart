@@ -94,6 +94,13 @@ class Receipt {
         ? DateTime.tryParse(map['created_at'].toString()) ?? DateTime.now()
         : DateTime.now();
 
+    final rawAmount = map['amount'];
+    final parsedAmount = rawAmount is num
+        ? rawAmount.toDouble()
+        : (double.tryParse(rawAmount?.toString() ?? '') ?? relatedInvoice?.totalAmount ?? 0.0);
+    final rawCurrency =
+        (map['currency']?.toString() ?? relatedInvoice?.currency ?? 'NGN').trim().toUpperCase();
+
     return Receipt(
       id: map['id']?.toString() ?? '',
       receiptNumber: map['receipt_number']?.toString() ?? 'REC-001',
@@ -105,8 +112,8 @@ class Receipt {
       customerPhone: map['customer_phone']?.toString() ?? relatedInvoice?.customerPhone,
       customerAddress: map['customer_address']?.toString() ?? relatedInvoice?.customerAddress,
       items: parsedItems,
-      amount: (map['amount'] as num?)?.toDouble() ?? relatedInvoice?.totalAmount ?? 0.0,
-      currency: map['currency']?.toString() ?? relatedInvoice?.currency ?? 'NGN',
+      amount: parsedAmount,
+      currency: rawCurrency.isEmpty ? 'NGN' : rawCurrency,
       paymentMethod: map['payment_method']?.toString() ?? 'bank_transfer',
       paymentDate: pDate,
       status: map['status']?.toString() ?? 'valid',

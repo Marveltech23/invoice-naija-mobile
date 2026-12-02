@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:invoicenaija_mobile/core/constants.dart';
 import 'package:invoicenaija_mobile/core/sha256_util.dart';
+import 'package:invoicenaija_mobile/models/admin_message.dart';
 import 'package:invoicenaija_mobile/models/customer.dart';
 import 'package:invoicenaija_mobile/models/expense.dart';
 import 'package:invoicenaija_mobile/models/invoice.dart';
@@ -9,6 +10,8 @@ import 'package:invoicenaija_mobile/models/quotation.dart';
 import 'package:invoicenaija_mobile/models/receipt.dart';
 import 'package:invoicenaija_mobile/models/user_profile.dart';
 import 'package:invoicenaija_mobile/models/workspace_team.dart';
+import 'package:invoicenaija_mobile/services/admin_messages_service.dart';
+import 'package:invoicenaija_mobile/services/notification_service.dart';
 import 'package:invoicenaija_mobile/services/pdf_generator_service.dart';
 import 'package:invoicenaija_mobile/services/reconciliation_service.dart';
 import 'package:invoicenaija_mobile/services/supabase_service.dart';
@@ -1397,6 +1400,258 @@ void main() {
       );
 
       ErrorLoggerService.resetRateLimitState();
+    });
+  });
+
+  group('Multi-Currency Quotation & Receipt Parsing Parity', () {
+    test('Quotation.fromMap safely parses string numerics, lowercase currencies, and dynamic item maps', () {
+      final raw = <String, dynamic>{
+        'id': 'qt-usd-1',
+        'quotation_number': 'QT-2026-0051',
+        'customer_name': 'UK Export Partner',
+        'items': <dynamic>[
+          <dynamic, dynamic>{
+            'description': 'Consulting Retainer',
+            'quantity': '2',
+            'unit_price': '1250.50',
+          },
+        ],
+        'sub_total': '2501.00',
+        'vat_enabled': false,
+        'vat_amount': '0',
+        'total': '2501.00',
+        'currency': ' usd ',
+        'status': 'converted',
+        'created_at': '2026-12-01T10:00:00Z',
+      };
+
+      final q = Quotation.fromMap(raw);
+      expect(q.currency, 'USD');
+      expect(q.totalAmount, 2501.0);
+      expect(q.subTotal, 2501.0);
+      expect(q.items.length, 1);
+      expect(q.items.first.quantity, 2);
+      expect(q.items.first.unitPrice, 1250.5);
+      expect(q.formatAmount(q.totalAmount), '\$2,501');
+      expect(q.isConverted, isTrue);
+    });
+
+    test('Receipt.fromMap preserves foreign currencies & enriches from related invoice', () {
+      final gbpInvoice = Invoice(
+        id: 'inv-gbp-1',
+        invoiceNumber: 'INV-2026-0077',
+        customerName: 'London Studio Ltd',
+        items: [InvoiceItem(description: 'Design Sprint', quantity: 1, unitPrice: 1800)],
+        subTotal: 1800,
+        vatEnabled: false,
+        vatAmount: 0,
+        totalAmount: 1800,
+        currency: 'GBP',
+        status: 'paid',
+        createdAt: DateTime(2026, 12, 2),
+      );
+
+      final rec = Receipt.fromMap(
+        {
+          'id': 'rec-gbp-1',
+          'receipt_number': 'REC-2026-0077',
+          'invoice_id': 'inv-gbp-1',
+          'amount': '1800.00',
+          'currency': 'gbp',
+          'payment_method': 'bank_transfer',
+          'payment_date': '2026-12-02',
+          'status': 'valid',
+          'created_at': '2026-12-02T12:00:00Z',
+        },
+        gbpInvoice,
+      );
+
+      expect(rec.currency, 'GBP');
+      expect(rec.amount, 1800.0);
+      expect(rec.customerName, 'London Studio Ltd');
+      expect(rec.invoiceNumber, 'INV-2026-0077');
+      expect(rec.items.length, 1);
+      expect(rec.formatAmount(rec.amount), '£1,800');
+    });
+  });
+
+  group('Admin Broadcast & Direct Messaging (Mobile Notifications & Audience)', () {
+    test('AdminMessage.fromMap round-trips fields, CTA, direct flags, and category labels', () {
+      final raw = <String, dynamic>{
+        'id': 'msg-uuid-123',
+        'title': 'New WhatsApp PDF Sharing',
+        'body': 'You can now share receipts directly to WhatsApp.',
+        'category': 'feature',
+        'target_platform': 'mobile',
+        'target_audience': 'user',
+        'target_user_id': 'user-42',
+        'cta_label': 'Upgrade Now',
+        'cta_url': '/pricing',
+        'is_active': true,
+        'expires_at': '2027-01-01T00:00:00Z',
+        'created_at': '2026-12-03T00:00:00Z',
+      };
+
+      final msg = AdminMessage.fromMap(raw, isReadOverride: false);
+      expect(msg.id, 'msg-uuid-123');
+      expect(msg.categoryLabel, 'New Feature');
+      expect(msg.isDirectMessage, isTrue);
+      expect(msg.isRead, isFalse);
+      expect(msg.ctaLabel, 'Upgrade Now');
+      expect(msg.ctaUrl, '/pricing');
+
+      final readCopy = msg.copyWith(isRead: true);
+      expect(readCopy.isRead, isTrue);
+
+      final revived = AdminMessage.fromMap(readCopy.toMap());
+      expect(revived.isRead, isTrue);
+      expect(revived.targetUserId, 'user-42');
+    });
+
+    test('matchesMobileAudience strictly enforces platform, tier, direct user, active, and expiry rules', () {
+      final now = DateTime(2026, 12, 3, 12, 0);
+
+      final webOnly = AdminMessage(
+        id: 'm1',
+        title: 'Web Only',
+        body: 'Desktop shortcut update',
+        targetPlatform: 'web',
+        targetAudience: 'all',
+        createdAt: now,
+      );
+      expect(
+        AdminMessagesService.matchesMobileAudience(
+          message: webOnly,
+          userId: 'u1',
+          isPaidUser: false,
+          now: now,
+        ),
+        isFalse,
+      );
+
+      final mobileFree = AdminMessage(
+        id: 'm2',
+        title: 'Starter Offer',
+        body: 'Get 20% off Solo Pro',
+        targetPlatform: 'mobile',
+        targetAudience: 'free',
+        createdAt: now,
+      );
+      expect(
+        AdminMessagesService.matchesMobileAudience(
+          message: mobileFree,
+          userId: 'u1',
+          isPaidUser: false,
+          now: now,
+        ),
+        isTrue,
+      );
+      expect(
+        AdminMessagesService.matchesMobileAudience(
+          message: mobileFree,
+          userId: 'u2',
+          isPaidUser: true,
+          now: now,
+        ),
+        isFalse,
+      );
+
+      final paidAllPlatforms = AdminMessage(
+        id: 'm3',
+        title: 'Pro Team Features',
+        body: 'Invite staff seats',
+        targetPlatform: 'all',
+        targetAudience: 'paid',
+        createdAt: now,
+      );
+      expect(
+        AdminMessagesService.matchesMobileAudience(
+          message: paidAllPlatforms,
+          userId: 'u2',
+          isPaidUser: true,
+          now: now,
+        ),
+        isTrue,
+      );
+      expect(
+        AdminMessagesService.matchesMobileAudience(
+          message: paidAllPlatforms,
+          userId: 'u1',
+          isPaidUser: false,
+          now: now,
+        ),
+        isFalse,
+      );
+
+      final directToU1 = AdminMessage(
+        id: 'm4',
+        title: 'Account Support Reply',
+        body: 'Your account has been credited.',
+        targetPlatform: 'all',
+        targetAudience: 'user',
+        targetUserId: 'u1',
+        createdAt: now,
+      );
+      expect(
+        AdminMessagesService.matchesMobileAudience(
+          message: directToU1,
+          userId: 'u1',
+          isPaidUser: false,
+          now: now,
+        ),
+        isTrue,
+      );
+      expect(
+        AdminMessagesService.matchesMobileAudience(
+          message: directToU1,
+          userId: 'u2',
+          isPaidUser: false,
+          now: now,
+        ),
+        isFalse,
+      );
+
+      final expired = AdminMessage(
+        id: 'm5',
+        title: 'Old Promo',
+        body: 'Expired promo',
+        targetPlatform: 'all',
+        targetAudience: 'all',
+        expiresAt: now.subtract(const Duration(minutes: 1)),
+        createdAt: now.subtract(const Duration(days: 2)),
+      );
+      expect(
+        AdminMessagesService.matchesMobileAudience(
+          message: expired,
+          userId: 'u1',
+          isPaidUser: false,
+          now: now,
+        ),
+        isFalse,
+      );
+    });
+
+    test('parseAdminMessagePayload isolates admin message IDs from invoice reconciliation payloads', () {
+      expect(
+        InvoiceNotificationService.parseAdminMessagePayload('admin_message:abc-123'),
+        'abc-123',
+      );
+      expect(
+        InvoiceNotificationService.parseAdminMessagePayload('admin_message:'),
+        isNull,
+      );
+      expect(
+        InvoiceNotificationService.parseAdminMessagePayload('due_invoices'),
+        isNull,
+      );
+      expect(
+        InvoiceNotificationService.parseAdminMessagePayload('weekly_audit'),
+        isNull,
+      );
+      expect(
+        InvoiceNotificationService.parseAdminMessagePayload(null),
+        isNull,
+      );
     });
   });
 }

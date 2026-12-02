@@ -10,6 +10,7 @@ import '../models/receipt.dart';
 import '../models/workspace_team.dart';
 import 'local_cache_service.dart';
 import 'workspace_service.dart';
+import 'admin_messages_service.dart';
 
 class SupabaseService {
   static final SupabaseClient client = Supabase.instance.client;
@@ -25,6 +26,7 @@ class SupabaseService {
   static const int _quotationsQueryLimit = 250;
   static const int _customersQueryLimit = 500;
   static const int _expensesQueryLimit = 300;
+  static const int _receiptsQueryLimit = 250;
 
   static const String _invoiceSelectColumns =
       'id,invoice_number,customer_name,customer_id,customer_phone,customer_address,'
@@ -44,6 +46,10 @@ class SupabaseService {
   static const String _expenseSelectColumns =
       'id,business_profile_id,category,description,amount,currency,expense_date,'
       'payment_method,vendor_name,created_at';
+
+  static const String _receiptSelectColumns =
+      'id,business_profile_id,payment_id,invoice_id,customer_id,receipt_number,'
+      'amount,currency,payment_method,payment_date,status,issued_by,created_at';
   static String? _cacheOwnerUserId;
 
   static UserProfile? _memProfile;
@@ -66,6 +72,10 @@ class SupabaseService {
   static DateTime? _memExpensesAt;
   static Future<List<Expense>>? _inFlightExpenses;
 
+  static List<Receipt>? _memReceipts;
+  static DateTime? _memReceiptsAt;
+  static Future<List<Receipt>>? _inFlightReceipts;
+
   static void clearMemoryCache() {
     _cacheOwnerUserId = null;
     _memProfile = null;
@@ -83,6 +93,9 @@ class SupabaseService {
     _memExpenses = null;
     _memExpensesAt = null;
     _inFlightExpenses = null;
+    _memReceipts = null;
+    _memReceiptsAt = null;
+    _inFlightReceipts = null;
   }
 
   static void _invalidateProfileCache() {
@@ -115,6 +128,12 @@ class SupabaseService {
     _inFlightExpenses = null;
   }
 
+  static void _invalidateReceiptsCache() {
+    _memReceipts = null;
+    _memReceiptsAt = null;
+    _inFlightReceipts = null;
+  }
+
   static void _ensureMemoryCacheOwner(String userId) {
     if (_cacheOwnerUserId != userId) {
       clearMemoryCache();
@@ -138,6 +157,7 @@ class SupabaseService {
   }) async {
     clearMemoryCache();
     WorkspaceService.clearMemoryCache();
+    AdminMessagesService.clearMemoryCache();
     await LocalCacheService.clearAll();
     return await client.auth.signInWithPassword(
       email: email,
@@ -151,6 +171,7 @@ class SupabaseService {
   }) async {
     clearMemoryCache();
     WorkspaceService.clearMemoryCache();
+    AdminMessagesService.clearMemoryCache();
     final res = await client.auth.signUp(
       email: email,
       password: password,
@@ -177,6 +198,7 @@ class SupabaseService {
   static Future<void> signOut() async {
     clearMemoryCache();
     WorkspaceService.clearMemoryCache();
+    AdminMessagesService.clearMemoryCache();
     await LocalCacheService.clearAll();
     await client.auth.signOut();
     WorkspaceService.notifyWorkspaceChanged();
@@ -568,29 +590,44 @@ class SupabaseService {
   }) async {
     try {
       final ws = await WorkspaceService.getActiveWorkspace(forceRefresh: forceRefresh);
-      var query = client
-          .from('invoices')
-          .select(_invoiceSelectColumns)
-          .isFilter('deleted_at', null);
 
-      if (ws != null && ws.id.isNotEmpty) {
-        if (ws.isOwner) {
-          // Include workspace invoices + any legacy owner rows missing business_profile_id
-          query = query.or('business_profile_id.eq.${ws.id},and(user_id.eq.${user.id},business_profile_id.is.null)');
-        } else {
-          query = query.eq('business_profile_id', ws.id);
-          if (!ws.canViewAllInvoices) {
-            query = query.or('user_id.eq.${user.id},created_by.eq.${user.id}');
+      Future<dynamic> runQuery(String columns) {
+        var query = client
+            .from('invoices')
+            .select(columns)
+            .isFilter('deleted_at', null);
+
+        if (ws != null && ws.id.isNotEmpty) {
+          if (ws.isOwner) {
+            // Match Web `invoices.service.js`: include workspace invoices OR owner-created invoices
+            query = query.or('business_profile_id.eq.${ws.id},user_id.eq.${user.id}');
+          } else {
+            query = query.eq('business_profile_id', ws.id);
+            if (!ws.canViewAllInvoices) {
+              query = query.or('user_id.eq.${user.id},created_by.eq.${user.id}');
+            }
           }
+        } else {
+          query = query.eq('user_id', user.id);
         }
-      } else {
-        query = query.eq('user_id', user.id);
+
+        return query
+            .order('created_at', ascending: false)
+            .limit(_invoicesQueryLimit);
       }
 
-      final res = await query
-          .order('created_at', ascending: false)
-          .limit(_invoicesQueryLimit);
-      final invoices = (res as List).map((row) => Invoice.fromMap(row)).toList();
+      dynamic res;
+      try {
+        res = await runQuery(_invoiceSelectColumns);
+      } catch (_) {
+        // Resilient fallback if an older DB schema lacks one of the explicit columns
+        res = await runQuery('*');
+      }
+
+      final invoices = (res as List)
+          .whereType<Map>()
+          .map((row) => Invoice.fromMap(Map<String, dynamic>.from(row)))
+          .toList();
       await _hydrateInvoicesPrivateCosts(invoices, ws);
       LocalCacheService.saveInvoices(invoices);
       return invoices;
@@ -1045,6 +1082,7 @@ class SupabaseService {
       await LocalCacheService.saveInvoices(cachedInvs);
     }
     _invalidateInvoicesCache();
+    _invalidateReceiptsCache();
   }
 
   static Future<void> extendInvoiceDueDate(String invoiceId, DateTime newDueDate) async {
@@ -1180,6 +1218,7 @@ class SupabaseService {
     cachedInvs.removeWhere((i) => i.id == invoiceId);
     LocalCacheService.saveInvoices(cachedInvs);
     _invalidateInvoicesCache();
+    _invalidateReceiptsCache();
   }
 
   // -------------------------------------------------------------
@@ -1261,28 +1300,43 @@ class SupabaseService {
   }) async {
     try {
       final ws = await WorkspaceService.getActiveWorkspace(forceRefresh: forceRefresh);
-      var query = client
-          .from('quotations')
-          .select(_quotationSelectColumns)
-          .isFilter('deleted_at', null);
 
-      if (ws != null && ws.id.isNotEmpty) {
-        if (ws.isOwner) {
-          query = query.or('business_profile_id.eq.${ws.id},and(user_id.eq.${user.id},business_profile_id.is.null)');
-        } else {
-          query = query.eq('business_profile_id', ws.id);
-          if (!ws.canViewAllQuotations) {
-            query = query.or('user_id.eq.${user.id},created_by.eq.${user.id}');
+      Future<dynamic> runQuery(String columns) {
+        var query = client
+            .from('quotations')
+            .select(columns)
+            .isFilter('deleted_at', null);
+
+        if (ws != null && ws.id.isNotEmpty) {
+          if (ws.isOwner) {
+            // Match Web: include workspace quotations OR owner-created quotations
+            query = query.or('business_profile_id.eq.${ws.id},user_id.eq.${user.id}');
+          } else {
+            query = query.eq('business_profile_id', ws.id);
+            if (!ws.canViewAllQuotations) {
+              query = query.or('user_id.eq.${user.id},created_by.eq.${user.id}');
+            }
           }
+        } else {
+          query = query.eq('user_id', user.id);
         }
-      } else {
-        query = query.eq('user_id', user.id);
+
+        return query
+            .order('created_at', ascending: false)
+            .limit(_quotationsQueryLimit);
       }
 
-      final res = await query
-          .order('created_at', ascending: false)
-          .limit(_quotationsQueryLimit);
-      final quotes = (res as List).map((row) => Quotation.fromMap(row)).toList();
+      dynamic res;
+      try {
+        res = await runQuery(_quotationSelectColumns);
+      } catch (_) {
+        res = await runQuery('*');
+      }
+
+      final quotes = (res as List)
+          .whereType<Map>()
+          .map((row) => Quotation.fromMap(Map<String, dynamic>.from(row)))
+          .toList();
       LocalCacheService.saveQuotations(quotes);
       return quotes;
     } catch (e) {
@@ -1529,25 +1583,39 @@ class SupabaseService {
   }) async {
     try {
       final ws = await WorkspaceService.getActiveWorkspace(forceRefresh: forceRefresh);
-      var query = client
-          .from('customers')
-          .select(_customerSelectColumns)
-          .isFilter('deleted_at', null);
 
-      if (ws != null && ws.id.isNotEmpty) {
-        if (ws.isOwner) {
-          query = query.or('business_profile_id.eq.${ws.id},and(user_id.eq.${user.id},business_profile_id.is.null)');
+      Future<dynamic> runQuery(String columns) {
+        var query = client
+            .from('customers')
+            .select(columns)
+            .isFilter('deleted_at', null);
+
+        if (ws != null && ws.id.isNotEmpty) {
+          if (ws.isOwner) {
+            query = query.or('business_profile_id.eq.${ws.id},user_id.eq.${user.id}');
+          } else {
+            query = query.eq('business_profile_id', ws.id);
+          }
         } else {
-          query = query.eq('business_profile_id', ws.id);
+          query = query.eq('user_id', user.id);
         }
-      } else {
-        query = query.eq('user_id', user.id);
+
+        return query
+            .order('name', ascending: true)
+            .limit(_customersQueryLimit);
       }
 
-      final res = await query
-          .order('name', ascending: true)
-          .limit(_customersQueryLimit);
-      final custs = (res as List).map((row) => Customer.fromMap(row)).toList();
+      dynamic res;
+      try {
+        res = await runQuery(_customerSelectColumns);
+      } catch (_) {
+        res = await runQuery('*');
+      }
+
+      final custs = (res as List)
+          .whereType<Map>()
+          .map((row) => Customer.fromMap(Map<String, dynamic>.from(row)))
+          .toList();
       LocalCacheService.saveCustomers(custs);
       return custs;
     } catch (e) {
@@ -1659,25 +1727,39 @@ class SupabaseService {
   }) async {
     try {
       final ws = await WorkspaceService.getActiveWorkspace(forceRefresh: forceRefresh);
-      var query = client
-          .from('expenses')
-          .select(_expenseSelectColumns)
-          .isFilter('deleted_at', null);
 
-      if (ws != null && ws.id.isNotEmpty) {
-        if (ws.isOwner) {
-          query = query.or('business_profile_id.eq.${ws.id},and(created_by.eq.${user.id},business_profile_id.is.null)');
+      Future<dynamic> runQuery(String columns) {
+        var query = client
+            .from('expenses')
+            .select(columns)
+            .isFilter('deleted_at', null);
+
+        if (ws != null && ws.id.isNotEmpty) {
+          if (ws.isOwner) {
+            query = query.or('business_profile_id.eq.${ws.id},created_by.eq.${user.id}');
+          } else {
+            query = query.eq('business_profile_id', ws.id);
+          }
         } else {
-          query = query.eq('business_profile_id', ws.id);
+          query = query.eq('created_by', user.id);
         }
-      } else {
-        query = query.eq('created_by', user.id);
+
+        return query
+            .order('expense_date', ascending: false)
+            .limit(_expensesQueryLimit);
       }
 
-      final res = await query
-          .order('expense_date', ascending: false)
-          .limit(_expensesQueryLimit);
-      final exps = (res as List).map((row) => Expense.fromMap(row)).toList();
+      dynamic res;
+      try {
+        res = await runQuery(_expenseSelectColumns);
+      } catch (_) {
+        res = await runQuery('*');
+      }
+
+      final exps = (res as List)
+          .whereType<Map>()
+          .map((row) => Expense.fromMap(Map<String, dynamic>.from(row)))
+          .toList();
       LocalCacheService.saveExpenses(exps);
       return exps;
     } catch (e) {
@@ -1744,6 +1826,145 @@ class SupabaseService {
   // -------------------------------------------------------------
   // RECEIPTS & PAYMENT RECORDING
   // -------------------------------------------------------------
+
+  static Future<List<Receipt>> getReceipts({bool forceRefresh = false}) async {
+    final user = currentUser;
+    if (user == null) return LocalCacheService.getCachedReceipts();
+
+    _ensureMemoryCacheOwner(user.id);
+    if (!forceRefresh && _memReceipts != null && _isFresh(_memReceiptsAt)) {
+      return _memReceipts!;
+    }
+    if (!forceRefresh && _inFlightReceipts != null) {
+      return _inFlightReceipts!;
+    }
+
+    final future = _fetchReceiptsFromNetwork(user, forceRefresh: forceRefresh);
+    _inFlightReceipts = future;
+    try {
+      final result = await future;
+      if (currentUser?.id == user.id) {
+        _memReceipts = result;
+        _memReceiptsAt = DateTime.now();
+      }
+      return result;
+    } finally {
+      if (identical(_inFlightReceipts, future)) {
+        _inFlightReceipts = null;
+      }
+    }
+  }
+
+  static Future<List<Receipt>> _fetchReceiptsFromNetwork(
+    User user, {
+    bool forceRefresh = false,
+  }) async {
+    try {
+      final results = await Future.wait<dynamic>([
+        WorkspaceService.getActiveWorkspace(forceRefresh: forceRefresh).catchError((_) => null),
+        getInvoices(forceRefresh: forceRefresh),
+      ]);
+      final ws = results[0] as WorkspaceSummary?;
+      final invoices = results[1] as List<Invoice>;
+      final invoiceById = <String, Invoice>{
+        for (final inv in invoices) inv.id: inv,
+      };
+
+      List<Map<String, dynamic>> rawReceiptRows = [];
+      try {
+        Future<dynamic> runQuery(String columns) {
+          var query = client
+              .from('receipts')
+              .select(columns)
+              .eq('status', 'valid');
+
+          if (ws != null && ws.id.isNotEmpty) {
+            if (ws.isOwner) {
+              query = query.or('business_profile_id.eq.${ws.id},issued_by.eq.${user.id}');
+            } else {
+              query = query.eq('business_profile_id', ws.id);
+            }
+          } else {
+            query = query.eq('issued_by', user.id);
+          }
+
+          return query
+              .order('created_at', ascending: false)
+              .limit(_receiptsQueryLimit);
+        }
+
+        dynamic res;
+        try {
+          res = await runQuery(_receiptSelectColumns);
+        } catch (_) {
+          res = await runQuery('*');
+        }
+        rawReceiptRows = (res as List)
+            .whereType<Map>()
+            .map((r) => Map<String, dynamic>.from(r))
+            .toList();
+      } catch (_) {
+        // Continue with paid invoices fallback if receipts table query is restricted
+      }
+
+      final receipts = <Receipt>[];
+      final coveredInvoiceIds = <String>{};
+
+      for (final row in rawReceiptRows) {
+        final invId = row['invoice_id']?.toString() ?? '';
+        final relatedInv = invId.isNotEmpty ? invoiceById[invId] : null;
+
+        // Respect team member scoping: if non-owner can't view all invoices,
+        // only show receipts belonging to invoices they can see (or issued by them).
+        if (ws != null && !ws.isOwner && !ws.canViewAllInvoices) {
+          final issuedBy = row['issued_by']?.toString();
+          if (relatedInv == null && issuedBy != user.id) continue;
+        }
+
+        final rec = Receipt.fromMap(row, relatedInv);
+        receipts.add(rec);
+        if (invId.isNotEmpty) coveredInvoiceIds.add(invId);
+      }
+
+      // Include paid invoices that don't yet have a separate `receipts` row so every
+      // paid multi-currency invoice (NGN, USD, GBP, EUR, etc.) is accessible as a receipt.
+      for (final inv in invoices) {
+        if (!inv.isPaid || coveredInvoiceIds.contains(inv.id)) continue;
+        final year = inv.createdAt.year;
+        final digits = inv.invoiceNumber.replaceAll(RegExp(r'[^0-9]'), '');
+        final recNum = 'REC-$year-${digits.padLeft(4, '0')}';
+        receipts.add(
+          Receipt(
+            id: 'inv-rec-${inv.id}',
+            receiptNumber: recNum,
+            invoiceId: inv.id,
+            invoiceNumber: inv.invoiceNumber,
+            customerName: inv.customerName,
+            customerId: inv.customerId,
+            customerPhone: inv.customerPhone,
+            customerAddress: inv.customerAddress,
+            items: inv.items,
+            amount: inv.totalAmount,
+            currency: inv.currency,
+            paymentMethod: 'bank_transfer',
+            paymentDate: inv.createdAt,
+            status: 'valid',
+            businessNameSnapshot: inv.businessNameSnapshot,
+            businessLogoUrl: inv.businessLogoUrl,
+            createdAt: inv.createdAt,
+            userId: inv.userId,
+            businessProfileId: inv.businessProfileId,
+          ),
+        );
+      }
+
+      receipts.sort((a, b) => b.paymentDate.compareTo(a.paymentDate));
+      LocalCacheService.saveReceipts(receipts);
+      return receipts;
+    } catch (_) {
+      return LocalCacheService.getCachedReceipts();
+    }
+  }
 
   static Future<Receipt?> getReceiptForInvoice(String invoiceId) async {
     try {
@@ -1897,6 +2118,7 @@ class SupabaseService {
       LocalCacheService.saveInvoices(cached);
     }
     _invalidateInvoicesCache();
+    _invalidateReceiptsCache();
 
     return receipt;
   }

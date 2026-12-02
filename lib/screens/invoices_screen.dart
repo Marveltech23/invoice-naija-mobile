@@ -10,7 +10,9 @@ import 'create_invoice_screen.dart';
 import 'invoice_detail_screen.dart';
 
 class InvoicesScreen extends StatefulWidget {
-  const InvoicesScreen({super.key});
+  final String? initialCurrency;
+
+  const InvoicesScreen({super.key, this.initialCurrency});
 
   @override
   State<InvoicesScreen> createState() => _InvoicesScreenState();
@@ -22,11 +24,15 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
   bool _isLoading = true;
   String _searchQuery = '';
   String _statusFilter = 'all'; // all, paid, pending, overdue
+  String _currencyFilter = 'ALL';
   final _searchCtrl = TextEditingController();
 
   @override
   void initState() {
     super.initState();
+    if (widget.initialCurrency != null && widget.initialCurrency!.isNotEmpty) {
+      _currencyFilter = widget.initialCurrency!.toUpperCase();
+    }
     WorkspaceService.workspaceVersion.addListener(_onWorkspaceChanged);
     final userId = SupabaseService.currentUser?.id ?? '';
     _profile = LocalCacheService.getCachedUserProfile(expectedUserId: userId);
@@ -65,8 +71,28 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
     }
   }
 
-  List<Invoice> get _filteredInvoices {
+  List<String> _getAvailableCurrencies() {
+    final set = <String>{};
+    for (final inv in _invoices) {
+      set.add(inv.currency.trim().toUpperCase());
+    }
+    final list = set.toList()
+      ..sort((a, b) {
+        if (a == 'NGN') return -1;
+        if (b == 'NGN') return 1;
+        return a.compareTo(b);
+      });
+    return list;
+  }
+
+  List<Invoice> _computeFilteredInvoices(String effectiveCurrency) {
+    final q = _searchQuery.trim().toLowerCase();
     return _invoices.where((inv) {
+      if (effectiveCurrency != 'ALL' &&
+          inv.currency.trim().toUpperCase() != effectiveCurrency) {
+        return false;
+      }
+
       // Status filter
       if (_statusFilter == 'paid' && !inv.isPaid) return false;
       if (_statusFilter == 'pending' && !inv.isOpenUnpaid) return false;
@@ -75,12 +101,12 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
       if (_statusFilter == 'written_off' && !inv.isWrittenOff) return false;
 
       // Search query
-      if (_searchQuery.trim().isNotEmpty) {
-        final q = _searchQuery.toLowerCase().trim();
+      if (q.isNotEmpty) {
         final matchNum = inv.invoiceNumber.toLowerCase().contains(q);
         final matchName = inv.customerName.toLowerCase().contains(q);
         final matchPhone = (inv.customerPhone ?? '').toLowerCase().contains(q);
-        if (!matchNum && !matchName && !matchPhone) return false;
+        final matchCurr = inv.currency.toLowerCase().contains(q);
+        if (!matchNum && !matchName && !matchPhone && !matchCurr) return false;
       }
 
       return true;
@@ -89,20 +115,32 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // Compute counts and filtered slice once per build (avoid O(N^2) inside itemBuilder)
+    final availableCurrencies = _getAvailableCurrencies();
+    final effectiveCurrency =
+        _currencyFilter == 'ALL' || availableCurrencies.contains(_currencyFilter)
+            ? _currencyFilter
+            : 'ALL';
+
+    // Compute counts scoped to active currency and filtered slice once per build
+    int currencyScopedTotal = 0;
     int paidCount = 0;
     int pendingCount = 0;
     int overdueCount = 0;
     int cancelledCount = 0;
     int writtenOffCount = 0;
+    final countByCurrency = <String, int>{};
     for (final inv in _invoices) {
+      final curr = inv.currency.trim().toUpperCase();
+      countByCurrency[curr] = (countByCurrency[curr] ?? 0) + 1;
+      if (effectiveCurrency != 'ALL' && curr != effectiveCurrency) continue;
+      currencyScopedTotal++;
       if (inv.isPaid) paidCount++;
       if (inv.isOpenUnpaid) pendingCount++;
       if (inv.isOverdue) overdueCount++;
       if (inv.isCancelled) cancelledCount++;
       if (inv.isWrittenOff) writtenOffCount++;
     }
-    final filtered = _filteredInvoices;
+    final filtered = _computeFilteredInvoices(effectiveCurrency);
 
     return Scaffold(
       backgroundColor: AppConstants.slate50,
@@ -158,7 +196,7 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
                           controller: _searchCtrl,
                           onChanged: (val) => setState(() => _searchQuery = val),
                           decoration: InputDecoration(
-                            hintText: 'Search customer, INV-#, phone...',
+                            hintText: 'Search customer, INV-#, phone, USD...',
                             hintStyle: GoogleFonts.plusJakartaSans(fontSize: 13, color: AppConstants.slate400),
                             prefixIcon: const Icon(Icons.search, color: AppConstants.slate500, size: 20),
                             suffixIcon: _searchQuery.isNotEmpty
@@ -184,13 +222,32 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
                             ),
                           ),
                         ),
+                        if (availableCurrencies.length > 1) ...[
+                          const SizedBox(height: 10),
+                          SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            child: Row(
+                              children: [
+                                _buildCurrencyChip('ALL', 'All Currencies (${_invoices.length})', effectiveCurrency),
+                                ...availableCurrencies.map((curr) {
+                                  final sym = AppConstants.getCurrencySymbol(curr);
+                                  final cnt = countByCurrency[curr] ?? 0;
+                                  return Padding(
+                                    padding: const EdgeInsets.only(left: 8),
+                                    child: _buildCurrencyChip(curr, '$curr ($sym) · $cnt', effectiveCurrency),
+                                  );
+                                }),
+                              ],
+                            ),
+                          ),
+                        ],
                         const SizedBox(height: 10),
                         // Status Filter Chips
                         SingleChildScrollView(
                           scrollDirection: Axis.horizontal,
                           child: Row(
                             children: [
-                              _buildFilterChip('all', 'All (${_invoices.length})'),
+                              _buildFilterChip('all', 'All ($currencyScopedTotal)'),
                               const SizedBox(width: 8),
                               _buildFilterChip('paid', 'Paid ($paidCount)'),
                               const SizedBox(width: 8),
@@ -258,13 +315,38 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
                             separatorBuilder: (context, index) => const SizedBox(height: 10),
                             itemBuilder: (ctx, i) {
                               final inv = filtered[i];
-                              return _buildInvoiceCard(inv);
+                              return _buildInvoiceCard(inv, showCurrencyTag: availableCurrencies.length > 1);
                             },
                           ),
                   ),
                 ],
               ),
             ),
+    );
+  }
+
+  Widget _buildCurrencyChip(String value, String label, String activeValue) {
+    final isSelected = activeValue == value;
+    return GestureDetector(
+      onTap: () => setState(() => _currencyFilter = value),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          color: isSelected ? AppConstants.slate900 : AppConstants.slate50,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: isSelected ? AppConstants.slate900 : AppConstants.slate200,
+          ),
+        ),
+        child: Text(
+          label,
+          style: GoogleFonts.plusJakartaSans(
+            fontSize: 11,
+            fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
+            color: isSelected ? Colors.white : AppConstants.slate700,
+          ),
+        ),
+      ),
     );
   }
 
@@ -293,7 +375,9 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
     );
   }
 
-  Widget _buildInvoiceCard(Invoice inv) {
+  Widget _buildInvoiceCard(Invoice inv, {bool showCurrencyTag = false}) {
+    final curr = inv.currency.trim().toUpperCase();
+    final isForeign = curr != 'NGN';
     Color statusColor;
     Color statusBg;
     String statusLabel = inv.status.toUpperCase();
@@ -375,15 +459,39 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        inv.customerName,
-                        style: GoogleFonts.plusJakartaSans(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 14,
-                          color: AppConstants.slate900,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              inv.customerName,
+                              style: GoogleFonts.plusJakartaSans(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 14,
+                                color: AppConstants.slate900,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          if (isForeign || showCurrencyTag) ...[
+                            const SizedBox(width: 6),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: isForeign ? const Color(0xFFEFF6FF) : AppConstants.slate100,
+                                borderRadius: BorderRadius.circular(5),
+                              ),
+                              child: Text(
+                                curr,
+                                style: GoogleFonts.plusJakartaSans(
+                                  fontSize: 9,
+                                  fontWeight: FontWeight.w800,
+                                  color: isForeign ? const Color(0xFF1D4ED8) : AppConstants.slate600,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
                       const SizedBox(height: 3),
                       Text(
@@ -392,6 +500,8 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
                           fontSize: 11,
                           color: AppConstants.slate500,
                         ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ],
                   ),

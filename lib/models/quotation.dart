@@ -76,22 +76,34 @@ class Quotation {
       (totalAmount - (vatEnabled ? vatAmount : 0.0)) - totalCost;
   bool get hasCostData => items.any((item) => (item.costPrice ?? 0) > 0);
 
+  static double _parseDouble(dynamic raw, [double fallback = 0.0]) {
+    if (raw == null) return fallback;
+    if (raw is num) return raw.toDouble();
+    return double.tryParse(raw.toString()) ?? fallback;
+  }
+
   factory Quotation.fromMap(Map<String, dynamic> map) {
     List<InvoiceItem> parsedItems = [];
     if (map['items'] != null) {
       if (map['items'] is String) {
         try {
-          final decoded = jsonDecode(map['items']);
+          final decoded = jsonDecode(map['items'] as String);
           if (decoded is List) {
-            parsedItems = decoded.map((item) => InvoiceItem.fromMap(item as Map<String, dynamic>)).toList();
+            parsedItems = decoded
+                .whereType<Map>()
+                .map((item) => InvoiceItem.fromMap(Map<String, dynamic>.from(item)))
+                .toList();
           }
         } catch (_) {}
       } else if (map['items'] is List) {
         parsedItems = (map['items'] as List)
-            .map((item) => InvoiceItem.fromMap(item as Map<String, dynamic>))
+            .whereType<Map>()
+            .map((item) => InvoiceItem.fromMap(Map<String, dynamic>.from(item)))
             .toList();
       }
     }
+
+    final rawCurrency = (map['currency']?.toString() ?? 'NGN').trim().toUpperCase();
 
     return Quotation(
       id: map['id']?.toString() ?? '',
@@ -101,11 +113,11 @@ class Quotation {
       customerPhone: map['customer_phone']?.toString(),
       customerAddress: map['customer_address']?.toString(),
       items: parsedItems,
-      subTotal: (map['sub_total'] as num?)?.toDouble() ?? 0.0,
-      vatEnabled: map['vat_enabled'] == true,
-      vatAmount: (map['vat_amount'] as num?)?.toDouble() ?? 0.0,
-      totalAmount: (map['total'] as num?)?.toDouble() ?? 0.0,
-      currency: map['currency']?.toString() ?? 'NGN',
+      subTotal: _parseDouble(map['sub_total'] ?? map['subtotal']),
+      vatEnabled: map['vat_enabled'] == true || map['vat_enabled'] == 1,
+      vatAmount: _parseDouble(map['vat_amount']),
+      totalAmount: _parseDouble(map['total'] ?? map['total_amount']),
+      currency: rawCurrency.isEmpty ? 'NGN' : rawCurrency,
       validUntil: map['valid_until'] != null ? DateTime.tryParse(map['valid_until'].toString()) : null,
       notes: map['notes']?.toString(),
       status: map['status']?.toString() ?? 'sent',

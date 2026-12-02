@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'package:invoicenaija_mobile/models/admin_message.dart';
 import 'package:invoicenaija_mobile/models/customer.dart';
 import 'package:invoicenaija_mobile/models/expense.dart';
 import 'package:invoicenaija_mobile/models/invoice.dart';
@@ -19,11 +20,13 @@ import 'package:invoicenaija_mobile/screens/invoice_detail_screen.dart';
 import 'package:invoicenaija_mobile/screens/invoices_screen.dart';
 import 'package:invoicenaija_mobile/screens/login_screen.dart';
 import 'package:invoicenaija_mobile/screens/main_navigation_screen.dart';
+import 'package:invoicenaija_mobile/screens/messages_screen.dart';
 import 'package:invoicenaija_mobile/screens/pending_reconciliation_screen.dart';
 import 'package:invoicenaija_mobile/screens/profile_screen.dart';
 import 'package:invoicenaija_mobile/screens/quotation_detail_screen.dart';
 import 'package:invoicenaija_mobile/screens/quotations_screen.dart';
 import 'package:invoicenaija_mobile/screens/receipt_detail_screen.dart';
+import 'package:invoicenaija_mobile/screens/receipts_screen.dart';
 import 'package:invoicenaija_mobile/screens/signup_screen.dart';
 import 'package:invoicenaija_mobile/screens/team_workspace_screen.dart';
 import 'package:invoicenaija_mobile/services/local_cache_service.dart';
@@ -226,15 +229,98 @@ void main() {
       businessProfileId: stressProfile.activeBusinessProfileId,
     );
 
+    final usdInvoice = Invoice(
+      id: 'inv-stress-usd',
+      invoiceNumber: 'INV-2026-00989',
+      customerName: 'Global Diaspora Partners LLC (New York)',
+      items: [
+        InvoiceItem(description: 'International Cloud Architecture Consulting', quantity: 1, unitPrice: 4250, costPrice: 1200),
+      ],
+      subTotal: 4250,
+      vatEnabled: false,
+      vatAmount: 0,
+      totalAmount: 4250,
+      amountPaid: 4250,
+      balanceDue: 0,
+      currency: 'USD',
+      status: 'paid',
+      createdAt: DateTime.now().subtract(const Duration(days: 2)),
+      userId: stressProfile.id,
+      businessProfileId: stressProfile.activeBusinessProfileId,
+    );
+
+    final gbpQuotation = Quotation(
+      id: 'qt-stress-gbp',
+      quotationNumber: 'QT-2026-00215',
+      customerName: 'London Tech Ventures Ltd',
+      items: [
+        InvoiceItem(description: 'Mobile Product Retainer', quantity: 1, unitPrice: 2800),
+      ],
+      subTotal: 2800,
+      vatEnabled: false,
+      vatAmount: 0,
+      totalAmount: 2800,
+      currency: 'GBP',
+      status: 'sent',
+      createdAt: DateTime.now().subtract(const Duration(days: 1)),
+      userId: stressProfile.id,
+      businessProfileId: stressProfile.activeBusinessProfileId,
+    );
+
+    final usdReceipt = Receipt(
+      id: 'rec-stress-usd',
+      receiptNumber: 'REC-2026-00989',
+      invoiceId: usdInvoice.id,
+      invoiceNumber: usdInvoice.invoiceNumber,
+      customerName: usdInvoice.customerName,
+      items: usdInvoice.items,
+      amount: 4250,
+      currency: 'USD',
+      paymentMethod: 'bank_transfer',
+      paymentDate: DateTime.now().subtract(const Duration(days: 1)),
+      status: 'valid',
+      businessNameSnapshot: stressProfile.businessName,
+      createdAt: DateTime.now().subtract(const Duration(days: 1)),
+      userId: stressProfile.id,
+      businessProfileId: stressProfile.activeBusinessProfileId,
+    );
+
     await LocalCacheService.saveUserProfile(stressProfile);
     await LocalCacheService.saveInvoices([
       stressOverdueInvoice,
       stressPaidInvoice,
       stressCancelledInvoice,
+      usdInvoice,
     ]);
-    await LocalCacheService.saveQuotations([stressQuotation]);
+    await LocalCacheService.saveQuotations([stressQuotation, gbpQuotation]);
+    await LocalCacheService.saveReceipts([stressReceipt, usdReceipt]);
     await LocalCacheService.saveCustomers([stressCustomer]);
     await LocalCacheService.saveExpenses([stressExpense]);
+    await LocalCacheService.saveAdminMessages([
+      AdminMessage(
+        id: 'msg-stress-1',
+        title: 'Multi-Currency Invoices, Quotations & Receipts Now Live Across Mobile & Web!',
+        body: 'Track NGN, USD, GBP, EUR, and more without mixing totals. Open Invoices, Quotations, or Receipts to filter by currency.',
+        category: 'feature',
+        targetPlatform: 'all',
+        targetAudience: 'all',
+        ctaLabel: 'Explore Plans & Team Seats',
+        ctaUrl: '/pricing',
+        createdAt: DateTime.now().subtract(const Duration(minutes: 15)),
+        isRead: false,
+      ),
+      AdminMessage(
+        id: 'msg-stress-2',
+        title: 'Scheduled Maintenance Window — Sunday 2:00 AM WAT',
+        body: 'Brief 5-minute database upgrade. All offline invoices remain safely cached.',
+        category: 'maintenance',
+        targetPlatform: 'mobile',
+        targetAudience: 'user',
+        targetUserId: stressProfile.id,
+        createdAt: DateTime.now().subtract(const Duration(hours: 6)),
+        isRead: true,
+      ),
+    ]);
   });
 
   Future<List<String>> checkScreenForOverflows(
@@ -293,6 +379,7 @@ void main() {
       'InvoiceDetailScreen': () => InvoiceDetailScreen(invoice: stressOverdueInvoice),
       'CreateInvoiceScreen': () => const CreateInvoiceScreen(),
       'QuotationsScreen': () => const QuotationsScreen(),
+      'ReceiptsScreen': () => const ReceiptsScreen(),
       'QuotationDetailScreen': () => QuotationDetailScreen(quotation: stressQuotation),
       'CreateQuotationScreen': () => const CreateQuotationScreen(),
       'ReceiptDetailScreen': () => ReceiptDetailScreen(
@@ -304,6 +391,7 @@ void main() {
       'ExpensesScreen': () => const ExpensesScreen(),
       'ProfileScreen': () => const ProfileScreen(),
       'TeamWorkspaceScreen': () => const TeamWorkspaceScreen(),
+      'MessagesScreen': () => MessagesScreen(profile: stressProfile),
       'PendingReconciliationScreen': () => PendingReconciliationScreen(
             invoicesToReview: [stressOverdueInvoice],
             isForced: false,

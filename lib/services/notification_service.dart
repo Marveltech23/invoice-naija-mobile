@@ -30,11 +30,28 @@ class InvoiceNotificationService {
   static const String _weeklyChannelDesc =
       'Weekly reminders to verify pending invoices and confirm paid vs unpaid records.';
 
+  static const String _adminChannelId = 'admin_announcements';
+  static const String _adminChannelName = 'Announcements & Messages';
+  static const String _adminChannelDesc =
+      'Important updates, new features, offers, and direct messages from InvoiceNaija.';
+
+  static const String adminMessagePayloadPrefix = 'admin_message:';
+
   static const int _immediateDueNotifId = 1001;
   static const int _weeklyAuditNotifId = 1002;
   static const int _testNotifId = 1003;
   static const int _scheduledDueBaseId = 2000;
+  static const int _adminMessageBaseId = 3000;
   static const int _maxScheduledInvoiceAlerts = 20;
+
+  /// Extracts the admin message UUID when a notification payload belongs to an admin message.
+  static String? parseAdminMessagePayload(String? payload) {
+    if (payload == null || !payload.startsWith(adminMessagePayloadPrefix)) {
+      return null;
+    }
+    final id = payload.substring(adminMessagePayloadPrefix.length).trim();
+    return id.isEmpty ? null : id;
+  }
 
   static Future<void> init() async {
     if (_initialized) return;
@@ -171,6 +188,72 @@ class InvoiceNotificationService {
         presentSound: true,
       ),
     );
+  }
+
+  static NotificationDetails _adminMessageNotificationDetails({
+    required String bigText,
+    String? title,
+  }) {
+    return NotificationDetails(
+      android: AndroidNotificationDetails(
+        _adminChannelId,
+        _adminChannelName,
+        channelDescription: _adminChannelDesc,
+        importance: Importance.max,
+        priority: Priority.high,
+        icon: '@drawable/ic_stat_invoice',
+        color: AppConstants.primary,
+        styleInformation: BigTextStyleInformation(
+          bigText,
+          contentTitle: title,
+          summaryText: AppConstants.appName,
+        ),
+      ),
+      iOS: const DarwinNotificationDetails(
+        presentAlert: true,
+        presentBadge: true,
+        presentSound: true,
+      ),
+    );
+  }
+
+  /// Displays a tappable native Android/iOS notification tray alert for an admin broadcast
+  /// or direct message. Tapping it sets `tappedPayload` to `admin_message:<messageId>`,
+  /// allowing the app to open and display the full message immediately.
+  static Future<bool> showAdminMessageNotification({
+    required String messageId,
+    required String title,
+    required String body,
+    String? categoryLabel,
+  }) async {
+    if (messageId.trim().isEmpty) return false;
+    if (!LocalCacheService.getNotificationsEnabled()) return false;
+    if (!_initialized) await init();
+    if (!_initialized) return false;
+
+    final notifId = _adminMessageBaseId + (messageId.hashCode.abs() % 5000);
+    final displayTitle = (categoryLabel != null &&
+            categoryLabel.isNotEmpty &&
+            categoryLabel != 'Announcement')
+        ? '$categoryLabel: $title'
+        : title;
+
+    try {
+      await _plugin.show(
+        id: notifId,
+        title: displayTitle,
+        body: body,
+        notificationDetails: _adminMessageNotificationDetails(
+          bigText: body,
+          title: displayTitle,
+        ),
+        payload: '$adminMessagePayloadPrefix$messageId',
+      );
+      return true;
+    } catch (e) {
+      debugPrint('Failed showing admin message notification: $e');
+      return false;
+    }
   }
 
   /// Synchronizes immediate due-date alerts, upcoming due-date schedules,

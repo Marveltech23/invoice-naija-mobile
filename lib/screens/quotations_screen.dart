@@ -9,7 +9,9 @@ import 'create_quotation_screen.dart';
 import 'quotation_detail_screen.dart';
 
 class QuotationsScreen extends StatefulWidget {
-  const QuotationsScreen({super.key});
+  final String? initialCurrency;
+
+  const QuotationsScreen({super.key, this.initialCurrency});
 
   @override
   State<QuotationsScreen> createState() => _QuotationsScreenState();
@@ -18,10 +20,14 @@ class QuotationsScreen extends StatefulWidget {
 class _QuotationsScreenState extends State<QuotationsScreen> {
   List<Quotation> _quotations = [];
   bool _isLoading = true;
+  String _currencyFilter = 'ALL';
 
   @override
   void initState() {
     super.initState();
+    if (widget.initialCurrency != null && widget.initialCurrency!.isNotEmpty) {
+      _currencyFilter = widget.initialCurrency!.toUpperCase();
+    }
     WorkspaceService.workspaceVersion.addListener(_onWorkspaceChanged);
     final userId = SupabaseService.currentUser?.id ?? '';
     final cachedProfile = LocalCacheService.getCachedUserProfile(expectedUserId: userId);
@@ -53,14 +59,78 @@ class _QuotationsScreenState extends State<QuotationsScreen> {
     }
   }
 
+  List<String> _getAvailableCurrencies() {
+    final set = <String>{};
+    for (final q in _quotations) {
+      set.add(q.currency.trim().toUpperCase());
+    }
+    final list = set.toList()
+      ..sort((a, b) {
+        if (a == 'NGN') return -1;
+        if (b == 'NGN') return 1;
+        return a.compareTo(b);
+      });
+    return list;
+  }
+
+  Widget _buildCurrencyChip(String value, String label, String activeValue) {
+    final isSelected = activeValue == value;
+    return GestureDetector(
+      onTap: () => setState(() => _currencyFilter = value),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          color: isSelected ? AppConstants.slate900 : Colors.white,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: isSelected ? AppConstants.slate900 : AppConstants.slate200,
+          ),
+        ),
+        child: Text(
+          label,
+          style: GoogleFonts.plusJakartaSans(
+            fontSize: 11,
+            fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
+            color: isSelected ? Colors.white : AppConstants.slate700,
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    double totalQuoted = 0.0;
+    final availableCurrencies = _getAvailableCurrencies();
+    final effectiveCurrency =
+        _currencyFilter == 'ALL' || availableCurrencies.contains(_currencyFilter)
+            ? _currencyFilter
+            : 'ALL';
+
+    final filteredQuotations = <Quotation>[];
+    final totalsByCurrency = <String, double>{};
+    final countByCurrency = <String, int>{};
     int convertedCount = 0;
+
     for (final q in _quotations) {
-      totalQuoted += q.totalAmount;
+      final curr = q.currency.trim().toUpperCase();
+      countByCurrency[curr] = (countByCurrency[curr] ?? 0) + 1;
+      if (effectiveCurrency != 'ALL' && curr != effectiveCurrency) continue;
+      filteredQuotations.add(q);
+      totalsByCurrency[curr] = (totalsByCurrency[curr] ?? 0.0) + q.totalAmount;
       if (q.isConverted) convertedCount++;
     }
+
+    final currencyKeys = totalsByCurrency.keys.toList()
+      ..sort((a, b) {
+        if (a == 'NGN') return -1;
+        if (b == 'NGN') return 1;
+        return a.compareTo(b);
+      });
+
+    final primaryCurrency = currencyKeys.isNotEmpty
+        ? currencyKeys.first
+        : (effectiveCurrency != 'ALL' ? effectiveCurrency : 'NGN');
+    final primaryTotal = totalsByCurrency[primaryCurrency] ?? 0.0;
 
     return Scaffold(
       backgroundColor: AppConstants.slate50,
@@ -73,6 +143,13 @@ class _QuotationsScreenState extends State<QuotationsScreen> {
             color: AppConstants.slate900,
           ),
         ),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.refresh, color: AppConstants.slate600),
+            tooltip: 'Refresh Quotations',
+            onPressed: () => _loadData(forceRefresh: true),
+          ),
+        ],
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator(color: AppConstants.primary))
@@ -88,7 +165,7 @@ class _QuotationsScreenState extends State<QuotationsScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          // Summary Banner
+                          // Summary Banner (Multi-Currency Safe)
                           Container(
                             padding: const EdgeInsets.all(16),
                             decoration: BoxDecoration(
@@ -103,73 +180,127 @@ class _QuotationsScreenState extends State<QuotationsScreen> {
                                 ),
                               ],
                             ),
-                            child: Row(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        'TOTAL ESTIMATED',
-                                        style: GoogleFonts.plusJakartaSans(
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.bold,
-                                          color: AppConstants.slate500,
-                                        ),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            effectiveCurrency == 'ALL' && currencyKeys.length > 1
+                                                ? 'TOTAL ESTIMATED ($primaryCurrency)'
+                                                : 'TOTAL ESTIMATED',
+                                            style: GoogleFonts.plusJakartaSans(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.bold,
+                                              color: AppConstants.slate500,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 4),
+                                          FittedBox(
+                                            fit: BoxFit.scaleDown,
+                                            alignment: Alignment.centerLeft,
+                                            child: Text(
+                                              AppConstants.formatCurrency(primaryTotal, currency: primaryCurrency),
+                                              style: GoogleFonts.plusJakartaSans(
+                                                fontSize: 20,
+                                                fontWeight: FontWeight.w900,
+                                                color: AppConstants.slate900,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
                                       ),
-                                      const SizedBox(height: 4),
-                                      FittedBox(
-                                        fit: BoxFit.scaleDown,
-                                        alignment: Alignment.centerLeft,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                      decoration: BoxDecoration(
+                                        color: AppConstants.primaryLight,
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                      child: Column(
+                                        children: [
+                                          Text(
+                                            '$convertedCount / ${filteredQuotations.length}',
+                                            style: GoogleFonts.plusJakartaSans(
+                                              fontSize: 14,
+                                              fontWeight: FontWeight.w900,
+                                              color: AppConstants.primaryDark,
+                                            ),
+                                          ),
+                                          Text(
+                                            'Converted',
+                                            style: GoogleFonts.plusJakartaSans(
+                                              fontSize: 10,
+                                              fontWeight: FontWeight.bold,
+                                              color: AppConstants.primaryDark,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                if (currencyKeys.length > 1) ...[
+                                  const SizedBox(height: 10),
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 6,
+                                    children: currencyKeys.skip(1).map((curr) {
+                                      return Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                        decoration: BoxDecoration(
+                                          color: AppConstants.slate100,
+                                          borderRadius: BorderRadius.circular(8),
+                                          border: Border.all(color: AppConstants.slate200),
+                                        ),
                                         child: Text(
-                                          AppConstants.formatNaira(totalQuoted),
+                                          '$curr: ${AppConstants.formatCurrency(totalsByCurrency[curr] ?? 0, currency: curr)}',
                                           style: GoogleFonts.plusJakartaSans(
-                                            fontSize: 20,
-                                            fontWeight: FontWeight.w900,
-                                            color: AppConstants.slate900,
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w700,
+                                            color: AppConstants.slate800,
                                           ),
                                         ),
-                                      ),
-                                    ],
+                                      );
+                                    }).toList(),
                                   ),
-                                ),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                                  decoration: BoxDecoration(
-                                    color: AppConstants.primaryLight,
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  child: Column(
-                                    children: [
-                                      Text(
-                                        '$convertedCount / ${_quotations.length}',
-                                        style: GoogleFonts.plusJakartaSans(
-                                          fontSize: 14,
-                                          fontWeight: FontWeight.w900,
-                                          color: AppConstants.primaryDark,
-                                        ),
-                                      ),
-                                      Text(
-                                        'Converted',
-                                        style: GoogleFonts.plusJakartaSans(
-                                          fontSize: 10,
-                                          fontWeight: FontWeight.bold,
-                                          color: AppConstants.primaryDark,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
+                                ],
                               ],
                             ),
                           ),
-                          const SizedBox(height: 20),
+                          if (availableCurrencies.length > 1) ...[
+                            const SizedBox(height: 14),
+                            SingleChildScrollView(
+                              scrollDirection: Axis.horizontal,
+                              child: Row(
+                                children: [
+                                  _buildCurrencyChip('ALL', 'All Currencies (${_quotations.length})', effectiveCurrency),
+                                  ...availableCurrencies.map((curr) {
+                                    final sym = AppConstants.getCurrencySymbol(curr);
+                                    final cnt = countByCurrency[curr] ?? 0;
+                                    return Padding(
+                                      padding: const EdgeInsets.only(left: 8),
+                                      child: _buildCurrencyChip(curr, '$curr ($sym) · $cnt', effectiveCurrency),
+                                    );
+                                  }),
+                                ],
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 18),
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
                               Expanded(
                                 child: Text(
-                                  'All Quotations',
+                                  effectiveCurrency == 'ALL'
+                                      ? 'All Quotations'
+                                      : '$effectiveCurrency Quotations',
                                   style: GoogleFonts.plusJakartaSans(
                                     fontSize: 16,
                                     fontWeight: FontWeight.w800,
@@ -181,7 +312,7 @@ class _QuotationsScreenState extends State<QuotationsScreen> {
                               ),
                               const SizedBox(width: 8),
                               Text(
-                                '${_quotations.length} total',
+                                '${filteredQuotations.length} total',
                                 style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AppConstants.slate500),
                               ),
                             ],
@@ -191,7 +322,7 @@ class _QuotationsScreenState extends State<QuotationsScreen> {
                       ),
                     ),
                   ),
-                  if (_quotations.isEmpty)
+                  if (filteredQuotations.isEmpty)
                     SliverPadding(
                       padding: const EdgeInsets.symmetric(horizontal: 16),
                       sliver: SliverToBoxAdapter(
@@ -207,12 +338,14 @@ class _QuotationsScreenState extends State<QuotationsScreen> {
                               Icon(Icons.request_quote_outlined, size: 48, color: AppConstants.slate500.withValues(alpha: 0.5)),
                               const SizedBox(height: 12),
                               Text(
-                                'No quotations yet',
+                                _quotations.isEmpty ? 'No quotations yet' : 'No quotations in $effectiveCurrency',
                                 style: GoogleFonts.plusJakartaSans(fontSize: 15, fontWeight: FontWeight.bold, color: AppConstants.slate800),
                               ),
                               const SizedBox(height: 4),
                               Text(
-                                'Create professional price quotes and convert them to invoices with 1-tap.',
+                                _quotations.isEmpty
+                                    ? 'Create professional price quotes and convert them to invoices with 1-tap.'
+                                    : 'Tap "All Currencies" above to view quotations in other currencies.',
                                 textAlign: TextAlign.center,
                                 style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AppConstants.slate500),
                               ),
@@ -225,8 +358,11 @@ class _QuotationsScreenState extends State<QuotationsScreen> {
                     SliverPadding(
                       padding: const EdgeInsets.symmetric(horizontal: 16),
                       sliver: SliverList.builder(
-                        itemCount: _quotations.length,
-                        itemBuilder: (context, index) => _buildQuotationCard(_quotations[index]),
+                        itemCount: filteredQuotations.length,
+                        itemBuilder: (context, index) => _buildQuotationCard(
+                          filteredQuotations[index],
+                          showCurrencyTag: availableCurrencies.length > 1,
+                        ),
                       ),
                     ),
                   const SliverToBoxAdapter(child: SizedBox(height: 96)),
@@ -250,7 +386,9 @@ class _QuotationsScreenState extends State<QuotationsScreen> {
     );
   }
 
-  Widget _buildQuotationCard(Quotation q) {
+  Widget _buildQuotationCard(Quotation q, {bool showCurrencyTag = false}) {
+    final curr = q.currency.trim().toUpperCase();
+    final isForeign = curr != 'NGN';
     Color badgeBg;
     Color badgeText;
     String statusLabel;
@@ -302,15 +440,39 @@ class _QuotationsScreenState extends State<QuotationsScreen> {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Expanded(
-                    child: Text(
-                      q.quotationNumber,
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 13,
-                        fontWeight: FontWeight.bold,
-                        color: AppConstants.primary,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                    child: Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            q.quotationNumber,
+                            style: GoogleFonts.plusJakartaSans(
+                              fontSize: 13,
+                              fontWeight: FontWeight.bold,
+                              color: AppConstants.primary,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        if (isForeign || showCurrencyTag) ...[
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: isForeign ? const Color(0xFFEFF6FF) : AppConstants.slate100,
+                              borderRadius: BorderRadius.circular(5),
+                            ),
+                            child: Text(
+                              curr,
+                              style: GoogleFonts.plusJakartaSans(
+                                fontSize: 9,
+                                fontWeight: FontWeight.w800,
+                                color: isForeign ? const Color(0xFF1D4ED8) : AppConstants.slate600,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                   ),
                   const SizedBox(width: 8),
