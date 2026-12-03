@@ -104,7 +104,7 @@ class PlanUpgradeDialog extends StatelessWidget {
                   const SizedBox(height: 8),
                   _buildBenefitRow('Multi-currency billing (NGN, USD, GBP, EUR)'),
                   const SizedBox(height: 8),
-                  _buildBenefitRow('Online payment checkout via Paystack'),
+                  _buildBenefitRow('Stamped official receipts & custom bank details'),
                 ],
               ),
             ),

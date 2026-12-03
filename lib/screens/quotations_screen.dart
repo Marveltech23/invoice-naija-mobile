@@ -7,6 +7,7 @@ import '../services/supabase_service.dart';
 import '../services/workspace_service.dart';
 import '../services/local_cache_service.dart';
 import '../services/app_refresh_service.dart';
+import '../services/notification_service.dart';
 import 'create_quotation_screen.dart';
 import 'quotation_detail_screen.dart';
 
@@ -72,6 +73,14 @@ class _QuotationsScreenState extends State<QuotationsScreen> {
         _quotations = quotations;
         _isLoading = false;
       });
+    }
+    final userId = SupabaseService.currentUser?.id ?? '';
+    if (userId.isNotEmpty) {
+      InvoiceNotificationService.syncInvoiceNotifications(
+        invoices: LocalCacheService.getCachedInvoices(),
+        quotations: quotations,
+        userId: userId,
+      ).catchError((_) {});
     }
   }
 

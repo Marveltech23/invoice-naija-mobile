@@ -5,6 +5,8 @@ import 'package:timezone/timezone.dart' as tz;
 import '../core/constants.dart';
 import '../core/theme.dart';
 import '../models/invoice.dart';
+import '../models/quotation.dart';
+import '../models/user_profile.dart';
 import 'local_cache_service.dart';
 import 'reconciliation_service.dart';
 
@@ -20,11 +22,41 @@ class TestNotificationResult {
   });
 }
 
+enum ScheduledAlertChannel {
+  dueAndOverdue,
+  weeklyAndSummary,
+  quotationExpiry,
+  subscriptionRenewal,
+}
+
+class ScheduledAlertSpec {
+  final int id;
+  final String title;
+  final String body;
+  final DateTime scheduledAt;
+  final String payload;
+  final ScheduledAlertChannel channel;
+  final bool repeatWeekly;
+  final bool repeatMonthly;
+
+  const ScheduledAlertSpec({
+    required this.id,
+    required this.title,
+    required this.body,
+    required this.scheduledAt,
+    required this.payload,
+    required this.channel,
+    this.repeatWeekly = false,
+    this.repeatMonthly = false,
+  });
+}
+
 /// Manages native local notifications for:
-/// 1. Pending invoices whose due date has arrived or passed.
-/// 2. Scheduled due-date alerts (9:00 AM on each invoice's due date).
-/// 3. Weekly mandatory record-check reminders to keep bookkeeping accurate.
-/// 4. High-priority Admin broadcast & direct alert notifications.
+/// 1. Due-date check-ins (9:00 AM on due date) and Day +3 / Day +7 overdue follow-ups.
+/// 2. Expiring quotation reminders (2 days before valid-until date).
+/// 3. Monday 8:30 AM weekly cashflow briefing & 1st-of-month business summary.
+/// 4. Subscription expiry countdown (3d, 2d, 1d, expiry day) + ongoing post-expiry reminders.
+/// 5. High-priority Admin broadcast & direct alert notifications.
 class InvoiceNotificationService {
   static final FlutterLocalNotificationsPlugin _plugin =
       FlutterLocalNotificationsPlugin();
@@ -38,12 +70,22 @@ class InvoiceNotificationService {
   static const String _dueChannelId = 'invoice_due_alerts_v2';
   static const String _dueChannelName = 'Due & Overdue Invoices';
   static const String _dueChannelDesc =
-      'Alerts when pending invoices reach their payment due date.';
+      'Check-ins when pending invoices are due and overdue follow-up reminders.';
 
   static const String _weeklyChannelId = 'weekly_record_audit';
-  static const String _weeklyChannelName = 'Weekly Record Check';
+  static const String _weeklyChannelName = 'Cashflow Briefings & Summaries';
   static const String _weeklyChannelDesc =
-      'Weekly reminders to verify pending invoices and confirm paid vs unpaid records.';
+      'Monday morning cashflow briefings and monthly business summaries.';
+
+  static const String _quoteChannelId = 'quotation_expiry_alerts';
+  static const String _quoteChannelName = 'Expiring Quotations';
+  static const String _quoteChannelDesc =
+      'Reminders before open quotations expire so you can follow up or convert them.';
+
+  static const String _subscriptionChannelId = 'subscription_renewal_alerts';
+  static const String _subscriptionChannelName = 'Subscription & Renewal Alerts';
+  static const String _subscriptionChannelDesc =
+      'Countdown reminders before your Pro or Business plan expires and renewal alerts.';
 
   static const String _adminChannelId = 'admin_alert_notifications';
   static const String _adminChannelName = 'Admin Alert Notifications';
@@ -51,13 +93,31 @@ class InvoiceNotificationService {
       'High-priority alert notifications, updates, and direct messages from InvoiceNaija.';
 
   static const String adminMessagePayloadPrefix = 'admin_message:';
+  static const String dueInvoicePayloadPrefix = 'due_invoice:';
+  static const String overdueInvoicePayloadPrefix = 'overdue_invoice:';
+  static const String expiringQuotePayloadPrefix = 'expiring_quote:';
+  static const String subscriptionRenewalPayload = 'subscription_renewal';
+  static const String monthlySummaryPayload = 'monthly_summary';
 
   static const int _immediateDueNotifId = 1001;
   static const int _weeklyAuditNotifId = 1002;
   static const int _testNotifId = 1003;
+  static const int _monthlySummaryNotifId = 1004;
+
   static const int _scheduledDueBaseId = 2000;
-  static const int _adminMessageBaseId = 3000;
   static const int _maxScheduledInvoiceAlerts = 20;
+
+  static const int _overdueDay3BaseId = 2100;
+  static const int _overdueDay7BaseId = 2200;
+  static const int _maxOverdueFollowups = 15;
+
+  static const int _expiringQuoteBaseId = 2300;
+  static const int _maxQuotationAlerts = 15;
+
+  static const int _subscriptionBaseId = 2400;
+  static const int _subscriptionAlertSlots = 7;
+
+  static const int _adminMessageBaseId = 3000;
 
   /// Extracts the admin message UUID when a notification payload belongs to an admin message.
   static String? parseAdminMessagePayload(String? payload) {
@@ -67,6 +127,35 @@ class InvoiceNotificationService {
     final id = payload.substring(adminMessagePayloadPrefix.length).trim();
     return id.isEmpty ? null : id;
   }
+
+  /// Extracts the invoice ID for due-date or overdue notification payloads.
+  static String? parseInvoicePayload(String? payload) {
+    if (payload == null) return null;
+    if (payload.startsWith(dueInvoicePayloadPrefix)) {
+      final id = payload.substring(dueInvoicePayloadPrefix.length).trim();
+      return id.isEmpty ? null : id;
+    }
+    if (payload.startsWith(overdueInvoicePayloadPrefix)) {
+      final id = payload.substring(overdueInvoicePayloadPrefix.length).trim();
+      return id.isEmpty ? null : id;
+    }
+    return null;
+  }
+
+  /// Extracts the quotation ID for expiring-quote notification payloads.
+  static String? parseQuotationPayload(String? payload) {
+    if (payload == null || !payload.startsWith(expiringQuotePayloadPrefix)) {
+      return null;
+    }
+    final id = payload.substring(expiringQuotePayloadPrefix.length).trim();
+    return id.isEmpty ? null : id;
+  }
+
+  static bool isSubscriptionPayload(String? payload) =>
+      payload == subscriptionRenewalPayload;
+
+  static bool isMonthlySummaryPayload(String? payload) =>
+      payload == monthlySummaryPayload;
 
   static Future<bool> _initializeWithAndroidIcon(String iconName) async {
     final androidSettings = AndroidInitializationSettings(iconName);
@@ -126,7 +215,7 @@ class InvoiceNotificationService {
         if (ok) _activeAndroidIcon = '@mipmap/ic_launcher';
       }
 
-      // Ensure all high-priority Android notification channels are registered upfront
+      // Register all Android notification channels upfront
       try {
         final android = _plugin.resolvePlatformSpecificImplementation<
             AndroidFlutterLocalNotificationsPlugin>();
@@ -152,6 +241,30 @@ class InvoiceNotificationService {
               importance: Importance.high,
               playSound: true,
               enableVibration: true,
+              showBadge: true,
+            ),
+          );
+          await android.createNotificationChannel(
+            const AndroidNotificationChannel(
+              _quoteChannelId,
+              _quoteChannelName,
+              description: _quoteChannelDesc,
+              importance: Importance.high,
+              playSound: true,
+              enableVibration: true,
+              showBadge: true,
+            ),
+          );
+          await android.createNotificationChannel(
+            const AndroidNotificationChannel(
+              _subscriptionChannelId,
+              _subscriptionChannelName,
+              description: _subscriptionChannelDesc,
+              importance: Importance.max,
+              playSound: true,
+              enableVibration: true,
+              enableLights: true,
+              ledColor: AppColors.warning,
               showBadge: true,
             ),
           );
@@ -258,14 +371,13 @@ class InvoiceNotificationService {
         ticker: title ?? AppConstants.appName,
         icon: iconOverride ?? _activeAndroidIcon,
         color: AppColors.primary,
-        styleInformation:
-            bigText != null
-                ? BigTextStyleInformation(
-                    bigText,
-                    contentTitle: title,
-                    summaryText: AppConstants.appName,
-                  )
-                : null,
+        styleInformation: bigText != null
+            ? BigTextStyleInformation(
+                bigText,
+                contentTitle: title,
+                summaryText: AppConstants.appName,
+              )
+            : null,
       ),
       iOS: const DarwinNotificationDetails(
         presentAlert: true,
@@ -298,14 +410,13 @@ class InvoiceNotificationService {
         ticker: title ?? AppConstants.appName,
         icon: iconOverride ?? _activeAndroidIcon,
         color: AppColors.primary,
-        styleInformation:
-            bigText != null
-                ? BigTextStyleInformation(
-                    bigText,
-                    contentTitle: title,
-                    summaryText: AppConstants.appName,
-                  )
-                : null,
+        styleInformation: bigText != null
+            ? BigTextStyleInformation(
+                bigText,
+                contentTitle: title,
+                summaryText: AppConstants.appName,
+              )
+            : null,
       ),
       iOS: const DarwinNotificationDetails(
         presentAlert: true,
@@ -315,6 +426,106 @@ class InvoiceNotificationService {
         presentSound: true,
       ),
     );
+  }
+
+  static NotificationDetails _quoteNotificationDetails({
+    String? bigText,
+    String? title,
+    String? iconOverride,
+  }) {
+    return NotificationDetails(
+      android: AndroidNotificationDetails(
+        _quoteChannelId,
+        _quoteChannelName,
+        channelDescription: _quoteChannelDesc,
+        importance: Importance.high,
+        priority: Priority.high,
+        playSound: true,
+        enableVibration: true,
+        autoCancel: true,
+        channelShowBadge: true,
+        visibility: NotificationVisibility.public,
+        category: AndroidNotificationCategory.reminder,
+        ticker: title ?? AppConstants.appName,
+        icon: iconOverride ?? _activeAndroidIcon,
+        color: AppColors.primary,
+        styleInformation: bigText != null
+            ? BigTextStyleInformation(
+                bigText,
+                contentTitle: title,
+                summaryText: AppConstants.appName,
+              )
+            : null,
+      ),
+      iOS: const DarwinNotificationDetails(
+        presentAlert: true,
+        presentBanner: true,
+        presentList: true,
+        presentBadge: true,
+        presentSound: true,
+      ),
+    );
+  }
+
+  static NotificationDetails _subscriptionNotificationDetails({
+    String? bigText,
+    String? title,
+    String? iconOverride,
+  }) {
+    return NotificationDetails(
+      android: AndroidNotificationDetails(
+        _subscriptionChannelId,
+        _subscriptionChannelName,
+        channelDescription: _subscriptionChannelDesc,
+        importance: Importance.max,
+        priority: Priority.max,
+        playSound: true,
+        enableVibration: true,
+        enableLights: true,
+        ledColor: AppColors.warning,
+        ledOnMs: 700,
+        ledOffMs: 500,
+        autoCancel: true,
+        channelShowBadge: true,
+        visibility: NotificationVisibility.public,
+        category: AndroidNotificationCategory.reminder,
+        ticker: title ?? AppConstants.appName,
+        icon: iconOverride ?? _activeAndroidIcon,
+        color: AppColors.warning,
+        styleInformation: bigText != null
+            ? BigTextStyleInformation(
+                bigText,
+                contentTitle: title,
+                summaryText: AppConstants.appName,
+              )
+            : null,
+      ),
+      iOS: const DarwinNotificationDetails(
+        presentAlert: true,
+        presentBanner: true,
+        presentList: true,
+        presentBadge: true,
+        presentSound: true,
+        interruptionLevel: InterruptionLevel.timeSensitive,
+      ),
+    );
+  }
+
+  static NotificationDetails _detailsForChannel(
+    ScheduledAlertChannel channel, {
+    required String title,
+    required String body,
+  }) {
+    switch (channel) {
+      case ScheduledAlertChannel.dueAndOverdue:
+        return _dueNotificationDetails(bigText: body, title: title);
+      case ScheduledAlertChannel.weeklyAndSummary:
+        return _weeklyNotificationDetails(bigText: body, title: title);
+      case ScheduledAlertChannel.quotationExpiry:
+        return _quoteNotificationDetails(bigText: body, title: title);
+      case ScheduledAlertChannel.subscriptionRenewal:
+        return _subscriptionNotificationDetails(bigText: body, title: title);
+    }
   }
 
   static NotificationDetails _adminMessageNotificationDetails({
@@ -366,8 +577,7 @@ class InvoiceNotificationService {
   }
 
   /// Displays a tappable native Android/iOS heads-up alert notification for an admin
-  /// broadcast or direct message. Tapping it sets `tappedPayload` to
-  /// `admin_message:<messageId>`, opening the full message immediately.
+  /// broadcast or direct message.
   static Future<bool> showAdminMessageNotification({
     required String messageId,
     required String title,
@@ -427,11 +637,362 @@ class InvoiceNotificationService {
     }
   }
 
-  /// Synchronizes immediate due-date alerts, upcoming due-date schedules,
-  /// and the weekly mandatory bookkeeping check notification.
+  // ---------------------------------------------------------------------------
+  // Pure, deterministic schedule planners (unit-tested for accuracy)
+  // ---------------------------------------------------------------------------
+
+  /// Returns the next Monday at 8:30 AM local time strictly after [now].
+  static DateTime nextMondayBriefingTime(DateTime now) {
+    final daysUntilMonday = (DateTime.monday - now.weekday + 7) % 7;
+    var candidate = DateTime(now.year, now.month, now.day + daysUntilMonday, 8, 30);
+    if (!candidate.isAfter(now)) {
+      candidate = candidate.add(const Duration(days: 7));
+    }
+    return candidate;
+  }
+
+  /// Returns the 1st of the next month at 9:00 AM local time strictly after [now].
+  static DateTime nextMonthSummaryTime(DateTime now) {
+    final candidateThisMonth = DateTime(now.year, now.month, 1, 9, 0);
+    if (candidateThisMonth.isAfter(now)) {
+      return candidateThisMonth;
+    }
+    final nextMonth = now.month == 12 ? 1 : now.month + 1;
+    final nextYear = now.month == 12 ? now.year + 1 : now.year;
+    return DateTime(nextYear, nextMonth, 1, 9, 0);
+  }
+
+  /// Builds scheduled due-date check-in alerts (9:00 AM on due date) plus
+  /// Day +3 and Day +7 overdue follow-up alerts for open unpaid invoices.
+  static List<ScheduledAlertSpec> buildDueAndOverduePlan({
+    required List<Invoice> invoices,
+    DateTime? now,
+  }) {
+    final current = now ?? DateTime.now();
+    final openUnpaid = invoices
+        .where((i) => !i.isPaid && !i.isCancelled && !i.isWrittenOff)
+        .toList()
+      ..sort((a, b) => WeeklyReconciliationService.effectiveDueDate(a)
+          .compareTo(WeeklyReconciliationService.effectiveDueDate(b)));
+
+    final specs = <ScheduledAlertSpec>[];
+    int dueIdx = 0;
+    int day3Idx = 0;
+    int day7Idx = 0;
+
+    for (final inv in openUnpaid) {
+      final due = WeeklyReconciliationService.effectiveDueDate(inv);
+      final dueAmt = inv.balanceDue > 0 ? inv.balanceDue : inv.totalAmount;
+      final amtText = inv.formatAmount(dueAmt);
+
+      // 1. Due-date check-in at 9:00 AM on the due date
+      final dueAt = DateTime(due.year, due.month, due.day, 9, 0);
+      if (dueAt.isAfter(current) && dueIdx < _maxScheduledInvoiceAlerts) {
+        specs.add(
+          ScheduledAlertSpec(
+            id: _scheduledDueBaseId + dueIdx,
+            title: 'Invoice Due Today: ${inv.invoiceNumber}',
+            body:
+                '${inv.customerName} ($amtText) is due today. Has the bank transfer arrived? Tap to mark Paid & send receipt.',
+            scheduledAt: dueAt,
+            payload: '$dueInvoicePayloadPrefix${inv.id}',
+            channel: ScheduledAlertChannel.dueAndOverdue,
+          ),
+        );
+        dueIdx++;
+      }
+
+      // 2. Day +3 overdue follow-up at 9:00 AM
+      final day3At = DateTime(due.year, due.month, due.day + 3, 9, 0);
+      if (day3At.isAfter(current) && day3Idx < _maxOverdueFollowups) {
+        specs.add(
+          ScheduledAlertSpec(
+            id: _overdueDay3BaseId + day3Idx,
+            title: '3 Days Overdue: ${inv.invoiceNumber} ($amtText)',
+            body:
+                '${inv.customerName} is 3 days past due ($amtText). Tap to follow up or resend your bank details on WhatsApp.',
+            scheduledAt: day3At,
+            payload: '$overdueInvoicePayloadPrefix${inv.id}',
+            channel: ScheduledAlertChannel.dueAndOverdue,
+          ),
+        );
+        day3Idx++;
+      }
+
+      // 3. Day +7 overdue follow-up at 9:00 AM
+      final day7At = DateTime(due.year, due.month, due.day + 7, 9, 0);
+      if (day7At.isAfter(current) && day7Idx < _maxOverdueFollowups) {
+        specs.add(
+          ScheduledAlertSpec(
+            id: _overdueDay7BaseId + day7Idx,
+            title: '7 Days Overdue: ${inv.invoiceNumber} ($amtText)',
+            body:
+                '${inv.customerName} is 7 days overdue ($amtText). Tap to chase payment on WhatsApp or update status.',
+            scheduledAt: day7At,
+            payload: '$overdueInvoicePayloadPrefix${inv.id}',
+            channel: ScheduledAlertChannel.dueAndOverdue,
+          ),
+        );
+        day7Idx++;
+      }
+    }
+
+    return specs;
+  }
+
+  /// Builds local reminders 2 days before open quotations expire (or 1 day before
+  /// if already within 2 days), so business owners can follow up or convert them.
+  static List<ScheduledAlertSpec> buildExpiringQuotationPlan({
+    required List<Quotation> quotations,
+    DateTime? now,
+  }) {
+    final current = now ?? DateTime.now();
+    final openQuotes = quotations
+        .where(
+          (q) =>
+              !q.isConverted &&
+              !q.isAccepted &&
+              !q.isRejected &&
+              q.status.toLowerCase() != 'expired' &&
+              q.validUntil != null,
+        )
+        .toList()
+      ..sort((a, b) => a.validUntil!.compareTo(b.validUntil!));
+
+    final specs = <ScheduledAlertSpec>[];
+    int idx = 0;
+
+    for (final q in openQuotes) {
+      if (idx >= _maxQuotationAlerts) break;
+      final expiry = q.validUntil!;
+      final twoDaysBefore = DateTime(expiry.year, expiry.month, expiry.day - 2, 9, 0);
+      final oneDayBefore = DateTime(expiry.year, expiry.month, expiry.day - 1, 9, 0);
+
+      DateTime? fireAt;
+      String whenText;
+      if (twoDaysBefore.isAfter(current)) {
+        fireAt = twoDaysBefore;
+        whenText = 'in 2 days';
+      } else if (oneDayBefore.isAfter(current)) {
+        fireAt = oneDayBefore;
+        whenText = 'tomorrow';
+      } else {
+        continue;
+      }
+
+      final amtText = q.formatAmount(q.totalAmount);
+      specs.add(
+        ScheduledAlertSpec(
+          id: _expiringQuoteBaseId + idx,
+          title: 'Quote Expiring Soon: ${q.quotationNumber}',
+          body:
+              '${q.customerName} ($amtText) expires $whenText. Tap to follow up or convert to an invoice.',
+          scheduledAt: fireAt,
+          payload: '$expiringQuotePayloadPrefix${q.id}',
+          channel: ScheduledAlertChannel.quotationExpiry,
+        ),
+      );
+      idx++;
+    }
+
+    return specs;
+  }
+
+  /// Builds the subscription expiry countdown (3d, 2d, 1d, expiry day) plus
+  /// ongoing post-expiry renewal reminders (Day +1, Day +3, and weekly recurring)
+  /// so the OS keeps reminding even when the app is completely closed.
+  static List<ScheduledAlertSpec> buildSubscriptionReminderPlan({
+    required UserProfile? profile,
+    DateTime? now,
+  }) {
+    if (profile == null) return const [];
+    // Skip admins and invited team staff (only paying owners renew subscriptions)
+    if (profile.isAdmin || profile.isInvitedTeamMember) return const [];
+
+    final endsAt = profile.effectivePlanEndsAt;
+    if (endsAt == null) return const [];
+
+    final current = now ?? DateTime.now();
+    final isBusiness = profile.hasActiveBusinessWorkspace ||
+        (profile.activePlanId?.toLowerCase().contains('business') ?? false);
+    final planName = isBusiness ? 'Business Workspace plan' : 'Pro plan';
+    final dateStr = AppConstants.formatDate(endsAt);
+
+    final expiryDay = DateTime(endsAt.year, endsAt.month, endsAt.day);
+    final specs = <ScheduledAlertSpec>[];
+
+    void addIfFuture({
+      required int slotOffset,
+      required DateTime fireAt,
+      required String title,
+      required String body,
+      bool repeatWeekly = false,
+    }) {
+      if (!fireAt.isAfter(current)) return;
+      specs.add(
+        ScheduledAlertSpec(
+          id: _subscriptionBaseId + slotOffset,
+          title: title,
+          body: body,
+          scheduledAt: fireAt,
+          payload: subscriptionRenewalPayload,
+          channel: ScheduledAlertChannel.subscriptionRenewal,
+          repeatWeekly: repeatWeekly,
+        ),
+      );
+    }
+
+    // 3 days before expiry (9:00 AM)
+    addIfFuture(
+      slotOffset: 0,
+      fireAt: DateTime(expiryDay.year, expiryDay.month, expiryDay.day - 3, 9, 0),
+      title: 'Your $planName expires in 3 days',
+      body:
+          'Renew on invoicenaijaapp.com before $dateStr to keep unlimited invoices and watermark-free PDFs.',
+    );
+
+    // 2 days before expiry (9:00 AM)
+    addIfFuture(
+      slotOffset: 1,
+      fireAt: DateTime(expiryDay.year, expiryDay.month, expiryDay.day - 2, 9, 0),
+      title: 'Your $planName expires in 2 days',
+      body:
+          'Renew on invoicenaijaapp.com before $dateStr so your invoicing stays uninterrupted.',
+    );
+
+    // 1 day before expiry (9:00 AM)
+    addIfFuture(
+      slotOffset: 2,
+      fireAt: DateTime(expiryDay.year, expiryDay.month, expiryDay.day - 1, 9, 0),
+      title: 'Your $planName expires tomorrow',
+      body:
+          'Renew today on invoicenaijaapp.com to keep unlimited invoices, quotes, and reports.',
+    );
+
+    // Expiry day (9:00 AM)
+    addIfFuture(
+      slotOffset: 3,
+      fireAt: DateTime(expiryDay.year, expiryDay.month, expiryDay.day, 9, 0),
+      title: 'Your $planName expires today',
+      body:
+          'Renew now on invoicenaijaapp.com to avoid losing unlimited invoicing and watermark-free PDFs.',
+    );
+
+    // Day +1 after expiry (9:00 AM)
+    addIfFuture(
+      slotOffset: 4,
+      fireAt: DateTime(expiryDay.year, expiryDay.month, expiryDay.day + 1, 9, 0),
+      title: 'Your $planName has expired',
+      body:
+          'Renew on invoicenaijaapp.com to restore unlimited invoices and remove document watermarks.',
+    );
+
+    // Day +3 after expiry (9:00 AM)
+    addIfFuture(
+      slotOffset: 5,
+      fireAt: DateTime(expiryDay.year, expiryDay.month, expiryDay.day + 3, 9, 0),
+      title: 'Renewal Reminder: $planName Expired',
+      body:
+          'Your $planName ended on $dateStr. Renew anytime on invoicenaijaapp.com to restore full access.',
+    );
+
+    // Continuous weekly post-expiry reminder (starts Day +7 or next morning if already >7d expired)
+    final day7At = DateTime(expiryDay.year, expiryDay.month, expiryDay.day + 7, 9, 0);
+    DateTime recurringStart = day7At;
+    if (!recurringStart.isAfter(current)) {
+      var tomorrowMorning = DateTime(current.year, current.month, current.day, 9, 0);
+      if (!tomorrowMorning.isAfter(current)) {
+        tomorrowMorning = tomorrowMorning.add(const Duration(days: 1));
+      }
+      recurringStart = tomorrowMorning;
+    }
+    addIfFuture(
+      slotOffset: 6,
+      fireAt: recurringStart,
+      title: 'Renew Your InvoiceNaija $planName',
+      body:
+          'Your $planName expired on $dateStr. Tap to view your plan and restore unlimited invoicing.',
+      repeatWeekly: true,
+    );
+
+    return specs;
+  }
+
+  /// Formats a human-readable unpaid cashflow summary across currencies for Monday briefings.
+  static String formatUnpaidSummary(List<Invoice> openUnpaid) {
+    final totalsByCurrency = <String, double>{};
+    for (final inv in openUnpaid) {
+      final curr = inv.currency.trim().toUpperCase();
+      final dueAmt = inv.balanceDue > 0 ? inv.balanceDue : inv.totalAmount;
+      totalsByCurrency[curr] = (totalsByCurrency[curr] ?? 0.0) + dueAmt;
+    }
+    final currencies = totalsByCurrency.keys.toList()
+      ..sort((a, b) {
+        if (a == 'NGN') return -1;
+        if (b == 'NGN') return 1;
+        return a.compareTo(b);
+      });
+    if (currencies.isEmpty) return AppConstants.formatCurrency(0);
+    if (currencies.length == 1) {
+      final c = currencies.first;
+      return AppConstants.formatCurrency(totalsByCurrency[c] ?? 0, currency: c);
+    }
+    return currencies
+        .take(2)
+        .map((c) => AppConstants.formatCurrency(totalsByCurrency[c] ?? 0, currency: c))
+        .join(' + ');
+  }
+
+  static tz.TZDateTime _toTzDateTime(DateTime dt) {
+    return tz.TZDateTime(
+      tz.local,
+      dt.year,
+      dt.month,
+      dt.day,
+      dt.hour,
+      dt.minute,
+    );
+  }
+
+  static Future<void> _scheduleSpec(ScheduledAlertSpec spec) async {
+    try {
+      DateTimeComponents? match;
+      if (spec.repeatWeekly) {
+        match = DateTimeComponents.dayOfWeekAndTime;
+      } else if (spec.repeatMonthly) {
+        match = DateTimeComponents.dayOfMonthAndTime;
+      }
+      await _plugin.zonedSchedule(
+        id: spec.id,
+        title: spec.title,
+        body: spec.body,
+        scheduledDate: _toTzDateTime(spec.scheduledAt),
+        notificationDetails: _detailsForChannel(
+          spec.channel,
+          title: spec.title,
+          body: spec.body,
+        ),
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        matchDateTimeComponents: match,
+        payload: spec.payload,
+      );
+    } catch (e) {
+      debugPrint('Failed scheduling alert #${spec.id} (${spec.title}): $e');
+    }
+  }
+
+  /// Synchronizes all local smart alerts:
+  /// - Immediate due-date check-in (if invoices are due/overdue today)
+  /// - Scheduled 9:00 AM due-date check-ins + Day +3 & Day +7 overdue follow-ups
+  /// - Expiring quotation reminders (2 days before valid-until)
+  /// - Monday 8:30 AM weekly cashflow briefing
+  /// - 1st-of-month business summary
+  /// - Subscription expiry countdown (3d, 2d, 1d, expiry day) + ongoing post-expiry reminders
   static Future<void> syncInvoiceNotifications({
     required List<Invoice> invoices,
     required String userId,
+    List<Quotation>? quotations,
+    UserProfile? profile,
     bool forceImmediateDueAlert = false,
   }) async {
     if (!_initialized) await init();
@@ -443,23 +1004,27 @@ class InvoiceNotificationService {
     }
 
     final now = DateTime.now();
+    final effectiveProfile =
+        profile ?? LocalCacheService.getCachedUserProfile(expectedUserId: userId);
+    final effectiveQuotations = quotations ?? LocalCacheService.getCachedQuotations();
+
     final result = WeeklyReconciliationService.evaluateForUser(
       userId: userId,
       invoices: invoices,
       now: now,
     );
 
-    // 1. Clear old scheduled per-invoice & weekly notifications before rescheduling
+    // 1. Clear old scheduled notifications cleanly before rescheduling fresh ones
     await cancelAllScheduled();
 
-    final unpaid = invoices.where((i) => !i.isPaid).toList();
-    if (unpaid.isEmpty) {
-      await _plugin.cancel(id: _immediateDueNotifId);
-      return;
-    }
+    final openUnpaid = invoices
+        .where((i) => !i.isPaid && !i.isCancelled && !i.isWrittenOff)
+        .toList();
 
-    // 2. Immediate system notification if any pending invoice has reached its due date
-    if (result.dueOrOverdueInvoices.isNotEmpty) {
+    // 2. Immediate due-date check-in if any pending invoice has reached its due date
+    if (openUnpaid.isEmpty) {
+      await _plugin.cancel(id: _immediateDueNotifId);
+    } else if (result.dueOrOverdueInvoices.isNotEmpty) {
       final todayKey =
           '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
       final dueIds = result.dueOrOverdueInvoices.map((i) => i.id).toList()..sort();
@@ -469,26 +1034,33 @@ class InvoiceNotificationService {
       if (forceImmediateDueAlert || lastSig != signature) {
         final first = result.dueOrOverdueInvoices.first;
         final dueCount = result.dueOrOverdueInvoices.length;
-        final totalAmt = AppConstants.formatCurrency(
-          result.dueTotalAmount,
-          currency: first.currency,
+        final firstAmt = first.formatAmount(
+          first.balanceDue > 0 ? first.balanceDue : first.totalAmount,
         );
+        final totalAmt = formatUnpaidSummary(result.dueOrOverdueInvoices);
 
         final title = dueCount == 1
-            ? 'Pending Invoice Due: ${first.invoiceNumber}'
-            : '$dueCount Pending Invoices Reached Due Date';
+            ? 'Due Today: ${first.invoiceNumber} ($firstAmt)'
+            : '$dueCount Pending Invoices Need Confirmation';
 
         final body = dueCount == 1
-            ? '${first.customerName} (${first.formatAmount(first.balanceDue > 0 ? first.balanceDue : first.totalAmount)}) is due. Tap to confirm Paid or Still Pending.'
-            : '${first.invoiceNumber} (${first.customerName}) and ${dueCount - 1} other${dueCount - 1 == 1 ? '' : 's'} totaling $totalAmt need status confirmation.';
+            ? '${first.customerName} ($firstAmt) is due. Has the bank transfer arrived? Tap to mark Paid & send receipt.'
+            : '${first.invoiceNumber} (${first.customerName}) and ${dueCount - 1} more totaling $totalAmt are due. Confirm which bank transfers have arrived.';
+
+        final payload = dueCount == 1
+            ? '$dueInvoicePayloadPrefix${first.id}'
+            : 'due_invoices';
 
         try {
           await _plugin.show(
             id: _immediateDueNotifId,
             title: title,
             body: body,
-            notificationDetails: _dueNotificationDetails(bigText: body),
-            payload: 'due_invoices',
+            notificationDetails: _dueNotificationDetails(
+              bigText: body,
+              title: title,
+            ),
+            payload: payload,
           );
           await LocalCacheService.setLastDueNotifiedSignature(userId, signature);
         } catch (e) {
@@ -497,80 +1069,69 @@ class InvoiceNotificationService {
       }
     }
 
-    // 3. Schedule 9:00 AM due-date alerts for upcoming pending invoices
-    final upcoming = result.otherPendingInvoices
-        .take(_maxScheduledInvoiceAlerts)
-        .toList();
-
-    for (var i = 0; i < upcoming.length; i++) {
-      final inv = upcoming[i];
-      final due = WeeklyReconciliationService.effectiveDueDate(inv);
-      final scheduled = tz.TZDateTime(
-        tz.local,
-        due.year,
-        due.month,
-        due.day,
-        9,
-        0,
-      );
-      if (!scheduled.isAfter(tz.TZDateTime.now(tz.local))) continue;
-
-      final body =
-          '${inv.customerName} (${inv.formatAmount(inv.balanceDue > 0 ? inv.balanceDue : inv.totalAmount)}) is due today. Confirm if Paid or Still Pending.';
-
-      try {
-        await _plugin.zonedSchedule(
-          id: _scheduledDueBaseId + i,
-          title: 'Invoice Due Today: ${inv.invoiceNumber}',
-          body: body,
-          scheduledDate: scheduled,
-          notificationDetails: _dueNotificationDetails(bigText: body),
-          androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-          payload: 'due_invoice:${inv.id}',
-        );
-      } catch (e) {
-        debugPrint('Failed scheduling due alert for ${inv.invoiceNumber}: $e');
-      }
-    }
-
-    // 4. Schedule mandatory weekly record-check reminder (7 days from last audit, repeating weekly)
-    final nextCheckBase = result.nextAuditDueAt.isAfter(now)
-        ? result.nextAuditDueAt
-        : now.add(const Duration(days: 7));
-
-    var weeklyTime = tz.TZDateTime(
-      tz.local,
-      nextCheckBase.year,
-      nextCheckBase.month,
-      nextCheckBase.day,
-      9,
-      0,
+    // 3. Schedule 9:00 AM due-date check-ins + Day +3 & Day +7 overdue follow-ups
+    final dueAndOverdueSpecs = buildDueAndOverduePlan(
+      invoices: openUnpaid,
+      now: now,
     );
-    if (!weeklyTime.isAfter(tz.TZDateTime.now(tz.local))) {
-      weeklyTime = tz.TZDateTime.now(tz.local).add(const Duration(days: 7));
+    for (final spec in dueAndOverdueSpecs) {
+      await _scheduleSpec(spec);
     }
 
-    final weeklyBody =
-        'Weekly record check: You have ${unpaid.length} pending invoice${unpaid.length == 1 ? '' : 's'} to confirm as paid or still pending.';
+    // 4. Schedule expiring quotation reminders (2 days before validUntil)
+    final quoteSpecs = buildExpiringQuotationPlan(
+      quotations: effectiveQuotations,
+      now: now,
+    );
+    for (final spec in quoteSpecs) {
+      await _scheduleSpec(spec);
+    }
 
-    try {
-      await _plugin.zonedSchedule(
-        id: _weeklyAuditNotifId,
-        title: 'Weekly Invoice Record Check',
-        body: weeklyBody,
-        scheduledDate: weeklyTime,
-        notificationDetails: _weeklyNotificationDetails(bigText: weeklyBody),
-        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-        matchDateTimeComponents: DateTimeComponents.dayOfWeekAndTime,
-        payload: 'weekly_audit',
+    // 5. Schedule Monday 8:30 AM weekly cashflow briefing (when unpaid invoices exist)
+    if (openUnpaid.isNotEmpty) {
+      final mondayTime = nextMondayBriefingTime(now);
+      final unpaidTotal = formatUnpaidSummary(openUnpaid);
+      final mondayBody =
+          '$unpaidTotal across ${openUnpaid.length} unpaid invoice${openUnpaid.length == 1 ? '' : 's'} — tap to confirm which bank transfers have landed.';
+      await _scheduleSpec(
+        ScheduledAlertSpec(
+          id: _weeklyAuditNotifId,
+          title: 'Monday Cashflow Briefing',
+          body: mondayBody,
+          scheduledAt: mondayTime,
+          payload: 'weekly_audit',
+          channel: ScheduledAlertChannel.weeklyAndSummary,
+          repeatWeekly: true,
+        ),
       );
-    } catch (e) {
-      debugPrint('Failed scheduling weekly notification: $e');
+    }
+
+    // 6. Schedule 1st-of-month business summary (9:00 AM, repeating monthly)
+    final monthSummaryTime = nextMonthSummaryTime(now);
+    await _scheduleSpec(
+      ScheduledAlertSpec(
+        id: _monthlySummaryNotifId,
+        title: 'Monthly Business Summary Ready',
+        body:
+            'A new month has started. Tap to review last month\'s collections, expenses, and net profit in InvoiceNaija.',
+        scheduledAt: monthSummaryTime,
+        payload: monthlySummaryPayload,
+        channel: ScheduledAlertChannel.weeklyAndSummary,
+        repeatMonthly: true,
+      ),
+    );
+
+    // 7. Schedule subscription expiry countdown (3d, 2d, 1d, expiry day) + ongoing renewal reminders
+    final subscriptionSpecs = buildSubscriptionReminderPlan(
+      profile: effectiveProfile,
+      now: now,
+    );
+    for (final spec in subscriptionSpecs) {
+      await _scheduleSpec(spec);
     }
   }
 
-  /// Sends an immediate confirmation alert when a user enables notifications
-  /// or checks alert readiness on their device.
+  /// Sends an immediate confirmation alert when verifying device notification readiness.
   static Future<TestNotificationResult> sendTestNotification({
     required int dueCount,
     required int totalPendingCount,
@@ -585,7 +1146,6 @@ class InvoiceNotificationService {
 
     final permitted = await requestPermissions();
 
-    // Double-check Android OS-level notification toggle (e.g., if user denied earlier on Android 13+)
     if (defaultTargetPlatform == TargetPlatform.android) {
       try {
         final android = _plugin.resolvePlatformSpecificImplementation<
@@ -613,7 +1173,7 @@ class InvoiceNotificationService {
         ? 'You have $dueCount invoice${dueCount == 1 ? '' : 's'} at or past due date ($totalPendingCount total pending). Tap to review and confirm payment status.'
         : totalPendingCount > 0
             ? 'Weekly record check: Review your $totalPendingCount pending invoice${totalPendingCount == 1 ? '' : 's'} to keep your books up to date.'
-            : 'Phone alerts are active. You will receive timely notifications for due invoices, weekly record checks, and important account updates.';
+            : 'Phone alerts are active. You will receive timely notifications for due invoices, expiring quotes, weekly briefings, and plan renewals.';
 
     try {
       await _plugin.show(
@@ -628,7 +1188,7 @@ class InvoiceNotificationService {
       );
       return const TestNotificationResult(sent: true);
     } catch (e) {
-      debugPrint('Test notification primary icon error: $e — retrying with launcher icon');
+      debugPrint('Notification primary icon error: $e — retrying with launcher icon');
       try {
         _activeAndroidIcon = '@mipmap/ic_launcher';
         await _plugin.show(
@@ -644,7 +1204,7 @@ class InvoiceNotificationService {
         );
         return const TestNotificationResult(sent: true);
       } catch (retryErr) {
-        debugPrint('Test notification error: $retryErr');
+        debugPrint('Notification retry error: $retryErr');
         return TestNotificationResult(
           sent: false,
           errorMessage: 'Notification failed: $retryErr',
@@ -657,16 +1217,20 @@ class InvoiceNotificationService {
     if (!_initialized) return;
     try {
       await _plugin.cancel(id: _weeklyAuditNotifId);
+      await _plugin.cancel(id: _monthlySummaryNotifId);
       for (var i = 0; i < _maxScheduledInvoiceAlerts; i++) {
         await _plugin.cancel(id: _scheduledDueBaseId + i);
       }
-    } catch (_) {}
-  }
-
-  static Future<void> cancelAll() async {
-    if (!_initialized) return;
-    try {
-      await _plugin.cancelAll();
+      for (var i = 0; i < _maxOverdueFollowups; i++) {
+        await _plugin.cancel(id: _overdueDay3BaseId + i);
+        await _plugin.cancel(id: _overdueDay7BaseId + i);
+      }
+      for (var i = 0; i < _maxQuotationAlerts; i++) {
+        await _plugin.cancel(id: _expiringQuoteBaseId + i);
+      }
+      for (var i = 0; i < _subscriptionAlertSlots; i++) {
+        await _plugin.cancel(id: _subscriptionBaseId + i);
+      }
     } catch (_) {}
   }
 }

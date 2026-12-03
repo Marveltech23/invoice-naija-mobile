@@ -10,8 +10,10 @@ import '../services/supabase_service.dart';
 import '../services/workspace_service.dart';
 import '../widgets/admin_alert_banner_overlay.dart';
 import 'dashboard_screen.dart';
+import 'invoice_detail_screen.dart';
 import 'invoices_screen.dart';
 import 'messages_screen.dart';
+import 'quotation_detail_screen.dart';
 import 'quotations_screen.dart';
 import 'expenses_screen.dart';
 import 'profile_screen.dart';
@@ -94,23 +96,101 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
     } catch (_) {}
   }
 
-  void _onAdminNotificationTapped() {
+  Future<void> _onAdminNotificationTapped() async {
     final payload = InvoiceNotificationService.tappedPayload.value;
-    final adminMsgId = InvoiceNotificationService.parseAdminMessagePayload(payload);
-    if (adminMsgId == null) return;
-    InvoiceNotificationService.tappedPayload.value = null;
-    if (!mounted) return;
+    if (payload == null || payload.isEmpty) return;
 
     final userId = SupabaseService.currentUser?.id ?? '';
     final profile = LocalCacheService.getCachedUserProfile(expectedUserId: userId);
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => MessagesScreen(
-          initialMessageId: adminMsgId,
-          profile: profile,
+
+    // 1. Admin broadcast / direct alert -> MessagesScreen
+    final adminMsgId = InvoiceNotificationService.parseAdminMessagePayload(payload);
+    if (adminMsgId != null) {
+      InvoiceNotificationService.tappedPayload.value = null;
+      if (!mounted) return;
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => MessagesScreen(
+            initialMessageId: adminMsgId,
+            profile: profile,
+          ),
         ),
-      ),
-    );
+      );
+      return;
+    }
+
+    // 2. Due / overdue specific invoice -> InvoiceDetailScreen
+    final invoiceId = InvoiceNotificationService.parseInvoicePayload(payload);
+    if (invoiceId != null) {
+      InvoiceNotificationService.tappedPayload.value = null;
+      if (!mounted) return;
+      var invoices = LocalCacheService.getCachedInvoices();
+      var match = invoices.where((i) => i.id == invoiceId).firstOrNull;
+      if (match == null) {
+        try {
+          invoices = await SupabaseService.getInvoices();
+          match = invoices.where((i) => i.id == invoiceId).firstOrNull;
+        } catch (_) {}
+      }
+      if (!mounted) return;
+      if (match != null) {
+        Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => InvoiceDetailScreen(invoice: match!, profile: profile),
+          ),
+        );
+      } else {
+        _selectTab(1);
+      }
+      return;
+    }
+
+    // 3. Expiring quotation -> QuotationDetailScreen
+    final quoteId = InvoiceNotificationService.parseQuotationPayload(payload);
+    if (quoteId != null) {
+      InvoiceNotificationService.tappedPayload.value = null;
+      if (!mounted) return;
+      var quotes = LocalCacheService.getCachedQuotations();
+      var match = quotes.where((q) => q.id == quoteId).firstOrNull;
+      if (match == null) {
+        try {
+          quotes = await SupabaseService.getQuotations();
+          match = quotes.where((q) => q.id == quoteId).firstOrNull;
+        } catch (_) {}
+      }
+      if (!mounted) return;
+      if (match != null) {
+        Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => QuotationDetailScreen(quotation: match!),
+          ),
+        );
+      } else {
+        _selectTab(2);
+      }
+      return;
+    }
+
+    // 4. Subscription renewal countdown -> Settings & Profile tab
+    if (InvoiceNotificationService.isSubscriptionPayload(payload)) {
+      InvoiceNotificationService.tappedPayload.value = null;
+      if (!mounted) return;
+      _selectTab(4);
+      return;
+    }
+
+    // 5. Month-end business summary -> Expenses & Profit tab
+    if (InvoiceNotificationService.isMonthlySummaryPayload(payload)) {
+      InvoiceNotificationService.tappedPayload.value = null;
+      if (!mounted) return;
+      _selectTab(3);
+      return;
+    }
+
+    // 6. Weekly briefing / multi-invoice due check -> switch to Dashboard so DashboardScreen opens Pending Checks
+    if (_currentIndex != 0 && mounted) {
+      _selectTab(0);
+    }
   }
 
   Future<void> _openAlertMessage(AdminMessage msg) async {

@@ -262,8 +262,13 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
   void _onNotificationTapped() {
     final payload = InvoiceNotificationService.tappedPayload.value;
     if (payload == null) return;
-    // Admin alert notifications are handled globally in MainNavigationScreen
-    if (InvoiceNotificationService.parseAdminMessagePayload(payload) != null) {
+    // Specific payloads (admin alerts, single invoice/quote, subscription, monthly summary)
+    // are routed globally by MainNavigationScreen.
+    if (InvoiceNotificationService.parseAdminMessagePayload(payload) != null ||
+        InvoiceNotificationService.parseInvoicePayload(payload) != null ||
+        InvoiceNotificationService.parseQuotationPayload(payload) != null ||
+        InvoiceNotificationService.isSubscriptionPayload(payload) ||
+        InvoiceNotificationService.isMonthlySummaryPayload(payload)) {
       return;
     }
     InvoiceNotificationService.tappedPayload.value = null;
@@ -356,6 +361,8 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
 
     await InvoiceNotificationService.syncInvoiceNotifications(
       invoices: invoices,
+      quotations: _quotations,
+      profile: profile ?? _profile,
       userId: userId,
     );
 

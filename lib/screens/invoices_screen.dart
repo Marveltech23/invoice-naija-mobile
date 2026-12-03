@@ -8,6 +8,7 @@ import '../services/supabase_service.dart';
 import '../services/workspace_service.dart';
 import '../services/local_cache_service.dart';
 import '../services/app_refresh_service.dart';
+import '../services/notification_service.dart';
 import 'create_invoice_screen.dart';
 import 'invoice_detail_screen.dart';
 
@@ -84,6 +85,14 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
         _invoices = invoices;
         _isLoading = false;
       });
+    }
+    final userId = SupabaseService.currentUser?.id ?? '';
+    if (userId.isNotEmpty) {
+      InvoiceNotificationService.syncInvoiceNotifications(
+        invoices: invoices,
+        profile: profile,
+        userId: userId,
+      ).catchError((_) {});
     }
   }
 

@@ -135,6 +135,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
           _populateFields(profile);
         }
       });
+      final userId = SupabaseService.currentUser?.id ?? '';
+      if (userId.isNotEmpty) {
+        InvoiceNotificationService.syncInvoiceNotifications(
+          invoices: invoices,
+          profile: profile,
+          userId: userId,
+        ).catchError((_) {});
+      }
     }
   }
 
@@ -167,6 +175,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       if (userId.isNotEmpty) {
         await InvoiceNotificationService.syncInvoiceNotifications(
           invoices: _invoices,
+          profile: _profile,
           userId: userId,
         );
       }
@@ -759,7 +768,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               inactiveThumbColor: AppColors.muted,
               inactiveTrackColor: AppColors.surfaceMuted,
               title: Text(
-                'Due-Date & Weekly Phone Alerts',
+                'Smart Phone Alerts',
                 style: GoogleFonts.figtree(
                   fontSize: 14,
                   fontWeight: FontWeight.w700,
@@ -767,7 +776,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
               ),
               subtitle: Text(
-                'Notify when invoice due dates arrive and every week',
+                'Due invoices, overdue follow-ups, expiring quotes, weekly briefings & plan renewals',
                 style: GoogleFonts.figtree(
                   fontSize: 12,
                   fontWeight: FontWeight.w500,
