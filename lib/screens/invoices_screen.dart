@@ -4,11 +4,13 @@ import '../core/constants.dart';
 import '../core/theme.dart';
 import '../models/invoice.dart';
 import '../models/user_profile.dart';
+import '../models/workspace_team.dart';
 import '../services/supabase_service.dart';
 import '../services/workspace_service.dart';
 import '../services/local_cache_service.dart';
 import '../services/app_refresh_service.dart';
 import '../services/notification_service.dart';
+import '../widgets/owner_oversight_filter_bar.dart';
 import 'create_invoice_screen.dart';
 import 'invoice_detail_screen.dart';
 
@@ -23,12 +25,33 @@ class InvoicesScreen extends StatefulWidget {
 
 class _InvoicesScreenState extends State<InvoicesScreen> {
   UserProfile? _profile;
+  WorkspaceSummary? _activeWorkspace;
   List<Invoice> _invoices = [];
+  List<WorkspaceMember> _teamMembers = const [];
+  OversightScope _oversightScope = const OversightScope.consolidated();
   bool _isLoading = true;
+  bool _isScopeLoading = false;
+  bool _isConsolidating = false;
+  int _loadSeq = 0;
   String _searchQuery = '';
   String _statusFilter = 'all'; // all, paid, pending, overdue
   String _currencyFilter = 'ALL';
   final _searchCtrl = TextEditingController();
+
+  OversightScope get _currentScope {
+    final ws = _activeWorkspace;
+    if (ws == null || !ws.isOwner || ws.id.isEmpty) {
+      return const OversightScope.consolidated();
+    }
+    return WorkspaceService.getOversightScope(ws.id);
+  }
+
+  bool get _canCreateInvoice {
+    if (_activeWorkspace != null) {
+      return _activeWorkspace!.canManageInvoices || _activeWorkspace!.canManageAllInvoices;
+    }
+    return _profile?.isInvitedTeamMember != true;
+  }
 
   @override
   void initState() {
@@ -37,12 +60,17 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
       _currencyFilter = widget.initialCurrency!.toUpperCase();
     }
     WorkspaceService.workspaceVersion.addListener(_onWorkspaceChanged);
+    WorkspaceService.oversightScopeNotifier.addListener(_onOversightScopeChanged);
     AppRefreshService.tabRefreshTick.addListener(_onTabRefreshTick);
     AppRefreshService.dataVersion.addListener(_onDataVersionChanged);
     final userId = SupabaseService.currentUser?.id ?? '';
     _profile = LocalCacheService.getCachedUserProfile(expectedUserId: userId);
-    _invoices = _profile != null ? LocalCacheService.getCachedInvoices() : [];
-    final hasData = _invoices.isNotEmpty;
+    _activeWorkspace = WorkspaceService.getCachedActiveWorkspace();
+    _oversightScope = _currentScope;
+    _invoices = (_profile != null && _oversightScope.isConsolidated)
+        ? LocalCacheService.getCachedInvoices()
+        : [];
+    final hasData = _oversightScope.isConsolidated && _invoices.isNotEmpty;
     _isLoading = !hasData;
     _loadData(silent: hasData);
   }
@@ -58,13 +86,70 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
   }
 
   void _onWorkspaceChanged() {
-    if (!mounted) return;
+    if (!mounted || _isConsolidating) return;
+    _activeWorkspace = WorkspaceService.getCachedActiveWorkspace();
+    _oversightScope = _currentScope;
+    _teamMembers = const [];
     _loadData(silent: false, forceRefresh: true);
+  }
+
+  void _onOversightScopeChanged() {
+    if (!mounted) return;
+    final next = _currentScope;
+    if (next == _oversightScope) return;
+    setState(() {
+      _oversightScope = next;
+      _isScopeLoading = true;
+    });
+    _loadData(silent: true);
+  }
+
+  void _onSelectOversightScope(OversightScope next) {
+    WorkspaceService.setOversightScope(next);
+    if (_oversightScope != next && mounted) {
+      setState(() {
+        _oversightScope = next;
+        _isScopeLoading = true;
+      });
+      _loadData(silent: true);
+    }
+  }
+
+  Future<void> _handleConsolidate() async {
+    final ws = _activeWorkspace;
+    if (ws == null || ws.id.isEmpty || _isConsolidating) return;
+    setState(() => _isConsolidating = true);
+    try {
+      await WorkspaceService.consolidateWorkspace(ws.id);
+      if (!mounted) return;
+      await _loadData(silent: true, forceRefresh: true);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Team records consolidated'),
+          backgroundColor: AppColors.primary,
+        ),
+      );
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Unable to consolidate team records right now.'),
+            backgroundColor: AppColors.danger,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isConsolidating = false);
+      }
+    }
   }
 
   @override
   void dispose() {
     WorkspaceService.workspaceVersion.removeListener(_onWorkspaceChanged);
+    WorkspaceService.oversightScopeNotifier.removeListener(_onOversightScopeChanged);
     AppRefreshService.tabRefreshTick.removeListener(_onTabRefreshTick);
     AppRefreshService.dataVersion.removeListener(_onDataVersionChanged);
     _searchCtrl.dispose();
@@ -72,27 +157,60 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
   }
 
   Future<void> _loadData({bool silent = false, bool forceRefresh = false}) async {
-    if (!silent) setState(() => _isLoading = true);
-    final results = await Future.wait<dynamic>([
-      SupabaseService.getUserProfile(forceRefresh: forceRefresh),
-      SupabaseService.getInvoices(forceRefresh: forceRefresh),
-    ]);
-    final profile = results[0] as UserProfile?;
-    final invoices = results[1] as List<Invoice>;
-    if (mounted) {
+    final seq = ++_loadSeq;
+    if (!silent && mounted) setState(() => _isLoading = true);
+    try {
+      final ws = await WorkspaceService.getActiveWorkspace(forceRefresh: forceRefresh)
+          .catchError((_) => _activeWorkspace);
+      if (!mounted || seq != _loadSeq) return;
+
+      final bool isOwnerWorkspace = ws != null && ws.isOwner && ws.id.isNotEmpty;
+      final OversightScope activeScope = isOwnerWorkspace
+          ? WorkspaceService.getOversightScope(ws.id)
+          : const OversightScope.consolidated();
+
+      final results = await Future.wait<dynamic>([
+        SupabaseService.getUserProfile(forceRefresh: forceRefresh),
+        SupabaseService.getInvoices(
+          forceRefresh: forceRefresh,
+          oversightScope: activeScope,
+        ),
+        isOwnerWorkspace
+            ? WorkspaceService.getActiveFilterableMembers(
+                ws.id,
+                forceRefresh: forceRefresh,
+              ).catchError((_) => _teamMembers)
+            : Future.value(const <WorkspaceMember>[]),
+      ]);
+      if (!mounted || seq != _loadSeq) return;
+
+      final profile = results[0] as UserProfile?;
+      final invoices = results[1] as List<Invoice>;
+      final members = results[2] as List<WorkspaceMember>;
       setState(() {
         _profile = profile;
         _invoices = invoices;
+        _activeWorkspace = ws;
+        _teamMembers = members;
+        _oversightScope = activeScope;
         _isLoading = false;
+        _isScopeLoading = false;
       });
-    }
-    final userId = SupabaseService.currentUser?.id ?? '';
-    if (userId.isNotEmpty) {
-      InvoiceNotificationService.syncInvoiceNotifications(
-        invoices: invoices,
-        profile: profile,
-        userId: userId,
-      ).catchError((_) {});
+      final userId = SupabaseService.currentUser?.id ?? '';
+      if (userId.isNotEmpty && activeScope.isConsolidated) {
+        InvoiceNotificationService.syncInvoiceNotifications(
+          invoices: invoices,
+          profile: profile,
+          userId: userId,
+        ).catchError((_) {});
+      }
+    } catch (_) {
+      if (mounted && seq == _loadSeq) {
+        setState(() {
+          _isLoading = false;
+          _isScopeLoading = false;
+        });
+      }
     }
   }
 
@@ -183,27 +301,29 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
           ),
         ),
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () async {
-          final res = await Navigator.of(context).push(
-            MaterialPageRoute(builder: (_) => const CreateInvoiceScreen()),
-          );
-          if (res == true) _loadData(forceRefresh: true);
-        },
-        backgroundColor: AppColors.primary,
-        foregroundColor: AppColors.white,
-        elevation: 2,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        icon: const Icon(Icons.add_rounded, color: AppColors.white),
-        label: Text(
-          'New Invoice',
-          style: GoogleFonts.figtree(
-            fontWeight: FontWeight.w700,
-            fontSize: 15,
-            color: AppColors.white,
-          ),
-        ),
-      ),
+      floatingActionButton: _canCreateInvoice
+          ? FloatingActionButton.extended(
+              onPressed: () async {
+                final res = await Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const CreateInvoiceScreen()),
+                );
+                if (res == true) _loadData(forceRefresh: true);
+              },
+              backgroundColor: AppColors.primary,
+              foregroundColor: AppColors.white,
+              elevation: 2,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              icon: const Icon(Icons.add_rounded, color: AppColors.white),
+              label: Text(
+                'New Invoice',
+                style: GoogleFonts.figtree(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 15,
+                  color: AppColors.white,
+                ),
+              ),
+            )
+          : null,
       body: _isLoading
           ? const Center(child: CircularProgressIndicator(color: AppColors.primary))
           : RefreshIndicator(
@@ -216,6 +336,19 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
                     padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
                     child: Column(
                       children: [
+                        if (_activeWorkspace?.isOwner == true && _teamMembers.isNotEmpty) ...[
+                          OwnerOversightFilterBar(
+                            workspace: _activeWorkspace,
+                            scope: _oversightScope,
+                            members: _teamMembers,
+                            isLoading: _isScopeLoading,
+                            isConsolidating: _isConsolidating,
+                            onScopeChanged: _onSelectOversightScope,
+                            onConsolidate: _handleConsolidate,
+                            resourceLabel: 'invoices',
+                          ),
+                          const SizedBox(height: 10),
+                        ],
                         TextField(
                           controller: _searchCtrl,
                           onChanged: (val) => setState(() => _searchQuery = val),
@@ -314,7 +447,9 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
                                   Text(
                                     _searchQuery.isNotEmpty || _statusFilter != 'all'
                                         ? 'No matching invoices'
-                                        : 'No invoices yet',
+                                        : (!_oversightScope.isConsolidated
+                                            ? 'No invoices for ${_oversightScope.isMember ? _oversightScope.memberName : 'your account'}'
+                                            : 'No invoices yet'),
                                     textAlign: TextAlign.center,
                                     style: GoogleFonts.figtree(
                                       fontWeight: FontWeight.w700,
@@ -326,7 +461,9 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
                                   Text(
                                     _searchQuery.isNotEmpty
                                         ? 'Try another search term or clear your filters.'
-                                        : 'No invoices yet. Create your first one.',
+                                        : (!_oversightScope.isConsolidated
+                                            ? 'Switch back to All Team to view all workspace invoices.'
+                                            : 'No invoices yet. Create your first one.'),
                                     textAlign: TextAlign.center,
                                     style: GoogleFonts.figtree(
                                       fontSize: 14,
@@ -334,6 +471,24 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
                                       color: AppColors.muted,
                                     ),
                                   ),
+                                  if (!_oversightScope.isConsolidated) ...[
+                                    const SizedBox(height: 14),
+                                    OutlinedButton(
+                                      onPressed: () => _onSelectOversightScope(
+                                        OversightScope.consolidated(
+                                          workspaceId: _activeWorkspace?.id,
+                                        ),
+                                      ),
+                                      style: OutlinedButton.styleFrom(
+                                        minimumSize: const Size(0, 42),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 18,
+                                          vertical: 10,
+                                        ),
+                                      ),
+                                      child: const Text('Show All Team'),
+                                    ),
+                                  ],
                                 ],
                               ),
                             ),

@@ -21,6 +21,8 @@ class Quotation {
   final String? convertedInvoiceId;
   final DateTime createdAt;
   final String? userId;
+  final String? createdBy;
+  final String? createdByNameSnapshot;
   final String? businessProfileId;
 
   Quotation({
@@ -42,6 +44,8 @@ class Quotation {
     this.convertedInvoiceId,
     required this.createdAt,
     this.userId,
+    this.createdBy,
+    this.createdByNameSnapshot,
     this.businessProfileId,
   });
 
@@ -126,6 +130,8 @@ class Quotation {
           ? DateTime.tryParse(map['created_at'].toString()) ?? DateTime.now()
           : DateTime.now(),
       userId: map['user_id']?.toString(),
+      createdBy: map['created_by']?.toString(),
+      createdByNameSnapshot: map['created_by_name_snapshot']?.toString(),
       businessProfileId: map['business_profile_id']?.toString(),
     );
   }
@@ -150,6 +156,8 @@ class Quotation {
       'converted_invoice_id': convertedInvoiceId,
       'created_at': createdAt.toIso8601String(),
       'user_id': userId,
+      if (createdBy != null) 'created_by': createdBy,
+      if (createdByNameSnapshot != null) 'created_by_name_snapshot': createdByNameSnapshot,
       'business_profile_id': businessProfileId,
     };
   }

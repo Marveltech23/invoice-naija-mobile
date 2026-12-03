@@ -43,6 +43,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
   final _accountNameController = TextEditingController();
   final _accountNumberController = TextEditingController();
 
+  bool get _isRestrictedPendingWorkspace =>
+      _activeWorkspace == null && (_profile?.isInvitedTeamMember == true);
+
+  bool get _canManageSettings => _activeWorkspace != null
+      ? _activeWorkspace!.canManageSettings
+      : !_isRestrictedPendingWorkspace;
+
+  bool get _canRecordPayments => _activeWorkspace != null
+      ? _activeWorkspace!.canRecordPayments
+      : !_isRestrictedPendingWorkspace;
+
   @override
   void initState() {
     super.initState();
@@ -53,6 +64,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     _notificationsEnabled = LocalCacheService.getNotificationsEnabled();
     final userId = SupabaseService.currentUser?.id ?? '';
     final cached = LocalCacheService.getCachedUserProfile(expectedUserId: userId);
+    _activeWorkspace = WorkspaceService.getCachedActiveWorkspace();
     if (cached != null) {
       _profile = cached;
       _invoices = LocalCacheService.getCachedInvoices();
@@ -74,6 +86,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   void _onWorkspaceChanged() {
     if (!mounted) return;
+    _activeWorkspace = WorkspaceService.getCachedActiveWorkspace();
     _loadProfile(silent: false, forceRefresh: true);
   }
 
@@ -185,6 +198,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<void> _runPendingCheckNow() async {
+    if (!_canRecordPayments) return;
     final userId = SupabaseService.currentUser?.id ?? '';
     final eval = WeeklyReconciliationService.evaluateForUser(
       userId: userId,
@@ -787,30 +801,32 @@ class _ProfileScreenState extends State<ProfileScreen> {
               onChanged: _toggleNotifications,
             ),
           ),
-          const SizedBox(height: 12),
-          SizedBox(
-            width: double.infinity,
-            height: 46,
-            child: OutlinedButton.icon(
-              onPressed: _runPendingCheckNow,
-              style: OutlinedButton.styleFrom(
-                backgroundColor: AppColors.primaryTint,
-                foregroundColor: AppColors.primaryDeep,
-                side: const BorderSide(color: AppColors.primaryTintBorder),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(AppTheme.buttonRadius),
+          if (_canRecordPayments) ...[
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              height: 46,
+              child: OutlinedButton.icon(
+                onPressed: _runPendingCheckNow,
+                style: OutlinedButton.styleFrom(
+                  backgroundColor: AppColors.primaryTint,
+                  foregroundColor: AppColors.primaryDeep,
+                  side: const BorderSide(color: AppColors.primaryTintBorder),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(AppTheme.buttonRadius),
+                  ),
                 ),
-              ),
-              icon: const Icon(Icons.fact_check_rounded, size: 17),
-              label: Text(
-                'Check Pending Invoices',
-                style: GoogleFonts.figtree(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
+                icon: const Icon(Icons.fact_check_rounded, size: 17),
+                label: Text(
+                  'Check Pending Invoices',
+                  style: GoogleFonts.figtree(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
             ),
-          ),
+          ],
         ],
       ),
     );
@@ -1069,6 +1085,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     TextInputType? keyboardType,
     int maxLines = 1,
   }) {
+    final isReadOnly = !_canManageSettings;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1083,13 +1100,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
         const SizedBox(height: 6),
         TextFormField(
           controller: controller,
-          validator: validator,
+          readOnly: isReadOnly,
+          validator: isReadOnly ? null : validator,
           keyboardType: keyboardType,
           maxLines: maxLines,
           style: GoogleFonts.figtree(
             fontSize: 15,
             fontWeight: FontWeight.w500,
-            color: AppColors.ink,
+            color: isReadOnly ? AppColors.muted : AppColors.ink,
           ),
           decoration: InputDecoration(
             hintText: hint,
@@ -1099,7 +1117,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               color: AppColors.mutedLight,
             ),
             filled: true,
-            fillColor: AppColors.background,
+            fillColor: isReadOnly ? AppColors.surfaceMuted : AppColors.background,
             contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
@@ -1111,7 +1129,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
+              borderSide: BorderSide(
+                color: isReadOnly ? AppColors.border : AppColors.primary,
+                width: isReadOnly ? 1 : 1.5,
+              ),
             ),
           ),
         ),
@@ -1120,8 +1141,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Widget _buildSaveButton() {
-    final canEdit = _activeWorkspace == null || _activeWorkspace!.canManageSettings;
-    if (!canEdit) {
+    if (!_canManageSettings) {
       return Container(
         width: double.infinity,
         padding: const EdgeInsets.all(14),

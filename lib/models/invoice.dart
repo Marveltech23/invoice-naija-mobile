@@ -103,6 +103,8 @@ class Invoice {
   final String? notes;
   final int editCount;
   final String? userId;
+  final String? createdBy;
+  final String? createdByNameSnapshot;
   final String? businessProfileId;
 
   Invoice({
@@ -131,6 +133,8 @@ class Invoice {
     this.notes,
     this.editCount = 0,
     this.userId,
+    this.createdBy,
+    this.createdByNameSnapshot,
     this.businessProfileId,
   });
 
@@ -224,8 +228,10 @@ class Invoice {
       businessLogoUrl: map['business_logo_url_snapshot'] ?? map['logo_url'],
       notes: map['notes'],
       editCount: (map['edit_count'] is num) ? (map['edit_count'] as num).toInt() : 0,
-      userId: map['user_id'],
-      businessProfileId: map['business_profile_id'],
+      userId: map['user_id']?.toString(),
+      createdBy: map['created_by']?.toString(),
+      createdByNameSnapshot: map['created_by_name_snapshot']?.toString(),
+      businessProfileId: map['business_profile_id']?.toString(),
     );
   }
 
@@ -256,6 +262,8 @@ class Invoice {
       'notes': notes,
       'edit_count': editCount,
       if (userId != null) 'user_id': userId,
+      if (createdBy != null) 'created_by': createdBy,
+      if (createdByNameSnapshot != null) 'created_by_name_snapshot': createdByNameSnapshot,
       if (businessProfileId != null) 'business_profile_id': businessProfileId,
     };
   }

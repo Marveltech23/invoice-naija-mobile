@@ -1,6 +1,7 @@
 class Expense {
   final String id;
   final String? businessProfileId;
+  final String? createdBy;
   final String category;
   final String description;
   final double amount;
@@ -13,6 +14,7 @@ class Expense {
   Expense({
     required this.id,
     this.businessProfileId,
+    this.createdBy,
     required this.category,
     required this.description,
     required this.amount,
@@ -27,6 +29,7 @@ class Expense {
     return Expense(
       id: map['id']?.toString() ?? '',
       businessProfileId: map['business_profile_id']?.toString(),
+      createdBy: map['created_by']?.toString(),
       category: map['category']?.toString() ?? 'other',
       description: map['description']?.toString() ?? '',
       amount: (map['amount'] as num?)?.toDouble() ?? 0.0,
@@ -46,6 +49,7 @@ class Expense {
     return {
       'id': id,
       'business_profile_id': businessProfileId,
+      if (createdBy != null) 'created_by': createdBy,
       'category': category,
       'description': description,
       'amount': amount,

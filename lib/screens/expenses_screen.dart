@@ -4,11 +4,14 @@ import '../core/constants.dart';
 import '../core/theme.dart';
 import '../models/expense.dart';
 import '../models/invoice.dart';
+import '../models/user_profile.dart';
 import '../models/workspace_team.dart';
 import '../services/supabase_service.dart';
 import '../services/workspace_service.dart';
 import '../services/local_cache_service.dart';
 import '../services/app_refresh_service.dart';
+import '../widgets/network_error_dialog.dart';
+import '../widgets/owner_oversight_filter_bar.dart';
 
 class ExpensesScreen extends StatefulWidget {
   const ExpensesScreen({super.key});
@@ -18,13 +21,42 @@ class ExpensesScreen extends StatefulWidget {
 }
 
 class _ExpensesScreenState extends State<ExpensesScreen> {
+  UserProfile? _profile;
   List<Expense> _expenses = [];
   List<Invoice> _invoices = [];
   WorkspaceSummary? _activeWorkspace;
+  List<WorkspaceMember> _teamMembers = const [];
+  OversightScope _oversightScope = const OversightScope.consolidated();
   String _timeframe = 'month'; // 'day', 'week', 'month', 'all'
   int _currentTab = 0; // 0: Overview & Profit, 1: Invoices Profit, 2: Expense Log
   String _selectedCategory = 'all';
   bool _isLoading = true;
+  bool _isScopeLoading = false;
+  bool _isConsolidating = false;
+  int _loadSeq = 0;
+
+  OversightScope get _currentScope {
+    final ws = _activeWorkspace;
+    if (ws == null || !ws.isOwner || ws.id.isEmpty) {
+      return const OversightScope.consolidated();
+    }
+    return WorkspaceService.getOversightScope(ws.id);
+  }
+
+  bool get _isRestrictedPendingWorkspace =>
+      _activeWorkspace == null && (_profile?.isInvitedTeamMember == true);
+
+  bool get _canViewExpenses => _activeWorkspace != null
+      ? (_activeWorkspace!.canViewExpenses || _activeWorkspace!.canViewAllExpenses)
+      : !_isRestrictedPendingWorkspace;
+
+  bool get _canManageExpenses => _activeWorkspace != null
+      ? (_activeWorkspace!.canManageExpenses || _activeWorkspace!.canManageAllExpenses)
+      : !_isRestrictedPendingWorkspace;
+
+  bool _canDeleteExpense(Expense expense) => _activeWorkspace != null
+      ? _activeWorkspace!.canEditExpense(expense.createdBy, SupabaseService.currentUser?.id)
+      : !_isRestrictedPendingWorkspace;
 
   final List<Map<String, String>> _categories = [
     {'id': 'all', 'label': 'All expenses'},
@@ -45,13 +77,21 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
   void initState() {
     super.initState();
     WorkspaceService.workspaceVersion.addListener(_onWorkspaceChanged);
+    WorkspaceService.oversightScopeNotifier.addListener(_onOversightScopeChanged);
     AppRefreshService.tabRefreshTick.addListener(_onTabRefreshTick);
     AppRefreshService.dataVersion.addListener(_onDataVersionChanged);
     final userId = SupabaseService.currentUser?.id ?? '';
-    final cachedProfile = LocalCacheService.getCachedUserProfile(expectedUserId: userId);
-    _expenses = cachedProfile != null ? LocalCacheService.getCachedExpenses() : [];
-    _invoices = cachedProfile != null ? LocalCacheService.getCachedInvoices() : [];
-    final hasData = _expenses.isNotEmpty || _invoices.isNotEmpty;
+    _profile = LocalCacheService.getCachedUserProfile(expectedUserId: userId);
+    _activeWorkspace = WorkspaceService.getCachedActiveWorkspace();
+    _oversightScope = _currentScope;
+    _expenses = (_profile != null && _canViewExpenses && _oversightScope.isConsolidated)
+        ? LocalCacheService.getCachedExpenses()
+        : [];
+    _invoices = (_profile != null && _canViewExpenses && _oversightScope.isConsolidated)
+        ? LocalCacheService.getCachedInvoices()
+        : [];
+    final hasData = !_canViewExpenses ||
+        (_oversightScope.isConsolidated && (_expenses.isNotEmpty || _invoices.isNotEmpty));
     _isLoading = !hasData;
     _loadData(silent: hasData);
   }
@@ -67,32 +107,129 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
   }
 
   void _onWorkspaceChanged() {
-    if (!mounted) return;
+    if (!mounted || _isConsolidating) return;
+    _activeWorkspace = WorkspaceService.getCachedActiveWorkspace();
+    _oversightScope = _currentScope;
+    _teamMembers = const [];
     _loadData(silent: false, forceRefresh: true);
+  }
+
+  void _onOversightScopeChanged() {
+    if (!mounted) return;
+    final next = _currentScope;
+    if (next == _oversightScope) return;
+    setState(() {
+      _oversightScope = next;
+      _isScopeLoading = true;
+    });
+    _loadData(silent: true);
+  }
+
+  void _onSelectOversightScope(OversightScope next) {
+    WorkspaceService.setOversightScope(next);
+    if (_oversightScope != next && mounted) {
+      setState(() {
+        _oversightScope = next;
+        _isScopeLoading = true;
+      });
+      _loadData(silent: true);
+    }
+  }
+
+  Future<void> _handleConsolidate() async {
+    final ws = _activeWorkspace;
+    if (ws == null || ws.id.isEmpty || _isConsolidating) return;
+    setState(() => _isConsolidating = true);
+    try {
+      await WorkspaceService.consolidateWorkspace(ws.id);
+      if (!mounted) return;
+      await _loadData(silent: true, forceRefresh: true);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Team records consolidated'),
+          backgroundColor: AppColors.primary,
+        ),
+      );
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Unable to consolidate team records right now.'),
+            backgroundColor: AppColors.danger,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isConsolidating = false);
+      }
+    }
   }
 
   @override
   void dispose() {
     WorkspaceService.workspaceVersion.removeListener(_onWorkspaceChanged);
+    WorkspaceService.oversightScopeNotifier.removeListener(_onOversightScopeChanged);
     AppRefreshService.tabRefreshTick.removeListener(_onTabRefreshTick);
     AppRefreshService.dataVersion.removeListener(_onDataVersionChanged);
     super.dispose();
   }
 
   Future<void> _loadData({bool silent = false, bool forceRefresh = false}) async {
-    if (!silent) setState(() => _isLoading = true);
-    final results = await Future.wait([
-      SupabaseService.getExpenses(forceRefresh: forceRefresh),
-      SupabaseService.getInvoices(forceRefresh: forceRefresh),
-      WorkspaceService.getActiveWorkspace(forceRefresh: forceRefresh).catchError((_) => null),
-    ]);
-    if (mounted) {
+    final seq = ++_loadSeq;
+    if (!silent && mounted) setState(() => _isLoading = true);
+    try {
+      final ws = await WorkspaceService.getActiveWorkspace(forceRefresh: forceRefresh)
+          .catchError((_) => _activeWorkspace);
+      if (!mounted || seq != _loadSeq) return;
+
+      final allowExpenses = ws == null || ws.canViewExpenses || ws.canViewAllExpenses;
+      final bool isOwnerWorkspace = ws != null && ws.isOwner && ws.id.isNotEmpty;
+      final OversightScope activeScope = isOwnerWorkspace
+          ? WorkspaceService.getOversightScope(ws.id)
+          : const OversightScope.consolidated();
+
+      final results = await Future.wait<dynamic>([
+        allowExpenses
+            ? SupabaseService.getExpenses(
+                forceRefresh: forceRefresh,
+                oversightScope: activeScope,
+              )
+            : Future.value(<Expense>[]),
+        allowExpenses
+            ? SupabaseService.getInvoices(
+                forceRefresh: forceRefresh,
+                oversightScope: activeScope,
+              )
+            : Future.value(<Invoice>[]),
+        SupabaseService.getUserProfile(forceRefresh: forceRefresh),
+        isOwnerWorkspace
+            ? WorkspaceService.getActiveFilterableMembers(
+                ws.id,
+                forceRefresh: forceRefresh,
+              ).catchError((_) => _teamMembers)
+            : Future.value(const <WorkspaceMember>[]),
+      ]);
+      if (!mounted || seq != _loadSeq) return;
+
       setState(() {
         _expenses = results[0] as List<Expense>;
         _invoices = results[1] as List<Invoice>;
-        _activeWorkspace = results[2] as WorkspaceSummary?;
+        _profile = results[2] as UserProfile?;
+        _activeWorkspace = ws;
+        _teamMembers = results[3] as List<WorkspaceMember>;
+        _oversightScope = activeScope;
         _isLoading = false;
+        _isScopeLoading = false;
       });
+    } catch (_) {
+      if (mounted && seq == _loadSeq) {
+        setState(() {
+          _isLoading = false;
+          _isScopeLoading = false;
+        });
+      }
     }
   }
 
@@ -252,15 +389,31 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                         return;
                       }
 
-                      await SupabaseService.createExpense(
-                        category: selectedCat,
-                        description: desc,
-                        amount: amount,
-                        expenseDate: selectedDate,
-                        vendorName: vendorCtrl.text.trim().isEmpty ? null : vendorCtrl.text.trim(),
-                      );
+                      try {
+                        await SupabaseService.createExpense(
+                          category: selectedCat,
+                          description: desc,
+                          amount: amount,
+                          expenseDate: selectedDate,
+                          vendorName: vendorCtrl.text.trim().isEmpty ? null : vendorCtrl.text.trim(),
+                        );
 
-                      if (ctx.mounted) Navigator.of(ctx).pop(true);
+                        if (ctx.mounted) Navigator.of(ctx).pop(true);
+                      } catch (e, st) {
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(NetworkErrorHelper.getFriendlyMessage(
+                                e,
+                                stackTrace: st,
+                                context: 'create_expense',
+                                fallbackMessage: 'Unable to save expense right now.',
+                              )),
+                              backgroundColor: AppColors.danger,
+                            ),
+                          );
+                        }
+                      }
                     },
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.primary,
@@ -343,7 +496,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator(color: AppColors.primary))
-          : (_activeWorkspace != null && !_activeWorkspace!.canViewExpenses)
+          : !_canViewExpenses
               ? Center(
                   child: Padding(
                     padding: const EdgeInsets.all(28),
@@ -370,7 +523,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          'Your workspace role (${_activeWorkspace!.displayRole}) does not include permission to view expenses or internal profit margins.',
+                          'Your workspace role (${_activeWorkspace?.displayRole ?? _profile?.workspaceRole ?? 'Team Member'}) does not include permission to view expenses or internal profit margins.',
                           textAlign: TextAlign.center,
                           style: GoogleFonts.figtree(
                             fontSize: 14,
@@ -394,6 +547,19 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
+                              if (_activeWorkspace?.isOwner == true && _teamMembers.isNotEmpty) ...[
+                                OwnerOversightFilterBar(
+                                  workspace: _activeWorkspace,
+                                  scope: _oversightScope,
+                                  members: _teamMembers,
+                                  isLoading: _isScopeLoading,
+                                  isConsolidating: _isConsolidating,
+                                  onScopeChanged: _onSelectOversightScope,
+                                  onConsolidate: _handleConsolidate,
+                                  resourceLabel: 'expenses',
+                                ),
+                                const SizedBox(height: 12),
+                              ],
                               _buildTimeframeSelector(),
                               const SizedBox(height: 12),
                               _buildNetProfitHeroBanner(
@@ -442,10 +608,23 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                                     const Icon(Icons.receipt_long_rounded, size: 36, color: AppColors.mutedLight),
                                     const SizedBox(height: 8),
                                     Text(
-                                      'No invoices in $_timeframeLabel',
+                                      !_oversightScope.isConsolidated
+                                          ? 'No invoices for ${_oversightScope.isMember ? _oversightScope.memberName : 'your account'} in $_timeframeLabel'
+                                          : 'No invoices in $_timeframeLabel',
                                       textAlign: TextAlign.center,
                                       style: GoogleFonts.figtree(color: AppColors.muted, fontSize: 14, fontWeight: FontWeight.w500),
                                     ),
+                                    if (!_oversightScope.isConsolidated) ...[
+                                      const SizedBox(height: 10),
+                                      TextButton(
+                                        onPressed: () => _onSelectOversightScope(
+                                          OversightScope.consolidated(
+                                            workspaceId: _activeWorkspace?.id,
+                                          ),
+                                        ),
+                                        child: const Text('Show All Team'),
+                                      ),
+                                    ],
                                   ],
                                 ),
                               ),
@@ -479,10 +658,23 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                                     const Icon(Icons.account_balance_wallet_rounded, size: 36, color: AppColors.mutedLight),
                                     const SizedBox(height: 8),
                                     Text(
-                                      'No expenses recorded for $_timeframeLabel',
+                                      !_oversightScope.isConsolidated
+                                          ? 'No expenses recorded for ${_oversightScope.isMember ? _oversightScope.memberName : 'your account'} in $_timeframeLabel'
+                                          : 'No expenses recorded for $_timeframeLabel',
                                       textAlign: TextAlign.center,
                                       style: GoogleFonts.figtree(color: AppColors.muted, fontSize: 14, fontWeight: FontWeight.w500),
                                     ),
+                                    if (!_oversightScope.isConsolidated) ...[
+                                      const SizedBox(height: 10),
+                                      TextButton(
+                                        onPressed: () => _onSelectOversightScope(
+                                          OversightScope.consolidated(
+                                            workspaceId: _activeWorkspace?.id,
+                                          ),
+                                        ),
+                                        child: const Text('Show All Team'),
+                                      ),
+                                    ],
                                   ],
                                 ),
                               ),
@@ -501,7 +693,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                     ],
                   ),
                 ),
-      floatingActionButton: (_activeWorkspace != null && !_activeWorkspace!.canViewExpenses)
+      floatingActionButton: (!_canViewExpenses || !_canManageExpenses)
           ? null
           : FloatingActionButton.extended(
               onPressed: _showAddExpenseDialog,
@@ -978,13 +1170,30 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
             AppConstants.formatNaira(expense.amount),
             style: GoogleFonts.figtree(fontSize: 14, fontWeight: FontWeight.w800, color: AppColors.dangerDark),
           ),
-          IconButton(
-            icon: const Icon(Icons.delete_rounded, size: 18, color: AppColors.mutedLight),
-            onPressed: () async {
-              await SupabaseService.deleteExpense(expense.id);
-              _loadData(forceRefresh: true);
-            },
-          ),
+          if (_canDeleteExpense(expense))
+            IconButton(
+              icon: const Icon(Icons.delete_rounded, size: 18, color: AppColors.mutedLight),
+              onPressed: () async {
+                try {
+                  await SupabaseService.deleteExpense(expense.id);
+                  _loadData(forceRefresh: true);
+                } catch (e, st) {
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(NetworkErrorHelper.getFriendlyMessage(
+                          e,
+                          stackTrace: st,
+                          context: 'delete_expense',
+                          fallbackMessage: 'Unable to delete expense right now.',
+                        )),
+                        backgroundColor: AppColors.danger,
+                      ),
+                    );
+                  }
+                }
+              },
+            ),
         ],
       ),
     );

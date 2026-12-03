@@ -9,6 +9,11 @@ import '../services/supabase_service.dart';
 import '../services/workspace_service.dart';
 import '../widgets/cached_business_logo.dart';
 import '../widgets/network_error_dialog.dart';
+import 'dashboard_screen.dart';
+import 'expenses_screen.dart';
+import 'invoices_screen.dart';
+import 'main_navigation_screen.dart';
+import 'quotations_screen.dart';
 
 class TeamWorkspaceScreen extends StatefulWidget {
   const TeamWorkspaceScreen({super.key});
@@ -30,11 +35,13 @@ class _TeamWorkspaceScreenState extends State<TeamWorkspaceScreen> {
   String _activityTypeFilter = 'all';
   bool _loading = true;
   bool _switching = false;
+  bool _consolidating = false;
   bool _didSwitchWorkspace = false;
 
   @override
   void initState() {
     super.initState();
+    _activeWorkspace = WorkspaceService.getCachedActiveWorkspace();
     _loadAll();
   }
 
@@ -57,18 +64,28 @@ class _TeamWorkspaceScreenState extends State<TeamWorkspaceScreen> {
       WorkspaceSubscriptionInfo? sub;
 
       if (active != null && active.id.isNotEmpty) {
-        final detailResults = await Future.wait([
-          WorkspaceService.getWorkspaceMembers(active.id),
-          WorkspaceService.getWorkspaceInvitations(active.id),
-          WorkspaceService.getWorkspaceSubscriptionInfo(active.id),
-          WorkspaceService.getWorkspaceActivities(active.id, limit: 80),
-          WorkspaceService.getStaffPerformanceStats(active.id),
-        ]);
-        members = detailResults[0] as List<WorkspaceMember>;
-        invites = detailResults[1] as List<WorkspaceInvitation>;
-        sub = detailResults[2] as WorkspaceSubscriptionInfo;
-        activities = detailResults[3] as List<WorkspaceActivity>;
-        staffStats = detailResults[4] as Map<String, StaffPerformanceStat>;
+        if (active.canManageTeam) {
+          final detailResults = await Future.wait([
+            WorkspaceService.getWorkspaceMembers(active.id),
+            WorkspaceService.getWorkspaceInvitations(active.id),
+            WorkspaceService.getWorkspaceSubscriptionInfo(active.id),
+            WorkspaceService.getWorkspaceActivities(active.id, limit: 80),
+            WorkspaceService.getStaffPerformanceStats(active.id),
+          ]);
+          members = detailResults[0] as List<WorkspaceMember>;
+          invites = detailResults[1] as List<WorkspaceInvitation>;
+          sub = detailResults[2] as WorkspaceSubscriptionInfo;
+          activities = detailResults[3] as List<WorkspaceActivity>;
+          staffStats = detailResults[4] as Map<String, StaffPerformanceStat>;
+        } else {
+          // Non-admin team members only load read-only team roster & workspace plan info
+          final detailResults = await Future.wait([
+            WorkspaceService.getWorkspaceMembers(active.id),
+            WorkspaceService.getWorkspaceSubscriptionInfo(active.id),
+          ]);
+          members = detailResults[0] as List<WorkspaceMember>;
+          sub = detailResults[1] as WorkspaceSubscriptionInfo;
+        }
       }
 
       if (mounted) {
@@ -364,6 +381,8 @@ $link
         },
       ),
     );
+
+    linkController.dispose();
 
     if (joinedMsg != null && mounted) {
       _didSwitchWorkspace = true;
@@ -1038,6 +1057,342 @@ $link
     return role.toLowerCase() == 'owner' ? AppColors.primaryDeep : AppColors.ink;
   }
 
+  Future<void> _consolidateTeamRecords() async {
+    final ws = _activeWorkspace;
+    if (ws == null || ws.id.isEmpty || _consolidating) return;
+    setState(() => _consolidating = true);
+    try {
+      await WorkspaceService.consolidateWorkspace(ws.id);
+      await _loadAll(silent: true);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Team records consolidated'),
+            backgroundColor: AppColors.primary,
+          ),
+        );
+      }
+    } catch (e, st) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(NetworkErrorHelper.getFriendlyMessage(
+              e,
+              stackTrace: st,
+              context: 'consolidate_workspace',
+              fallbackMessage: 'Unable to consolidate team records right now.',
+            )),
+            backgroundColor: AppColors.danger,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _consolidating = false);
+    }
+  }
+
+  Future<void> _openMemberRecordsSheet(WorkspaceMember member) async {
+    final ws = _activeWorkspace;
+    final uid = member.userId?.trim() ?? '';
+    if (ws == null || !ws.isOwner || ws.id.isEmpty || uid.isEmpty) return;
+
+    final selectedTab = await showModalBottomSheet<int>(
+      context: context,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    margin: const EdgeInsets.only(bottom: 14),
+                    decoration: BoxDecoration(
+                      color: AppColors.border,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        "View ${member.displayName}'s Records in:",
+                        style: GoogleFonts.figtree(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.ink,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.close_rounded, color: AppColors.muted),
+                      onPressed: () => Navigator.of(ctx).pop(),
+                    ),
+                  ],
+                ),
+                Text(
+                  'Sets the Owner Oversight filter across your workspace. Tap Reset or Consolidate anytime.',
+                  style: GoogleFonts.figtree(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                    color: AppColors.muted,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                _buildRecordDestinationTile(
+                  icon: Icons.receipt_long_rounded,
+                  title: 'Invoices',
+                  subtitle: 'Invoices created by ${member.displayName}',
+                  onTap: () => Navigator.of(ctx).pop(1),
+                ),
+                const SizedBox(height: 8),
+                _buildRecordDestinationTile(
+                  icon: Icons.request_quote_rounded,
+                  title: 'Quotations',
+                  subtitle: 'Quotations created by ${member.displayName}',
+                  onTap: () => Navigator.of(ctx).pop(2),
+                ),
+                const SizedBox(height: 8),
+                _buildRecordDestinationTile(
+                  icon: Icons.account_balance_wallet_rounded,
+                  title: 'Expenses & Profit',
+                  subtitle: 'Expenses & profit breakdown for ${member.displayName}',
+                  onTap: () => Navigator.of(ctx).pop(3),
+                ),
+                const SizedBox(height: 8),
+                _buildRecordDestinationTile(
+                  icon: Icons.grid_view_rounded,
+                  title: 'Financial Overview',
+                  subtitle: 'Dashboard KPIs & recent activity',
+                  onTap: () => Navigator.of(ctx).pop(0),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    if (selectedTab == null || !mounted) return;
+
+    WorkspaceService.setOversightScope(
+      OversightScope.member(
+        workspaceId: ws.id,
+        memberId: uid,
+        memberName: member.displayName,
+      ),
+    );
+
+    if (MainNavigationScreen.isActive && Navigator.of(context).canPop()) {
+      MainNavigationScreen.requestTab(selectedTab);
+      Navigator.of(context).pop(_didSwitchWorkspace);
+      return;
+    }
+
+    Widget destination;
+    switch (selectedTab) {
+      case 1:
+        destination = const InvoicesScreen();
+        break;
+      case 2:
+        destination = const QuotationsScreen();
+        break;
+      case 3:
+        destination = const ExpensesScreen();
+        break;
+      case 0:
+      default:
+        destination = const DashboardScreen();
+        break;
+    }
+    await Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => destination),
+    );
+  }
+
+  Widget _buildRecordDestinationTile({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+        decoration: BoxDecoration(
+          color: AppColors.background,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: AppColors.border),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                color: AppColors.primaryTint,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(icon, size: 18, color: AppColors.primaryDeep),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: GoogleFonts.figtree(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.ink,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  Text(
+                    subtitle,
+                    style: GoogleFonts.figtree(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                      color: AppColors.muted,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            const Icon(Icons.chevron_right_rounded, size: 18, color: AppColors.mutedLight),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildOwnerOversightCard(WorkspaceSummary ws) {
+    return ValueListenableBuilder<OversightScope>(
+      valueListenable: WorkspaceService.oversightScopeNotifier,
+      builder: (context, _, _) {
+        final activeScope = WorkspaceService.getOversightScope(ws.id);
+        final lastAt = WorkspaceService.lastConsolidatedAt;
+        return Container(
+          padding: const EdgeInsets.all(AppTheme.cardPadding),
+          decoration: AppTheme.flatCard(),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      color: AppColors.primaryTint,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: const Icon(
+                      Icons.sync_rounded,
+                      size: 18,
+                      color: AppColors.primaryDeep,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Owner Oversight & Consolidation',
+                          style: GoogleFonts.figtree(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.ink,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        Text(
+                          'Active view: ${activeScope.label}',
+                          style: GoogleFonts.figtree(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.primaryDeep,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(
+                lastAt != null
+                    ? 'Merge & refresh all team invoices, quotations, expenses, and performance stats. Last consolidated ${AppConstants.formatDate(lastAt)}.'
+                    : 'Refresh live consolidated totals across all active team members and reset any active member filter.',
+                style: GoogleFonts.figtree(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                  color: AppColors.muted,
+                  height: 1.4,
+                ),
+              ),
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                height: 44,
+                child: OutlinedButton.icon(
+                  onPressed: _consolidating ? null : _consolidateTeamRecords,
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(0, 44),
+                    backgroundColor: AppColors.primaryTint,
+                    foregroundColor: AppColors.primaryDeep,
+                    side: const BorderSide(color: AppColors.primaryTintBorder),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  icon: _consolidating
+                      ? const SizedBox(
+                          width: 15,
+                          height: 15,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: AppColors.primaryDeep,
+                          ),
+                        )
+                      : const Icon(Icons.sync_rounded, size: 17),
+                  label: Text(
+                    _consolidating ? 'Consolidating...' : 'Consolidate Now',
+                    style: GoogleFonts.figtree(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final ws = _activeWorkspace;
@@ -1197,18 +1552,24 @@ $link
                               const SizedBox(height: 16),
                             ],
 
+                            // Owner Oversight & Consolidation Card
+                            if (ws.isOwner) ...[
+                              _buildOwnerOversightCard(ws),
+                              const SizedBox(height: 16),
+                            ],
+
                             // Active Team Members Section (with per-staff sales metrics & drilldown)
                             _buildSectionHeader(
                               'Active Team Members',
-                              '${_members.length + (ws.isOwner && !_members.any((m) => m.isOwner) ? 1 : 0)} total',
+                              '${_members.length + (!_members.any((m) => m.isOwner) && (ws.isOwner || (ws.ownerUserId != null && ws.ownerUserId!.isNotEmpty)) ? 1 : 0)} total',
                             ),
                             const SizedBox(height: 10),
                             _buildMembersList(ws, canManageTeam),
 
                             const SizedBox(height: 20),
 
-                            // Pending Invitations Section
-                            if (canManageTeam || _invitations.isNotEmpty) ...[
+                            // Pending Invitations Section (managers & admins only)
+                            if (canManageTeam) ...[
                               _buildSectionHeader(
                                 'Pending Invitations',
                                 '${_invitations.length} pending',
@@ -1871,16 +2232,25 @@ $link
   Widget _buildMembersList(WorkspaceSummary ws, bool canManageTeam) {
     final currentUserEmail = SupabaseService.currentUser?.email ?? '';
     final hasOwnerRow = _members.any((m) => m.isOwner);
+    final ownerEmail = ws.isOwner
+        ? currentUserEmail
+        : (ws.email != null && ws.email!.trim().isNotEmpty ? ws.email!.trim() : ws.businessName);
+    final ownerDisplayName = ws.isOwner
+        ? TeamPermissions.formatNameFromEmail(currentUserEmail)
+        : (ws.email != null && ws.email!.trim().isNotEmpty
+            ? TeamPermissions.formatNameFromEmail(ws.email!.trim())
+            : 'Workspace Owner');
+
     final items = <WorkspaceMember>[
-      if (ws.isOwner && !hasOwnerRow)
+      if (!hasOwnerRow && (ws.isOwner || (ws.ownerUserId != null && ws.ownerUserId!.isNotEmpty)))
         WorkspaceMember(
-          id: 'owner-self',
-          userId: SupabaseService.currentUser?.id,
+          id: ws.isOwner ? 'owner-self' : 'owner-${ws.ownerUserId}',
+          userId: ws.isOwner ? SupabaseService.currentUser?.id : ws.ownerUserId,
           businessProfileId: ws.id,
           role: 'owner',
           displayRole: 'Owner',
-          email: currentUserEmail,
-          name: TeamPermissions.formatNameFromEmail(currentUserEmail),
+          email: ownerEmail,
+          name: ownerDisplayName,
           status: 'active',
           isOwner: true,
         ),
@@ -1990,15 +2360,62 @@ $link
                           ),
                         ),
                         if (canManageTeam && member.userId != null && _staffStats[member.userId!] != null)
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                            decoration: AppTheme.statusChip(background: AppColors.background),
-                            child: Text(
-                              '${_staffStats[member.userId!]!.invoiceCount} inv · ${AppConstants.formatNaira(_staffStats[member.userId!]!.totalBilled)}',
-                              style: GoogleFonts.figtree(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.ink,
+                          Builder(
+                            builder: (_) {
+                              final stat = _staffStats[member.userId!]!;
+                              final formattedAmount = AppConstants.formatCurrency(
+                                stat.totalBilled,
+                                currency: stat.primaryCurrency,
+                              );
+                              final extraCurrencies = stat.billedByCurrency.length > 1
+                                  ? ' +${stat.billedByCurrency.length - 1}'
+                                  : '';
+                              return Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                decoration: AppTheme.statusChip(background: AppColors.background),
+                                child: Text(
+                                  '${stat.invoiceCount} inv · $formattedAmount$extraCurrencies',
+                                  style: GoogleFonts.figtree(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.ink,
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        if (ws.isOwner &&
+                            !member.isOwner &&
+                            member.status.toLowerCase() == 'active' &&
+                            member.userId != null &&
+                            member.userId!.trim().isNotEmpty)
+                          InkWell(
+                            onTap: () => _openMemberRecordsSheet(member),
+                            borderRadius: BorderRadius.circular(999),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                              decoration: AppTheme.statusChip(
+                                background: AppColors.primaryTint,
+                                borderColor: AppColors.primaryTintBorder,
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(
+                                    Icons.filter_alt_outlined,
+                                    size: 13,
+                                    color: AppColors.primaryDeep,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    'View Records',
+                                    style: GoogleFonts.figtree(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppColors.primaryDeep,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                           ),
@@ -2033,13 +2450,29 @@ $link
                 PopupMenuButton<String>(
                   icon: const Icon(Icons.more_vert_rounded, color: AppColors.muted),
                   onSelected: (value) {
-                    if (value == 'role') {
+                    if (value == 'records') {
+                      _openMemberRecordsSheet(member);
+                    } else if (value == 'role') {
                       _changeMemberRole(member);
                     } else if (value == 'remove') {
                       _confirmRemoveMember(member);
                     }
                   },
                   itemBuilder: (_) => [
+                    if (ws.isOwner &&
+                        member.status.toLowerCase() == 'active' &&
+                        member.userId != null &&
+                        member.userId!.trim().isNotEmpty)
+                      PopupMenuItem(
+                        value: 'records',
+                        child: Text(
+                          'View Records',
+                          style: GoogleFonts.figtree(
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.primaryDeep,
+                          ),
+                        ),
+                      ),
                     PopupMenuItem(
                       value: 'role',
                       child: Text(

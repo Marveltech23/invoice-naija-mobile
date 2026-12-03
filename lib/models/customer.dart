@@ -2,6 +2,7 @@ class Customer {
   final String id;
   final String? businessProfileId;
   final String? userId;
+  final String? createdBy;
   final String name;
   final String? phone;
   final String? email;
@@ -14,6 +15,7 @@ class Customer {
     required this.id,
     this.businessProfileId,
     this.userId,
+    this.createdBy,
     required this.name,
     this.phone,
     this.email,
@@ -28,6 +30,7 @@ class Customer {
       id: map['id']?.toString() ?? '',
       businessProfileId: map['business_profile_id']?.toString(),
       userId: map['user_id']?.toString(),
+      createdBy: map['created_by']?.toString(),
       name: map['name']?.toString() ?? 'Unnamed Customer',
       phone: map['phone']?.toString(),
       email: map['email']?.toString(),
@@ -45,6 +48,7 @@ class Customer {
       'id': id,
       'business_profile_id': businessProfileId,
       'user_id': userId,
+      if (createdBy != null) 'created_by': createdBy,
       'name': name,
       'phone': phone,
       'email': email,

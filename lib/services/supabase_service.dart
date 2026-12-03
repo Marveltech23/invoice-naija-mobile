@@ -34,18 +34,18 @@ class SupabaseService {
       'items,sub_total,vat_enabled,vat_amount,total,amount_paid,balance_due,'
       'currency,status,due_date,created_at,bank_name_snapshot,account_number_snapshot,'
       'account_name_snapshot,business_name_snapshot,business_logo_url_snapshot,'
-      'notes,edit_count,user_id,business_profile_id';
+      'notes,edit_count,user_id,created_by,created_by_name_snapshot,business_profile_id';
 
   static const String _quotationSelectColumns =
       'id,quotation_number,customer_name,customer_id,customer_phone,customer_address,'
       'items,sub_total,vat_enabled,vat_amount,total,currency,valid_until,notes,'
-      'status,converted_invoice_id,created_at,user_id,business_profile_id';
+      'status,converted_invoice_id,created_at,user_id,created_by,created_by_name_snapshot,business_profile_id';
 
   static const String _customerSelectColumns =
-      'id,business_profile_id,user_id,name,phone,email,address,company_name,notes,created_at';
+      'id,business_profile_id,user_id,created_by,name,phone,email,address,company_name,notes,created_at';
 
   static const String _expenseSelectColumns =
-      'id,business_profile_id,category,description,amount,currency,expense_date,'
+      'id,business_profile_id,created_by,category,description,amount,currency,expense_date,'
       'payment_method,vendor_name,created_at';
 
   static const String _receiptSelectColumns =
@@ -78,6 +78,7 @@ class SupabaseService {
   static Future<List<Receipt>>? _inFlightReceipts;
 
   static void clearMemoryCache() {
+    WorkspaceService.bumpCacheEpoch();
     _cacheOwnerUserId = null;
     _memProfile = null;
     _memProfileAt = null;
@@ -97,6 +98,132 @@ class SupabaseService {
     _memReceipts = null;
     _memReceiptsAt = null;
     _inFlightReceipts = null;
+  }
+
+  static Future<WorkspaceSummary?> _getActiveWorkspaceForGuard() async {
+    try {
+      return await WorkspaceService.getActiveWorkspace();
+    } catch (_) {
+      return WorkspaceService.getCachedActiveWorkspace();
+    }
+  }
+
+  static String _resolveCreatorNameSnapshot(User user) {
+    final meta = user.userMetadata;
+    final fullName = (meta?['full_name'] ?? meta?['name'] ?? '').toString().trim();
+    if (fullName.isNotEmpty) return fullName;
+    final email = user.email?.trim() ?? '';
+    if (email.isNotEmpty) return TeamPermissions.formatNameFromEmail(email);
+    return 'Team Member';
+  }
+
+  static bool _isMissingColumnError(Object error, String columnName) {
+    if (error is PostgrestException) {
+      final code = (error.code ?? '').toUpperCase();
+      final msg = '${error.message} ${error.details ?? ''}'.toLowerCase();
+      if ((code == '42703' || code == 'PGRST204') && msg.contains(columnName.toLowerCase())) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// Sanitizes quotation item maps for storage or display based on whether
+  /// the caller is allowed to view private costs and profit margins.
+  static List<Map<String, dynamic>> sanitizeQuotationItemsForRole(
+    List<dynamic> rawItems, {
+    required bool canViewCostsAndProfit,
+  }) {
+    final sanitized = <Map<String, dynamic>>[];
+    for (final raw in rawItems) {
+      if (raw is! Map) continue;
+      final copy = Map<String, dynamic>.from(raw);
+      if (!canViewCostsAndProfit) {
+        copy.remove('cost_price');
+        copy.remove('costPrice');
+        copy.remove('unit_cost');
+        copy.remove('unitCost');
+        copy.remove('cost');
+      }
+      sanitized.add(copy);
+    }
+    return sanitized;
+  }
+
+  /// Strips private `costPrice` values from in-memory quotations for restricted staff roles.
+  static void stripPrivateCostsFromQuotations(List<Quotation> quotations) {
+    for (final q in quotations) {
+      for (final item in q.items) {
+        item.costPrice = null;
+      }
+    }
+  }
+
+  /// Deterministic Owner Oversight row matcher shared by Invoices, Quotations, and Expenses.
+  /// Guarantees staff RPC records (`user_id = owner, created_by = staff`) match
+  /// `member(staff)` and `all`, and NEVER match `mine(owner)`.
+  static bool matchesOversightScope({
+    required OversightScope scope,
+    required String ownerUserId,
+    required String? createdBy,
+    String? recordUserId,
+  }) {
+    if (scope.mode == OversightScopeMode.all) return true;
+
+    final normalizedCreatedBy = createdBy?.trim();
+    final normalizedRecordUserId = recordUserId?.trim();
+    final normalizedOwnerId = ownerUserId.trim();
+
+    if (scope.mode == OversightScopeMode.member) {
+      final targetId = scope.memberId?.trim();
+      if (targetId == null || targetId.isEmpty) return true;
+      if (normalizedCreatedBy != null && normalizedCreatedBy.isNotEmpty) {
+        return normalizedCreatedBy == targetId;
+      }
+      return normalizedRecordUserId == targetId;
+    }
+
+    // OversightScopeMode.mine
+    if (normalizedCreatedBy != null && normalizedCreatedBy.isNotEmpty) {
+      return normalizedCreatedBy == normalizedOwnerId;
+    }
+    return normalizedRecordUserId == normalizedOwnerId;
+  }
+
+  /// Formats a clean receipt number (`REC-YYYY-NNNN`) from an invoice number
+  /// without duplicating the year segment (e.g. `INV-2026-0001` -> `REC-2026-0001`).
+  static String formatReceiptNumber(String invoiceNumber, {int? year}) {
+    final targetYear = year ?? DateTime.now().year;
+    final trimmed = invoiceNumber.trim();
+
+    String seqDigits = '';
+    final hyphenParts = trimmed
+        .split('-')
+        .map((p) => p.trim())
+        .where((p) => p.isNotEmpty)
+        .toList();
+    if (hyphenParts.length >= 2) {
+      seqDigits = hyphenParts.last.replaceAll(RegExp(r'[^0-9]'), '');
+    } else {
+      seqDigits = trimmed.replaceAll(RegExp(r'[^0-9]'), '');
+      final yearStr = targetYear.toString();
+      if (seqDigits.startsWith(yearStr) && seqDigits.length > yearStr.length) {
+        seqDigits = seqDigits.substring(yearStr.length);
+      }
+    }
+
+    if (seqDigits.isEmpty) {
+      seqDigits = '0001';
+    } else {
+      final parsed = int.tryParse(seqDigits);
+      if (parsed != null) {
+        seqDigits = parsed.toString().padLeft(4, '0');
+      } else {
+        seqDigits = seqDigits.padLeft(4, '0');
+      }
+    }
+
+    return 'REC-$targetYear-$seqDigits';
   }
 
   static void _invalidateProfileCache() {
@@ -179,6 +306,7 @@ class SupabaseService {
     clearMemoryCache();
     WorkspaceService.clearMemoryCache();
     AdminMessagesService.clearMemoryCache();
+    await LocalCacheService.clearAll();
     final res = await client.auth.signUp(
       email: email,
       password: password,
@@ -230,11 +358,14 @@ class SupabaseService {
       return _inFlightProfile!;
     }
 
-    final future = _fetchUserProfileFromNetwork(user);
+    final epoch = WorkspaceService.cacheEpoch;
+    final future = _fetchUserProfileFromNetwork(user, epoch: epoch);
     _inFlightProfile = future;
     try {
       final profile = await future;
-      if (currentUser?.id == user.id && profile != null) {
+      if (epoch == WorkspaceService.cacheEpoch &&
+          currentUser?.id == user.id &&
+          profile != null) {
         _memProfile = profile;
         _memProfileAt = DateTime.now();
       }
@@ -246,8 +377,10 @@ class SupabaseService {
     }
   }
 
-  static Future<UserProfile?> _fetchUserProfileFromNetwork(User user) async {
-
+  static Future<UserProfile?> _fetchUserProfileFromNetwork(
+    User user, {
+    required int epoch,
+  }) async {
     try {
       final userRes = await client
           .from('users')
@@ -258,102 +391,38 @@ class SupabaseService {
       if (userRes == null) return null;
 
       final now = DateTime.now();
-      final userEmail = user.email?.trim().toLowerCase();
 
-      // 1. Resolve active business profile (filtering out soft-deleted profiles)
-      Map<String, dynamic>? bizRes;
-      final bizId = userRes['active_business_profile_id']?.toString();
-      if (bizId != null && bizId.isNotEmpty) {
-        bizRes = await client
-            .from('business_profiles')
-            .select('*')
-            .eq('id', bizId)
-            .isFilter('deleted_at', null)
-            .maybeSingle();
-      }
-
-      // 2. If not set, prefer any owned Business Workspace that has an active business_subscriptions row
-      if (bizRes == null) {
-        try {
-          final ownedSub = await client
-              .from('business_subscriptions')
-              .select('business_profile_id, status, end_at, grace_period_ends_at')
-              .eq('owner_user_id', user.id)
-              .inFilter('status', ['active', 'in_grace_period'])
-              .order('end_at', ascending: false)
-              .limit(1)
-              .maybeSingle();
-          final subBizId = ownedSub?['business_profile_id']?.toString();
-          if (subBizId != null && subBizId.isNotEmpty) {
-            bizRes = await client
-                .from('business_profiles')
-                .select('*')
-                .eq('id', subBizId)
-                .isFilter('deleted_at', null)
-                .maybeSingle();
-          }
-        } catch (_) {}
-      }
-
-      // 3. Fallback: active team workspace membership
-      if (bizRes == null) {
-        try {
-          final memberRow = await client
-              .from('business_members')
-              .select('business_profile_id')
-              .eq('user_id', user.id)
-              .eq('status', 'active')
-              .limit(1)
-              .maybeSingle();
-          final memberBizId = memberRow?['business_profile_id']?.toString();
-          if (memberBizId != null && memberBizId.isNotEmpty) {
-            bizRes = await client
-                .from('business_profiles')
-                .select('*')
-                .eq('id', memberBizId)
-                .isFilter('deleted_at', null)
-                .maybeSingle();
-          }
-        } catch (_) {}
-      }
-
-      // 4. Fallback: newest owned business profile
-      if (bizRes == null) {
-        final owned = await client
-            .from('business_profiles')
-            .select('*')
-            .eq('user_id', user.id)
-            .isFilter('deleted_at', null)
-            .order('created_at', ascending: false)
-            .limit(1);
-        if (owned.isNotEmpty) {
-          bizRes = owned.first;
-        }
-      }
+      // Resolve active business profile via unified 4-step deterministic resolver
+      // (strictly checking user_id ownership / active membership — zero email spoofing).
+      final resolved = await WorkspaceService.resolveActiveBusinessProfileRecord(
+        user,
+        hasExplicitActiveId: true,
+        explicitActiveBusinessProfileId: userRes['active_business_profile_id']?.toString(),
+      );
+      final Map<String, dynamic>? bizRes = resolved?.bp;
 
       final normalizedUserRes = Map<String, dynamic>.from(userRes);
       if (bizRes != null && normalizedUserRes['active_business_profile_id'] != bizRes['id']) {
         normalizedUserRes['active_business_profile_id'] = bizRes['id'];
+      } else if (bizRes == null) {
+        normalizedUserRes['active_business_profile_id'] = null;
       }
 
       final effectiveBizId = normalizedUserRes['active_business_profile_id']?.toString();
 
-      // Determine owner vs invited team member accurately (matching WorkspaceService & Web)
-      final bpOwnerId = bizRes?['user_id']?.toString();
-      final bpEmail = bizRes?['email']?.toString().trim().toLowerCase();
-      final bool isOwnerOfBiz = bizRes != null &&
-          (bpOwnerId == user.id || (userEmail != null && bpEmail == userEmail));
+      // Owner determination strictly by business_profiles.user_id == user.id
+      final bool isOwnerOfBiz = resolved?.isOwner ?? WorkspaceService.isWorkspaceOwner(bizRes, user.id);
 
       bool hasActiveBizWorkspace = false;
       bool hasActiveProSubscription = false;
       bool hasExpiredPaidPlan = false;
       String? activePlanId;
       DateTime? planEndsAt;
-      String? workspaceRole = isOwnerOfBiz ? 'owner' : null;
+      String? workspaceRole = isOwnerOfBiz ? 'owner' : resolved?.userRole;
       int activeTeamMemberCount = 0;
 
-      // 5, 6 & 7. Run membership, business_subscriptions, and personal subscriptions IN PARALLEL
-      // (cuts profile load latency by ~65% on mobile networks)
+      // Run membership, business_subscriptions (strictly scoped to effectiveBizId),
+      // and personal subscriptions IN PARALLEL.
       final entitlementResults = await Future.wait<List<dynamic>>([
         (effectiveBizId != null && effectiveBizId.isNotEmpty)
             ? client
@@ -364,23 +433,16 @@ class SupabaseService {
                 .then<List<dynamic>>((rows) => rows as List<dynamic>)
                 .catchError((_) => <dynamic>[])
             : Future.value(<dynamic>[]),
-        (() {
-          var bizSubQuery = client
-              .from('business_subscriptions')
-              .select('id, status, plan_id, end_at, grace_period_ends_at, business_profile_id, owner_user_id');
-          if (effectiveBizId != null && effectiveBizId.isNotEmpty) {
-            bizSubQuery = bizSubQuery.or(
-              'business_profile_id.eq.$effectiveBizId,owner_user_id.eq.${user.id}',
-            );
-          } else {
-            bizSubQuery = bizSubQuery.eq('owner_user_id', user.id);
-          }
-          return bizSubQuery
-              .order('end_at', ascending: false)
-              .limit(5)
-              .then<List<dynamic>>((rows) => rows as List<dynamic>)
-              .catchError((_) => <dynamic>[]);
-        })(),
+        (effectiveBizId != null && effectiveBizId.isNotEmpty)
+            ? client
+                .from('business_subscriptions')
+                .select('id, status, plan_id, end_at, grace_period_ends_at, business_profile_id, owner_user_id')
+                .eq('business_profile_id', effectiveBizId)
+                .order('end_at', ascending: false)
+                .limit(5)
+                .then<List<dynamic>>((rows) => rows as List<dynamic>)
+                .catchError((_) => <dynamic>[])
+            : Future.value(<dynamic>[]),
         client
             .from('subscriptions')
             .select('id, plan, status, end_at')
@@ -397,40 +459,30 @@ class SupabaseService {
 
       for (final m in members) {
         final uid = m['user_id']?.toString();
-        final mRole = (m['role']?.toString() ?? 'staff').toLowerCase();
+        final mRole = (m['role']?.toString() ?? 'staff').trim().toLowerCase();
         if (mRole != 'owner') {
           activeTeamMemberCount++;
         }
         if (uid == user.id) {
-          workspaceRole = (mRole == 'owner' || isOwnerOfBiz) ? 'owner' : mRole;
+          workspaceRole = isOwnerOfBiz ? 'owner' : (mRole == 'owner' ? 'admin' : mRole);
         }
       }
-      if (!isOwnerOfBiz && workspaceRole != null && workspaceRole != 'owner') {
+
+      // Strictly evaluate business_subscriptions for this exact workspace —
+      // never grant unconditional active Business Plan to non-owners when expired!
+      final bizSubEval = WorkspaceService.evaluateBusinessSubscriptions(
+        bizSubs,
+        businessProfileId: effectiveBizId,
+        now: now,
+      );
+      if (bizSubEval.hasActive) {
         hasActiveBizWorkspace = true;
-      }
-
-      for (final sub in bizSubs) {
-        final status = (sub['status']?.toString() ?? '').toLowerCase();
-        final endAt = sub['end_at'] != null ? DateTime.tryParse(sub['end_at'].toString()) : null;
-        final graceEnd = sub['grace_period_ends_at'] != null
-            ? DateTime.tryParse(sub['grace_period_ends_at'].toString())
-            : null;
-
-        final isStatusActive = status == 'active' || status == 'in_grace_period';
-        final isNotExpired = endAt == null ||
-            endAt.isAfter(now) ||
-            (status == 'in_grace_period' && graceEnd != null && graceEnd.isAfter(now));
-
-        if (isStatusActive && isNotExpired) {
-          hasActiveBizWorkspace = true;
-          activePlanId ??= sub['plan_id']?.toString() ?? 'business_workspace';
-          if (endAt != null && (planEndsAt == null || endAt.isAfter(planEndsAt))) {
-            planEndsAt = endAt;
-          }
-          break;
-        } else if (status == 'expired' || (endAt != null && !endAt.isAfter(now))) {
-          hasExpiredPaidPlan = true;
+        activePlanId ??= bizSubEval.activePlanId;
+        if (bizSubEval.planEndsAt != null) {
+          planEndsAt = bizSubEval.planEndsAt;
         }
+      } else if (bizSubEval.hasExpired) {
+        hasExpiredPaidPlan = true;
       }
 
       for (final sub in subs) {
@@ -459,7 +511,9 @@ class SupabaseService {
         workspaceRole,
         activeTeamMemberCount,
       );
-      LocalCacheService.saveUserProfile(profile);
+      if (epoch == WorkspaceService.cacheEpoch && currentUser?.id == user.id) {
+        await LocalCacheService.saveUserProfile(profile);
+      }
       return profile;
     } catch (e) {
       return LocalCacheService.getCachedUserProfile(expectedUserId: user.id);
@@ -482,6 +536,15 @@ class SupabaseService {
 
     final profile = await getUserProfile();
     final bizId = profile?.activeBusinessProfileId;
+
+    if (bizId != null && bizId.isNotEmpty) {
+      final ws = await _getActiveWorkspaceForGuard();
+      if (ws != null && !ws.canManageSettings) {
+        throw WorkspaceValidationException(
+          'Your workspace role (${ws.displayRole}) does not have permission to update business settings.',
+        );
+      }
+    }
 
     final data = <String, dynamic>{
       'business_name': businessName,
@@ -563,11 +626,30 @@ class SupabaseService {
   // INVOICES CRUD & UNIT ENFORCEMENT
   // -------------------------------------------------------------
 
-  static Future<List<Invoice>> getInvoices({bool forceRefresh = false}) async {
+  static Future<List<Invoice>> getInvoices({
+    bool forceRefresh = false,
+    OversightScope? oversightScope,
+  }) async {
+    final bool isScopedRequest =
+        oversightScope != null && !oversightScope.isConsolidated;
     final user = currentUser;
-    if (user == null) return LocalCacheService.getCachedInvoices();
+    if (user == null) {
+      return isScopedRequest
+          ? const <Invoice>[]
+          : LocalCacheService.getCachedInvoices();
+    }
 
     _ensureMemoryCacheOwner(user.id);
+    if (isScopedRequest) {
+      final epoch = WorkspaceService.cacheEpoch;
+      return _fetchInvoicesFromNetwork(
+        user,
+        forceRefresh: forceRefresh,
+        epoch: epoch,
+        oversightScope: oversightScope,
+      );
+    }
+
     if (!forceRefresh && _memInvoices != null && _isFresh(_memInvoicesAt)) {
       return _memInvoices!;
     }
@@ -575,11 +657,16 @@ class SupabaseService {
       return _inFlightInvoices!;
     }
 
-    final future = _fetchInvoicesFromNetwork(user, forceRefresh: forceRefresh);
+    final epoch = WorkspaceService.cacheEpoch;
+    final future = _fetchInvoicesFromNetwork(
+      user,
+      forceRefresh: forceRefresh,
+      epoch: epoch,
+    );
     _inFlightInvoices = future;
     try {
       final result = await future;
-      if (currentUser?.id == user.id) {
+      if (epoch == WorkspaceService.cacheEpoch && currentUser?.id == user.id) {
         _memInvoices = result;
         _memInvoicesAt = DateTime.now();
       }
@@ -594,9 +681,31 @@ class SupabaseService {
   static Future<List<Invoice>> _fetchInvoicesFromNetwork(
     User user, {
     bool forceRefresh = false,
+    required int epoch,
+    OversightScope? oversightScope,
   }) async {
+    final bool isScopedRequest =
+        oversightScope != null && !oversightScope.isConsolidated;
     try {
       final ws = await WorkspaceService.getActiveWorkspace(forceRefresh: forceRefresh);
+
+      if (ws != null && ws.id.isNotEmpty && !ws.canViewInvoices && !ws.canViewAllInvoices) {
+        if (!isScopedRequest &&
+            epoch == WorkspaceService.cacheEpoch &&
+            currentUser?.id == user.id) {
+          await LocalCacheService.saveInvoices(const []);
+        }
+        return const <Invoice>[];
+      }
+
+      final bool applyOwnerOversight = ws != null &&
+          ws.id.isNotEmpty &&
+          ws.isOwner &&
+          isScopedRequest &&
+          oversightScope.appliesToWorkspace(ws.id);
+      final String ownerUid = (ws?.ownerUserId != null && ws!.ownerUserId!.trim().isNotEmpty)
+          ? ws.ownerUserId!.trim()
+          : user.id;
 
       Future<dynamic> runQuery(String columns) {
         var query = client
@@ -605,14 +714,20 @@ class SupabaseService {
             .isFilter('deleted_at', null);
 
         if (ws != null && ws.id.isNotEmpty) {
-          if (ws.isOwner) {
-            // Match Web `invoices.service.js`: include workspace invoices OR owner-created invoices
-            query = query.or('business_profile_id.eq.${ws.id},user_id.eq.${user.id}');
-          } else {
-            query = query.eq('business_profile_id', ws.id);
-            if (!ws.canViewAllInvoices) {
-              query = query.or('user_id.eq.${user.id},created_by.eq.${user.id}');
+          query = query.eq('business_profile_id', ws.id);
+          if (applyOwnerOversight) {
+            if (oversightScope.isMember) {
+              final targetId = oversightScope.memberId!.trim();
+              query = query.or(
+                'created_by.eq.$targetId,and(created_by.is.null,user_id.eq.$targetId)',
+              );
+            } else {
+              query = query.or(
+                'created_by.eq.$ownerUid,and(created_by.is.null,user_id.eq.$ownerUid)',
+              );
             }
+          } else if (!ws.canViewAllInvoices) {
+            query = query.eq('created_by', user.id);
           }
         } else {
           query = query.eq('user_id', user.id);
@@ -631,15 +746,41 @@ class SupabaseService {
         res = await runQuery('*');
       }
 
-      final invoices = (res as List)
+      var invoices = (res as List)
           .whereType<Map>()
           .map((row) => Invoice.fromMap(Map<String, dynamic>.from(row)))
           .toList();
+      if (applyOwnerOversight) {
+        invoices = invoices
+            .where((inv) => matchesOversightScope(
+                  scope: oversightScope,
+                  ownerUserId: ownerUid,
+                  createdBy: inv.createdBy,
+                  recordUserId: inv.userId,
+                ))
+            .toList();
+      }
       await _hydrateInvoicesPrivateCosts(invoices, ws);
-      LocalCacheService.saveInvoices(invoices);
+      if (!applyOwnerOversight &&
+          !isScopedRequest &&
+          epoch == WorkspaceService.cacheEpoch &&
+          currentUser?.id == user.id) {
+        await LocalCacheService.saveInvoices(invoices);
+      }
       return invoices;
     } catch (e) {
-      return LocalCacheService.getCachedInvoices();
+      final cached = LocalCacheService.getCachedInvoices();
+      if (isScopedRequest) {
+        return cached
+            .where((inv) => matchesOversightScope(
+                  scope: oversightScope,
+                  ownerUserId: user.id,
+                  createdBy: inv.createdBy,
+                  recordUserId: inv.userId,
+                ))
+            .toList();
+      }
+      return cached;
     }
   }
 
@@ -814,6 +955,8 @@ class SupabaseService {
       notes: invoice.notes,
       editCount: invoice.editCount,
       userId: invoice.userId,
+      createdBy: invoice.createdBy,
+      createdByNameSnapshot: invoice.createdByNameSnapshot,
       businessProfileId: invoice.businessProfileId,
     );
 
@@ -885,12 +1028,11 @@ class SupabaseService {
     final profile = await getUserProfile();
     if (profile == null) throw Exception('Profile not found');
 
-    // Enforce workspace role permission for invited staff (e.g. Viewer cannot create invoices)
-    if (profile.isInvitedTeamMember) {
-      final ws = await WorkspaceService.getActiveWorkspace();
-      if (ws != null && !ws.canCreateInvoice) {
-        throw Exception('Your workspace role (${ws.displayRole}) does not have permission to create invoices.');
-      }
+    final ws = await _getActiveWorkspaceForGuard();
+    if (ws != null && !ws.canManageInvoices && !ws.canManageAllInvoices) {
+      throw WorkspaceValidationException(
+        'Your workspace role (${ws.displayRole}) does not have permission to create invoices.',
+      );
     }
 
     // 1. Check allowances:
@@ -919,7 +1061,6 @@ class SupabaseService {
     final invoiceId = const Uuid().v4();
 
     // Ensure every item has a stable UUID matching `invoice_item_costs.item_id`
-    final ws = await WorkspaceService.getActiveWorkspace().catchError((_) => null);
     final canSaveCosts = ws == null || ws.canViewCostsAndProfit;
     final normalizedItems = items
         .map((i) => InvoiceItem(
@@ -930,6 +1071,8 @@ class SupabaseService {
               costPrice: canSaveCosts && (i.costPrice ?? 0) > 0 ? i.costPrice : null,
             ))
         .toList();
+
+    final creatorSnapshot = _resolveCreatorNameSnapshot(user);
 
     final invoice = Invoice(
       id: invoiceId,
@@ -956,6 +1099,8 @@ class SupabaseService {
       businessLogoUrl: profile.logoUrl,
       notes: notes,
       userId: user.id,
+      createdBy: user.id,
+      createdByNameSnapshot: creatorSnapshot,
       businessProfileId: profile.activeBusinessProfileId,
     );
 
@@ -963,11 +1108,21 @@ class SupabaseService {
     // Strip private unit costs from the public `invoices.items` JSON column (matches Web security)
     map['items'] = normalizedItems.map((i) => i.toPublicMap()).toList();
     map['created_by'] = user.id;
+    map['created_by_name_snapshot'] = creatorSnapshot;
     if (quotationId != null) {
       map['quotation_id'] = quotationId;
     }
 
-    await client.from('invoices').insert(map);
+    try {
+      await client.from('invoices').insert(map);
+    } catch (e) {
+      if (_isMissingColumnError(e, 'created_by_name_snapshot')) {
+        map.remove('created_by_name_snapshot');
+        await client.from('invoices').insert(map);
+      } else {
+        rethrow;
+      }
+    }
 
     // Save private unit costs to privileged `invoice_item_costs` table (visible on both Web & Mobile)
     if (canSaveCosts && normalizedItems.any((i) => (i.costPrice ?? 0) > 0)) {
@@ -1032,7 +1187,42 @@ class SupabaseService {
     String newStatus, {
     double? totalAmount,
   }) async {
-    final normalized = newStatus.toLowerCase();
+    final user = currentUser;
+    if (user == null) throw Exception('User not authenticated');
+
+    final normalized = newStatus.trim().toLowerCase();
+    final ws = await _getActiveWorkspaceForGuard();
+    if (ws != null) {
+      Map<String, dynamic>? existing;
+      try {
+        existing = await client
+            .from('invoices')
+            .select('created_by, user_id, status')
+            .eq('id', invoiceId)
+            .maybeSingle();
+      } catch (_) {}
+      final existingStatus = (existing?['status']?.toString() ?? '').trim().toLowerCase();
+      final creatorId = (existing?['created_by'] ?? existing?['user_id'])?.toString();
+      final isReopen = normalized == 'pending' &&
+          (existingStatus == 'paid' ||
+              existingStatus == 'partial' ||
+              existingStatus == 'cancelled' ||
+              existingStatus == 'written_off');
+      final isPaymentTransition = normalized == 'paid' || normalized == 'partial' || isReopen;
+
+      if (isPaymentTransition) {
+        if (!ws.canRecordPayments) {
+          throw WorkspaceValidationException(
+            'Your workspace role (${ws.displayRole}) does not have permission to record payments or reopen invoice payment status.',
+          );
+        }
+      } else if (!ws.canEditInvoice(creatorId, user.id)) {
+        throw WorkspaceValidationException(
+          'Your workspace role (${ws.displayRole}) does not have permission to update this invoice.',
+        );
+      }
+    }
+
     final isPaid = normalized == 'paid';
     final isClosedUnpaid = normalized == 'cancelled' || normalized == 'written_off';
     final payload = <String, dynamic>{
@@ -1084,6 +1274,8 @@ class SupabaseService {
         notes: old.notes,
         editCount: old.editCount,
         userId: old.userId,
+        createdBy: old.createdBy,
+        createdByNameSnapshot: old.createdByNameSnapshot,
         businessProfileId: old.businessProfileId,
       );
       await LocalCacheService.saveInvoices(cachedInvs);
@@ -1093,6 +1285,27 @@ class SupabaseService {
   }
 
   static Future<void> extendInvoiceDueDate(String invoiceId, DateTime newDueDate) async {
+    final user = currentUser;
+    if (user == null) throw Exception('User not authenticated');
+
+    final ws = await _getActiveWorkspaceForGuard();
+    if (ws != null) {
+      Map<String, dynamic>? existing;
+      try {
+        existing = await client
+            .from('invoices')
+            .select('created_by, user_id')
+            .eq('id', invoiceId)
+            .maybeSingle();
+      } catch (_) {}
+      final creatorId = (existing?['created_by'] ?? existing?['user_id'])?.toString();
+      if (!ws.canEditInvoice(creatorId, user.id)) {
+        throw WorkspaceValidationException(
+          'Your workspace role (${ws.displayRole}) does not have permission to edit this invoice.',
+        );
+      }
+    }
+
     final dateStr = newDueDate.toIso8601String().split('T').first;
     await client.from('invoices').update({
       'due_date': dateStr,
@@ -1129,6 +1342,8 @@ class SupabaseService {
         notes: old.notes,
         editCount: old.editCount,
         userId: old.userId,
+        createdBy: old.createdBy,
+        createdByNameSnapshot: old.createdByNameSnapshot,
         businessProfileId: old.businessProfileId,
       );
       await LocalCacheService.saveInvoices(cachedInvs);
@@ -1148,11 +1363,42 @@ class SupabaseService {
     DateTime? dueDate,
     String? notes,
   }) async {
+    final user = currentUser;
+    if (user == null) throw Exception('User not authenticated');
+
     final subTotal = items.fold(0.0, (acc, item) => acc + item.total);
     final vatAmount = vatEnabled ? (subTotal * AppConstants.vatRate) : 0.0;
     final totalAmount = subTotal + vatAmount;
 
-    final ws = await WorkspaceService.getActiveWorkspace().catchError((_) => null);
+    final ws = await _getActiveWorkspaceForGuard();
+    Map<String, dynamic>? existingRow;
+    try {
+      existingRow = await client
+          .from('invoices')
+          .select('created_by, user_id, amount_paid, status')
+          .eq('id', invoiceId)
+          .maybeSingle();
+    } catch (_) {}
+
+    if (ws != null) {
+      final creatorId = (existingRow?['created_by'] ?? existingRow?['user_id'])?.toString();
+      if (!ws.canEditInvoice(creatorId, user.id)) {
+        throw WorkspaceValidationException(
+          'Your workspace role (${ws.displayRole}) does not have permission to edit this invoice.',
+        );
+      }
+    }
+
+    // Preserve existing amount_paid when recomputing balance_due!
+    final existingPaid = (existingRow?['amount_paid'] is num)
+        ? (existingRow!['amount_paid'] as num).toDouble()
+        : 0.0;
+    final existingStatus = (existingRow?['status']?.toString() ?? '').trim().toLowerCase();
+    final isClosedUnpaid = existingStatus == 'cancelled' || existingStatus == 'written_off';
+    final computedBalanceDue = isClosedUnpaid
+        ? 0.0
+        : ((totalAmount - existingPaid) > 0 ? (totalAmount - existingPaid) : 0.0);
+
     final canSaveCosts = ws == null || ws.canViewCostsAndProfit;
     final normalizedItems = items
         .map((i) => InvoiceItem(
@@ -1175,7 +1421,8 @@ class SupabaseService {
       'vat_enabled': vatEnabled,
       'vat_amount': vatAmount,
       'total': totalAmount,
-      'balance_due': totalAmount,
+      'amount_paid': existingPaid,
+      'balance_due': computedBalanceDue,
       'currency': currency,
       if (dueDate != null) 'due_date': dueDate.toIso8601String().split('T').first,
       'notes': notes,
@@ -1216,6 +1463,27 @@ class SupabaseService {
   }
 
   static Future<void> deleteInvoice(String invoiceId) async {
+    final user = currentUser;
+    if (user == null) throw Exception('User not authenticated');
+
+    final ws = await _getActiveWorkspaceForGuard();
+    if (ws != null) {
+      Map<String, dynamic>? existing;
+      try {
+        existing = await client
+            .from('invoices')
+            .select('created_by, user_id')
+            .eq('id', invoiceId)
+            .maybeSingle();
+      } catch (_) {}
+      final creatorId = (existing?['created_by'] ?? existing?['user_id'])?.toString();
+      if (!ws.canEditInvoice(creatorId, user.id)) {
+        throw WorkspaceValidationException(
+          'Your workspace role (${ws.displayRole}) does not have permission to delete this invoice.',
+        );
+      }
+    }
+
     await client
         .from('invoices')
         .update({'deleted_at': DateTime.now().toIso8601String()})
@@ -1273,11 +1541,30 @@ class SupabaseService {
     }
   }
 
-  static Future<List<Quotation>> getQuotations({bool forceRefresh = false}) async {
+  static Future<List<Quotation>> getQuotations({
+    bool forceRefresh = false,
+    OversightScope? oversightScope,
+  }) async {
+    final bool isScopedRequest =
+        oversightScope != null && !oversightScope.isConsolidated;
     final user = currentUser;
-    if (user == null) return LocalCacheService.getCachedQuotations();
+    if (user == null) {
+      return isScopedRequest
+          ? const <Quotation>[]
+          : LocalCacheService.getCachedQuotations();
+    }
 
     _ensureMemoryCacheOwner(user.id);
+    if (isScopedRequest) {
+      final epoch = WorkspaceService.cacheEpoch;
+      return _fetchQuotationsFromNetwork(
+        user,
+        forceRefresh: forceRefresh,
+        epoch: epoch,
+        oversightScope: oversightScope,
+      );
+    }
+
     if (!forceRefresh && _memQuotations != null && _isFresh(_memQuotationsAt)) {
       return _memQuotations!;
     }
@@ -1285,11 +1572,16 @@ class SupabaseService {
       return _inFlightQuotations!;
     }
 
-    final future = _fetchQuotationsFromNetwork(user, forceRefresh: forceRefresh);
+    final epoch = WorkspaceService.cacheEpoch;
+    final future = _fetchQuotationsFromNetwork(
+      user,
+      forceRefresh: forceRefresh,
+      epoch: epoch,
+    );
     _inFlightQuotations = future;
     try {
       final result = await future;
-      if (currentUser?.id == user.id) {
+      if (epoch == WorkspaceService.cacheEpoch && currentUser?.id == user.id) {
         _memQuotations = result;
         _memQuotationsAt = DateTime.now();
       }
@@ -1304,9 +1596,31 @@ class SupabaseService {
   static Future<List<Quotation>> _fetchQuotationsFromNetwork(
     User user, {
     bool forceRefresh = false,
+    required int epoch,
+    OversightScope? oversightScope,
   }) async {
+    final bool isScopedRequest =
+        oversightScope != null && !oversightScope.isConsolidated;
     try {
       final ws = await WorkspaceService.getActiveWorkspace(forceRefresh: forceRefresh);
+
+      if (ws != null && ws.id.isNotEmpty && !ws.canViewQuotations && !ws.canViewAllQuotations) {
+        if (!isScopedRequest &&
+            epoch == WorkspaceService.cacheEpoch &&
+            currentUser?.id == user.id) {
+          await LocalCacheService.saveQuotations(const []);
+        }
+        return const <Quotation>[];
+      }
+
+      final bool applyOwnerOversight = ws != null &&
+          ws.id.isNotEmpty &&
+          ws.isOwner &&
+          isScopedRequest &&
+          oversightScope.appliesToWorkspace(ws.id);
+      final String ownerUid = (ws?.ownerUserId != null && ws!.ownerUserId!.trim().isNotEmpty)
+          ? ws.ownerUserId!.trim()
+          : user.id;
 
       Future<dynamic> runQuery(String columns) {
         var query = client
@@ -1315,14 +1629,20 @@ class SupabaseService {
             .isFilter('deleted_at', null);
 
         if (ws != null && ws.id.isNotEmpty) {
-          if (ws.isOwner) {
-            // Match Web: include workspace quotations OR owner-created quotations
-            query = query.or('business_profile_id.eq.${ws.id},user_id.eq.${user.id}');
-          } else {
-            query = query.eq('business_profile_id', ws.id);
-            if (!ws.canViewAllQuotations) {
-              query = query.or('user_id.eq.${user.id},created_by.eq.${user.id}');
+          query = query.eq('business_profile_id', ws.id);
+          if (applyOwnerOversight) {
+            if (oversightScope.isMember) {
+              final targetId = oversightScope.memberId!.trim();
+              query = query.or(
+                'created_by.eq.$targetId,and(created_by.is.null,user_id.eq.$targetId)',
+              );
+            } else {
+              query = query.or(
+                'created_by.eq.$ownerUid,and(created_by.is.null,user_id.eq.$ownerUid)',
+              );
             }
+          } else if (!ws.canViewAllQuotations) {
+            query = query.eq('created_by', user.id);
           }
         } else {
           query = query.eq('user_id', user.id);
@@ -1340,14 +1660,52 @@ class SupabaseService {
         res = await runQuery('*');
       }
 
-      final quotes = (res as List)
-          .whereType<Map>()
-          .map((row) => Quotation.fromMap(Map<String, dynamic>.from(row)))
-          .toList();
-      LocalCacheService.saveQuotations(quotes);
+      final canViewCosts = ws == null || ws.canViewCostsAndProfit;
+      var quotes = (res as List).whereType<Map>().map((rawRow) {
+        final row = Map<String, dynamic>.from(rawRow);
+        if (!canViewCosts && row['items'] is List) {
+          row['items'] = sanitizeQuotationItemsForRole(
+            row['items'] as List,
+            canViewCostsAndProfit: false,
+          );
+        }
+        return Quotation.fromMap(row);
+      }).toList();
+
+      if (applyOwnerOversight) {
+        quotes = quotes
+            .where((q) => matchesOversightScope(
+                  scope: oversightScope,
+                  ownerUserId: ownerUid,
+                  createdBy: q.createdBy,
+                  recordUserId: q.userId,
+                ))
+            .toList();
+      }
+
+      if (!canViewCosts) {
+        stripPrivateCostsFromQuotations(quotes);
+      }
+      if (!applyOwnerOversight &&
+          !isScopedRequest &&
+          epoch == WorkspaceService.cacheEpoch &&
+          currentUser?.id == user.id) {
+        await LocalCacheService.saveQuotations(quotes);
+      }
       return quotes;
     } catch (e) {
-      return LocalCacheService.getCachedQuotations();
+      final cached = LocalCacheService.getCachedQuotations();
+      if (isScopedRequest) {
+        return cached
+            .where((q) => matchesOversightScope(
+                  scope: oversightScope,
+                  ownerUserId: user.id,
+                  createdBy: q.createdBy,
+                  recordUserId: q.userId,
+                ))
+            .toList();
+      }
+      return cached;
     }
   }
 
@@ -1365,13 +1723,32 @@ class SupabaseService {
     final user = currentUser;
     if (user == null) throw Exception('User not authenticated');
 
+    final ws = await _getActiveWorkspaceForGuard();
+    if (ws != null && !ws.canManageQuotations && !ws.canManageAllQuotations) {
+      throw WorkspaceValidationException(
+        'Your workspace role (${ws.displayRole}) does not have permission to create quotations.',
+      );
+    }
+
     final profile = await getUserProfile();
-    final subTotal = items.fold<double>(0.0, (acc, item) => acc + item.total);
+    final canSaveCosts = ws == null || ws.canViewCostsAndProfit;
+    final sanitizedItems = items
+        .map((i) => InvoiceItem(
+              id: i.id,
+              description: i.description,
+              quantity: i.quantity,
+              unitPrice: i.unitPrice,
+              costPrice: canSaveCosts && (i.costPrice ?? 0) > 0 ? i.costPrice : null,
+            ))
+        .toList();
+
+    final subTotal = sanitizedItems.fold<double>(0.0, (acc, item) => acc + item.total);
     final vatAmount = vatEnabled ? (subTotal * 0.075) : 0.0;
     final totalAmount = subTotal + vatAmount;
 
     final quotationNumber = await getNextQuotationNumber(profile?.activeBusinessProfileId);
     final id = const Uuid().v4();
+    final creatorSnapshot = _resolveCreatorNameSnapshot(user);
 
     final quotation = Quotation(
       id: id,
@@ -1380,7 +1757,7 @@ class SupabaseService {
       customerId: customerId,
       customerPhone: customerPhone,
       customerAddress: customerAddress,
-      items: items,
+      items: sanitizedItems,
       subTotal: subTotal,
       vatEnabled: vatEnabled,
       vatAmount: vatAmount,
@@ -1391,12 +1768,28 @@ class SupabaseService {
       status: 'sent',
       createdAt: DateTime.now(),
       userId: user.id,
+      createdBy: user.id,
+      createdByNameSnapshot: creatorSnapshot,
       businessProfileId: profile?.activeBusinessProfileId,
     );
 
     final qMap = quotation.toMap();
+    qMap['items'] = sanitizedItems
+        .map((item) => canSaveCosts ? item.toMap() : item.toPublicMap())
+        .toList();
     qMap['created_by'] = user.id;
-    await client.from('quotations').insert(qMap);
+    qMap['created_by_name_snapshot'] = creatorSnapshot;
+
+    try {
+      await client.from('quotations').insert(qMap);
+    } catch (e) {
+      if (_isMissingColumnError(e, 'created_by_name_snapshot')) {
+        qMap.remove('created_by_name_snapshot');
+        await client.from('quotations').insert(qMap);
+      } else {
+        rethrow;
+      }
+    }
 
     // Save to local cache immediately
     final cachedQuotes = LocalCacheService.getCachedQuotations();
@@ -1425,6 +1818,14 @@ class SupabaseService {
   static Future<Invoice> convertQuotationToInvoice(Quotation quotation) async {
     final user = currentUser;
     if (user == null) throw Exception('User not authenticated');
+
+    final ws = await _getActiveWorkspaceForGuard();
+    if (ws != null && !ws.canManageInvoices && !ws.canManageAllInvoices) {
+      throw WorkspaceValidationException(
+        'Your workspace role (${ws.displayRole}) does not have permission to convert quotations to invoices.',
+      );
+    }
+
     final profile = await getUserProfile();
 
     // 1. Create the new invoice
@@ -1466,7 +1867,39 @@ class SupabaseService {
     DateTime? validUntil,
     String? notes,
   }) async {
-    final subTotal = items.fold(0.0, (acc, item) => acc + item.total);
+    final user = currentUser;
+    if (user == null) throw Exception('User not authenticated');
+
+    final ws = await _getActiveWorkspaceForGuard();
+    if (ws != null) {
+      Map<String, dynamic>? existing;
+      try {
+        existing = await client
+            .from('quotations')
+            .select('created_by, user_id')
+            .eq('id', quotationId)
+            .maybeSingle();
+      } catch (_) {}
+      final creatorId = (existing?['created_by'] ?? existing?['user_id'])?.toString();
+      if (!ws.canEditQuotation(creatorId, user.id)) {
+        throw WorkspaceValidationException(
+          'Your workspace role (${ws.displayRole}) does not have permission to edit this quotation.',
+        );
+      }
+    }
+
+    final canSaveCosts = ws == null || ws.canViewCostsAndProfit;
+    final sanitizedItems = items
+        .map((i) => InvoiceItem(
+              id: i.id,
+              description: i.description,
+              quantity: i.quantity,
+              unitPrice: i.unitPrice,
+              costPrice: canSaveCosts && (i.costPrice ?? 0) > 0 ? i.costPrice : null,
+            ))
+        .toList();
+
+    final subTotal = sanitizedItems.fold(0.0, (acc, item) => acc + item.total);
     final vatAmount = vatEnabled ? (subTotal * AppConstants.vatRate) : 0.0;
     final totalAmount = subTotal + vatAmount;
 
@@ -1475,7 +1908,9 @@ class SupabaseService {
       'customer_id': ?customerId,
       'customer_phone': customerPhone,
       'customer_address': customerAddress,
-      'items': items.map((i) => i.toMap()).toList(),
+      'items': sanitizedItems
+          .map((i) => canSaveCosts ? i.toMap() : i.toPublicMap())
+          .toList(),
       'sub_total': subTotal,
       'vat_enabled': vatEnabled,
       'vat_amount': vatAmount,
@@ -1488,6 +1923,9 @@ class SupabaseService {
 
     final updated = await client.from('quotations').update(updateData).eq('id', quotationId).select().single();
     final updatedQuotation = Quotation.fromMap(updated);
+    if (!canSaveCosts) {
+      stripPrivateCostsFromQuotations([updatedQuotation]);
+    }
 
     // Update local cache
     final cachedQuotes = LocalCacheService.getCachedQuotations();
@@ -1504,6 +1942,27 @@ class SupabaseService {
   }
 
   static Future<void> updateQuotationStatus(String quotationId, String newStatus) async {
+    final user = currentUser;
+    if (user == null) throw Exception('User not authenticated');
+
+    final ws = await _getActiveWorkspaceForGuard();
+    if (ws != null) {
+      Map<String, dynamic>? existing;
+      try {
+        existing = await client
+            .from('quotations')
+            .select('created_by, user_id')
+            .eq('id', quotationId)
+            .maybeSingle();
+      } catch (_) {}
+      final creatorId = (existing?['created_by'] ?? existing?['user_id'])?.toString();
+      if (!ws.canEditQuotation(creatorId, user.id)) {
+        throw WorkspaceValidationException(
+          'Your workspace role (${ws.displayRole}) does not have permission to update this quotation.',
+        );
+      }
+    }
+
     final normalized = newStatus.toLowerCase();
     await client.from('quotations').update({
       'status': normalized,
@@ -1533,6 +1992,8 @@ class SupabaseService {
         convertedInvoiceId: old.convertedInvoiceId,
         createdAt: old.createdAt,
         userId: old.userId,
+        createdBy: old.createdBy,
+        createdByNameSnapshot: old.createdByNameSnapshot,
         businessProfileId: old.businessProfileId,
       );
       await LocalCacheService.saveQuotations(cached);
@@ -1541,6 +2002,27 @@ class SupabaseService {
   }
 
   static Future<void> deleteQuotation(String quotationId) async {
+    final user = currentUser;
+    if (user == null) throw Exception('User not authenticated');
+
+    final ws = await _getActiveWorkspaceForGuard();
+    if (ws != null) {
+      Map<String, dynamic>? existing;
+      try {
+        existing = await client
+            .from('quotations')
+            .select('created_by, user_id')
+            .eq('id', quotationId)
+            .maybeSingle();
+      } catch (_) {}
+      final creatorId = (existing?['created_by'] ?? existing?['user_id'])?.toString();
+      if (!ws.canEditQuotation(creatorId, user.id)) {
+        throw WorkspaceValidationException(
+          'Your workspace role (${ws.displayRole}) does not have permission to delete this quotation.',
+        );
+      }
+    }
+
     await client
         .from('quotations')
         .update({'deleted_at': DateTime.now().toIso8601String()})
@@ -1568,11 +2050,16 @@ class SupabaseService {
       return _inFlightCustomers!;
     }
 
-    final future = _fetchCustomersFromNetwork(user, forceRefresh: forceRefresh);
+    final epoch = WorkspaceService.cacheEpoch;
+    final future = _fetchCustomersFromNetwork(
+      user,
+      forceRefresh: forceRefresh,
+      epoch: epoch,
+    );
     _inFlightCustomers = future;
     try {
       final result = await future;
-      if (currentUser?.id == user.id) {
+      if (epoch == WorkspaceService.cacheEpoch && currentUser?.id == user.id) {
         _memCustomers = result;
         _memCustomersAt = DateTime.now();
       }
@@ -1587,6 +2074,7 @@ class SupabaseService {
   static Future<List<Customer>> _fetchCustomersFromNetwork(
     User user, {
     bool forceRefresh = false,
+    required int epoch,
   }) async {
     try {
       final ws = await WorkspaceService.getActiveWorkspace(forceRefresh: forceRefresh);
@@ -1598,10 +2086,9 @@ class SupabaseService {
             .isFilter('deleted_at', null);
 
         if (ws != null && ws.id.isNotEmpty) {
-          if (ws.isOwner) {
-            query = query.or('business_profile_id.eq.${ws.id},user_id.eq.${user.id}');
-          } else {
-            query = query.eq('business_profile_id', ws.id);
+          query = query.eq('business_profile_id', ws.id);
+          if (!ws.canViewAllCustomers) {
+            query = query.eq('created_by', user.id);
           }
         } else {
           query = query.eq('user_id', user.id);
@@ -1623,7 +2110,9 @@ class SupabaseService {
           .whereType<Map>()
           .map((row) => Customer.fromMap(Map<String, dynamic>.from(row)))
           .toList();
-      LocalCacheService.saveCustomers(custs);
+      if (epoch == WorkspaceService.cacheEpoch && currentUser?.id == user.id) {
+        await LocalCacheService.saveCustomers(custs);
+      }
       return custs;
     } catch (e) {
       return LocalCacheService.getCachedCustomers();
@@ -1641,6 +2130,13 @@ class SupabaseService {
     final user = currentUser;
     if (user == null) throw Exception('User not authenticated');
 
+    final ws = await _getActiveWorkspaceForGuard();
+    if (ws != null && !ws.canManageCustomers && !ws.canManageAllCustomers) {
+      throw WorkspaceValidationException(
+        'Your workspace role (${ws.displayRole}) does not have permission to add clients.',
+      );
+    }
+
     final profile = await getUserProfile();
     final id = const Uuid().v4();
 
@@ -1648,6 +2144,7 @@ class SupabaseService {
       id: id,
       businessProfileId: profile?.activeBusinessProfileId,
       userId: user.id,
+      createdBy: user.id,
       name: name,
       phone: phone,
       email: email,
@@ -1657,7 +2154,19 @@ class SupabaseService {
       createdAt: DateTime.now(),
     );
 
-    await client.from('customers').insert(customer.toMap());
+    final payload = customer.toMap();
+    payload['created_by'] = user.id;
+    try {
+      await client.from('customers').insert(payload);
+    } catch (e) {
+      if (_isMissingColumnError(e, 'created_by')) {
+        payload.remove('created_by');
+        await client.from('customers').insert(payload);
+      } else {
+        rethrow;
+      }
+    }
+
     _invalidateCustomersCache();
     WorkspaceService.logWorkspaceActivity(
       businessProfileId: profile?.activeBusinessProfileId,
@@ -1673,6 +2182,27 @@ class SupabaseService {
   }
 
   static Future<void> updateCustomer(Customer customer) async {
+    final user = currentUser;
+    if (user == null) throw Exception('User not authenticated');
+
+    final ws = await _getActiveWorkspaceForGuard();
+    if (ws != null) {
+      Map<String, dynamic>? existing;
+      try {
+        existing = await client
+            .from('customers')
+            .select('created_by, user_id')
+            .eq('id', customer.id)
+            .maybeSingle();
+      } catch (_) {}
+      final creatorId = (existing?['created_by'] ?? existing?['user_id'] ?? customer.createdBy ?? customer.userId)?.toString();
+      if (!ws.canEditCustomer(creatorId, user.id)) {
+        throw WorkspaceValidationException(
+          'Your workspace role (${ws.displayRole}) does not have permission to edit this client.',
+        );
+      }
+    }
+
     await client.from('customers').update({
       'name': customer.name,
       'phone': customer.phone,
@@ -1686,6 +2216,27 @@ class SupabaseService {
   }
 
   static Future<void> deleteCustomer(String customerId) async {
+    final user = currentUser;
+    if (user == null) throw Exception('User not authenticated');
+
+    final ws = await _getActiveWorkspaceForGuard();
+    if (ws != null) {
+      Map<String, dynamic>? existing;
+      try {
+        existing = await client
+            .from('customers')
+            .select('created_by, user_id')
+            .eq('id', customerId)
+            .maybeSingle();
+      } catch (_) {}
+      final creatorId = (existing?['created_by'] ?? existing?['user_id'])?.toString();
+      if (!ws.canEditCustomer(creatorId, user.id)) {
+        throw WorkspaceValidationException(
+          'Your workspace role (${ws.displayRole}) does not have permission to delete this client.',
+        );
+      }
+    }
+
     await client
         .from('customers')
         .update({'deleted_at': DateTime.now().toIso8601String()})
@@ -1700,11 +2251,30 @@ class SupabaseService {
   // EXPENSES CRUD
   // -------------------------------------------------------------
 
-  static Future<List<Expense>> getExpenses({bool forceRefresh = false}) async {
+  static Future<List<Expense>> getExpenses({
+    bool forceRefresh = false,
+    OversightScope? oversightScope,
+  }) async {
+    final bool isScopedRequest =
+        oversightScope != null && !oversightScope.isConsolidated;
     final user = currentUser;
-    if (user == null) return LocalCacheService.getCachedExpenses();
+    if (user == null) {
+      return isScopedRequest
+          ? const <Expense>[]
+          : LocalCacheService.getCachedExpenses();
+    }
 
     _ensureMemoryCacheOwner(user.id);
+    if (isScopedRequest) {
+      final epoch = WorkspaceService.cacheEpoch;
+      return _fetchExpensesFromNetwork(
+        user,
+        forceRefresh: forceRefresh,
+        epoch: epoch,
+        oversightScope: oversightScope,
+      );
+    }
+
     if (!forceRefresh && _memExpenses != null && _isFresh(_memExpensesAt)) {
       return _memExpenses!;
     }
@@ -1712,11 +2282,16 @@ class SupabaseService {
       return _inFlightExpenses!;
     }
 
-    final future = _fetchExpensesFromNetwork(user, forceRefresh: forceRefresh);
+    final epoch = WorkspaceService.cacheEpoch;
+    final future = _fetchExpensesFromNetwork(
+      user,
+      forceRefresh: forceRefresh,
+      epoch: epoch,
+    );
     _inFlightExpenses = future;
     try {
       final result = await future;
-      if (currentUser?.id == user.id) {
+      if (epoch == WorkspaceService.cacheEpoch && currentUser?.id == user.id) {
         _memExpenses = result;
         _memExpensesAt = DateTime.now();
       }
@@ -1731,9 +2306,31 @@ class SupabaseService {
   static Future<List<Expense>> _fetchExpensesFromNetwork(
     User user, {
     bool forceRefresh = false,
+    required int epoch,
+    OversightScope? oversightScope,
   }) async {
+    final bool isScopedRequest =
+        oversightScope != null && !oversightScope.isConsolidated;
     try {
       final ws = await WorkspaceService.getActiveWorkspace(forceRefresh: forceRefresh);
+
+      if (ws != null && ws.id.isNotEmpty && !ws.canViewExpenses && !ws.canViewAllExpenses) {
+        if (!isScopedRequest &&
+            epoch == WorkspaceService.cacheEpoch &&
+            currentUser?.id == user.id) {
+          await LocalCacheService.saveExpenses(const []);
+        }
+        return const <Expense>[];
+      }
+
+      final bool applyOwnerOversight = ws != null &&
+          ws.id.isNotEmpty &&
+          ws.isOwner &&
+          isScopedRequest &&
+          oversightScope.appliesToWorkspace(ws.id);
+      final String ownerUid = (ws?.ownerUserId != null && ws!.ownerUserId!.trim().isNotEmpty)
+          ? ws.ownerUserId!.trim()
+          : user.id;
 
       Future<dynamic> runQuery(String columns) {
         var query = client
@@ -1742,10 +2339,15 @@ class SupabaseService {
             .isFilter('deleted_at', null);
 
         if (ws != null && ws.id.isNotEmpty) {
-          if (ws.isOwner) {
-            query = query.or('business_profile_id.eq.${ws.id},created_by.eq.${user.id}');
-          } else {
-            query = query.eq('business_profile_id', ws.id);
+          query = query.eq('business_profile_id', ws.id);
+          if (applyOwnerOversight) {
+            if (oversightScope.isMember) {
+              query = query.eq('created_by', oversightScope.memberId!.trim());
+            } else {
+              query = query.eq('created_by', ownerUid);
+            }
+          } else if (!ws.canViewAllExpenses) {
+            query = query.eq('created_by', user.id);
           }
         } else {
           query = query.eq('created_by', user.id);
@@ -1763,14 +2365,40 @@ class SupabaseService {
         res = await runQuery('*');
       }
 
-      final exps = (res as List)
+      var exps = (res as List)
           .whereType<Map>()
           .map((row) => Expense.fromMap(Map<String, dynamic>.from(row)))
           .toList();
-      LocalCacheService.saveExpenses(exps);
+      if (applyOwnerOversight) {
+        exps = exps
+            .where((exp) => matchesOversightScope(
+                  scope: oversightScope,
+                  ownerUserId: ownerUid,
+                  createdBy: exp.createdBy,
+                  recordUserId: null,
+                ))
+            .toList();
+      }
+      if (!applyOwnerOversight &&
+          !isScopedRequest &&
+          epoch == WorkspaceService.cacheEpoch &&
+          currentUser?.id == user.id) {
+        await LocalCacheService.saveExpenses(exps);
+      }
       return exps;
     } catch (e) {
-      return LocalCacheService.getCachedExpenses();
+      final cached = LocalCacheService.getCachedExpenses();
+      if (isScopedRequest) {
+        return cached
+            .where((exp) => matchesOversightScope(
+                  scope: oversightScope,
+                  ownerUserId: user.id,
+                  createdBy: exp.createdBy,
+                  recordUserId: null,
+                ))
+            .toList();
+      }
+      return cached;
     }
   }
 
@@ -1785,12 +2413,20 @@ class SupabaseService {
     final user = currentUser;
     if (user == null) throw Exception('User not authenticated');
 
+    final ws = await _getActiveWorkspaceForGuard();
+    if (ws != null && !ws.canManageExpenses && !ws.canManageAllExpenses) {
+      throw WorkspaceValidationException(
+        'Your workspace role (${ws.displayRole}) does not have permission to record expenses.',
+      );
+    }
+
     final profile = await getUserProfile();
     final id = const Uuid().v4();
 
     final expense = Expense(
       id: id,
       businessProfileId: profile?.activeBusinessProfileId,
+      createdBy: user.id,
       category: category,
       description: description,
       amount: amount,
@@ -1820,6 +2456,27 @@ class SupabaseService {
   }
 
   static Future<void> deleteExpense(String expenseId) async {
+    final user = currentUser;
+    if (user == null) throw Exception('User not authenticated');
+
+    final ws = await _getActiveWorkspaceForGuard();
+    if (ws != null) {
+      Map<String, dynamic>? existing;
+      try {
+        existing = await client
+            .from('expenses')
+            .select('created_by')
+            .eq('id', expenseId)
+            .maybeSingle();
+      } catch (_) {}
+      final creatorId = existing?['created_by']?.toString();
+      if (!ws.canEditExpense(creatorId, user.id)) {
+        throw WorkspaceValidationException(
+          'Your workspace role (${ws.displayRole}) does not have permission to delete this expense.',
+        );
+      }
+    }
+
     await client
         .from('expenses')
         .update({'deleted_at': DateTime.now().toIso8601String()})
@@ -1846,11 +2503,16 @@ class SupabaseService {
       return _inFlightReceipts!;
     }
 
-    final future = _fetchReceiptsFromNetwork(user, forceRefresh: forceRefresh);
+    final epoch = WorkspaceService.cacheEpoch;
+    final future = _fetchReceiptsFromNetwork(
+      user,
+      forceRefresh: forceRefresh,
+      epoch: epoch,
+    );
     _inFlightReceipts = future;
     try {
       final result = await future;
-      if (currentUser?.id == user.id) {
+      if (epoch == WorkspaceService.cacheEpoch && currentUser?.id == user.id) {
         _memReceipts = result;
         _memReceiptsAt = DateTime.now();
       }
@@ -1865,6 +2527,7 @@ class SupabaseService {
   static Future<List<Receipt>> _fetchReceiptsFromNetwork(
     User user, {
     bool forceRefresh = false,
+    required int epoch,
   }) async {
     try {
       final results = await Future.wait<dynamic>([
@@ -1873,6 +2536,14 @@ class SupabaseService {
       ]);
       final ws = results[0] as WorkspaceSummary?;
       final invoices = results[1] as List<Invoice>;
+
+      if (ws != null && ws.id.isNotEmpty && !ws.canViewInvoices && !ws.canViewAllInvoices) {
+        if (epoch == WorkspaceService.cacheEpoch && currentUser?.id == user.id) {
+          await LocalCacheService.saveReceipts(const []);
+        }
+        return const <Receipt>[];
+      }
+
       final invoiceById = <String, Invoice>{
         for (final inv in invoices) inv.id: inv,
       };
@@ -1886,11 +2557,7 @@ class SupabaseService {
               .eq('status', 'valid');
 
           if (ws != null && ws.id.isNotEmpty) {
-            if (ws.isOwner) {
-              query = query.or('business_profile_id.eq.${ws.id},issued_by.eq.${user.id}');
-            } else {
-              query = query.eq('business_profile_id', ws.id);
-            }
+            query = query.eq('business_profile_id', ws.id);
           } else {
             query = query.eq('issued_by', user.id);
           }
@@ -1937,9 +2604,7 @@ class SupabaseService {
       // paid multi-currency invoice (NGN, USD, GBP, EUR, etc.) is accessible as a receipt.
       for (final inv in invoices) {
         if (!inv.isPaid || coveredInvoiceIds.contains(inv.id)) continue;
-        final year = inv.createdAt.year;
-        final digits = inv.invoiceNumber.replaceAll(RegExp(r'[^0-9]'), '');
-        final recNum = 'REC-$year-${digits.padLeft(4, '0')}';
+        final recNum = formatReceiptNumber(inv.invoiceNumber, year: inv.createdAt.year);
         receipts.add(
           Receipt(
             id: 'inv-rec-${inv.id}',
@@ -1966,7 +2631,9 @@ class SupabaseService {
       }
 
       receipts.sort((a, b) => b.paymentDate.compareTo(a.paymentDate));
-      LocalCacheService.saveReceipts(receipts);
+      if (epoch == WorkspaceService.cacheEpoch && currentUser?.id == user.id) {
+        await LocalCacheService.saveReceipts(receipts);
+      }
       return receipts;
     } catch (_) {
       return LocalCacheService.getCachedReceipts();
@@ -1995,7 +2662,17 @@ class SupabaseService {
   }) async {
     final user = currentUser;
     if (user == null) throw Exception('User not authenticated');
+
+    final ws = await _getActiveWorkspaceForGuard();
+    if (ws != null && !ws.canRecordPayments) {
+      throw WorkspaceValidationException(
+        'Your workspace role (${ws.displayRole}) does not have permission to record payments or issue receipts.',
+      );
+    }
+
     final profile = await getUserProfile();
+    final effectiveBizId =
+        invoice.businessProfileId ?? ws?.id ?? profile?.activeBusinessProfileId;
 
     // 1. Mark invoice as paid
     await client.from('invoices').update({
@@ -2005,10 +2682,11 @@ class SupabaseService {
       'updated_at': DateTime.now().toIso8601String(),
     }).eq('id', invoice.id);
 
-    // 2. Compute receipt number
-    final year = DateTime.now().year;
-    final cleanInv = invoice.invoiceNumber.replaceAll(RegExp(r'[^0-9]'), '');
-    final receiptNumber = 'REC-$year-${cleanInv.padLeft(4, '0')}';
+    // 2. Compute clean receipt number (never duplicates year prefix)
+    final receiptNumber = formatReceiptNumber(
+      invoice.invoiceNumber,
+      year: DateTime.now().year,
+    );
 
     final receiptId = const Uuid().v4();
     final paymentId = const Uuid().v4();
@@ -2017,7 +2695,8 @@ class SupabaseService {
     try {
       await client.from('invoice_payments').insert({
         'id': paymentId,
-        if (invoice.businessProfileId != null) 'business_profile_id': invoice.businessProfileId,
+        if (effectiveBizId != null && effectiveBizId.isNotEmpty)
+          'business_profile_id': effectiveBizId,
         'invoice_id': invoice.id,
         if (invoice.customerId != null) 'customer_id': invoice.customerId,
         'amount': invoice.totalAmount,
@@ -2034,7 +2713,8 @@ class SupabaseService {
     // 4. Insert into receipts table
     final receiptData = <String, dynamic>{
       'id': receiptId,
-      if (invoice.businessProfileId != null) 'business_profile_id': invoice.businessProfileId,
+      if (effectiveBizId != null && effectiveBizId.isNotEmpty)
+        'business_profile_id': effectiveBizId,
       'payment_id': paymentId,
       'invoice_id': invoice.id,
       if (invoice.customerId != null) 'customer_id': invoice.customerId,
@@ -2052,7 +2732,7 @@ class SupabaseService {
     } catch (_) {}
 
     WorkspaceService.logWorkspaceActivity(
-      businessProfileId: invoice.businessProfileId ?? profile?.activeBusinessProfileId,
+      businessProfileId: effectiveBizId,
       action: 'record_payment',
       entityType: 'payment',
       entityId: paymentId,
@@ -2086,7 +2766,7 @@ class SupabaseService {
       businessLogoUrl: profile?.logoUrl ?? invoice.businessLogoUrl,
       createdAt: DateTime.now(),
       userId: user.id,
-      businessProfileId: invoice.businessProfileId,
+      businessProfileId: effectiveBizId,
     );
 
     // Update cached invoices to reflect paid state
@@ -2119,7 +2799,9 @@ class SupabaseService {
         notes: invoice.notes,
         editCount: invoice.editCount,
         userId: invoice.userId,
-        businessProfileId: invoice.businessProfileId,
+        createdBy: invoice.createdBy,
+        createdByNameSnapshot: invoice.createdByNameSnapshot,
+        businessProfileId: effectiveBizId,
       );
       cached[idx] = updated;
       LocalCacheService.saveInvoices(cached);

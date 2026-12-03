@@ -43,14 +43,33 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
   bool _isDownloadingImage = false;
   bool _isConvertingToReceipt = false;
 
-  bool get _canViewCosts =>
-      _activeWorkspace == null || _activeWorkspace!.canViewCostsAndProfit;
+  String? get _currentUserId => SupabaseService.currentUser?.id;
+  String? get _invoiceCreatorId => _invoice.createdBy ?? _invoice.userId;
+
+  bool get _isRestrictedPendingWorkspace =>
+      _activeWorkspace == null && (_profile?.isInvitedTeamMember == true);
+
+  bool get _canViewCosts => _activeWorkspace != null
+      ? _activeWorkspace!.canViewCostsAndProfit
+      : !_isRestrictedPendingWorkspace;
+
+  bool get _canEditInvoice => _activeWorkspace != null
+      ? _activeWorkspace!.canEditInvoice(_invoiceCreatorId, _currentUserId)
+      : !_isRestrictedPendingWorkspace;
+
+  bool get _canRecordPayments => _activeWorkspace != null
+      ? _activeWorkspace!.canRecordPayments
+      : !_isRestrictedPendingWorkspace;
 
   @override
   void initState() {
     super.initState();
     _invoice = widget.invoice;
-    _profile = widget.profile;
+    _profile = widget.profile ??
+        LocalCacheService.getCachedUserProfile(
+          expectedUserId: SupabaseService.currentUser?.id ?? '',
+        );
+    _activeWorkspace = WorkspaceService.getCachedActiveWorkspace();
     _loadContextAndPrivateCosts();
   }
 
@@ -285,6 +304,8 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
           notes: _invoice.notes,
           editCount: _invoice.editCount,
           userId: _invoice.userId,
+          createdBy: _invoice.createdBy,
+          createdByNameSnapshot: _invoice.createdByNameSnapshot,
           businessProfileId: _invoice.businessProfileId,
         );
       });
@@ -342,54 +363,73 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
   }
 
   Future<void> _setStatus(String newStatus) async {
-    await SupabaseService.updateInvoiceStatus(
-      _invoice.id,
-      newStatus,
-      totalAmount: _invoice.totalAmount,
-    );
-    final userId = SupabaseService.currentUser?.id ?? '';
-    if (userId.isNotEmpty) {
-      InvoiceNotificationService.syncInvoiceNotifications(
-        invoices: LocalCacheService.getCachedInvoices(),
-        userId: userId,
-      );
-    }
-    final isPaid = newStatus == 'paid';
-    final isClosed = newStatus == 'cancelled' || newStatus == 'written_off';
-    if (!mounted) return;
-    setState(() {
-      _invoice = Invoice(
-        id: _invoice.id,
-        invoiceNumber: _invoice.invoiceNumber,
-        customerName: _invoice.customerName,
-        customerId: _invoice.customerId,
-        customerPhone: _invoice.customerPhone,
-        customerAddress: _invoice.customerAddress,
-        items: _invoice.items,
-        subTotal: _invoice.subTotal,
-        vatEnabled: _invoice.vatEnabled,
-        vatAmount: _invoice.vatAmount,
+    try {
+      await SupabaseService.updateInvoiceStatus(
+        _invoice.id,
+        newStatus,
         totalAmount: _invoice.totalAmount,
-        amountPaid: isClosed ? _invoice.amountPaid : (isPaid ? _invoice.totalAmount : 0.0),
-        balanceDue: (isPaid || isClosed) ? 0.0 : _invoice.totalAmount,
-        currency: _invoice.currency,
-        status: newStatus,
-        dueDate: _invoice.dueDate,
-        createdAt: _invoice.createdAt,
-        bankName: _invoice.bankName,
-        accountNumber: _invoice.accountNumber,
-        accountName: _invoice.accountName,
-        businessNameSnapshot: _invoice.businessNameSnapshot,
-        businessLogoUrl: _invoice.businessLogoUrl,
-        notes: _invoice.notes,
-        editCount: _invoice.editCount,
-        userId: _invoice.userId,
-        businessProfileId: _invoice.businessProfileId,
       );
-    });
+      final userId = SupabaseService.currentUser?.id ?? '';
+      if (userId.isNotEmpty) {
+        InvoiceNotificationService.syncInvoiceNotifications(
+          invoices: LocalCacheService.getCachedInvoices(),
+          userId: userId,
+        );
+      }
+      final isPaid = newStatus == 'paid';
+      final isClosed = newStatus == 'cancelled' || newStatus == 'written_off';
+      if (!mounted) return;
+      setState(() {
+        _invoice = Invoice(
+          id: _invoice.id,
+          invoiceNumber: _invoice.invoiceNumber,
+          customerName: _invoice.customerName,
+          customerId: _invoice.customerId,
+          customerPhone: _invoice.customerPhone,
+          customerAddress: _invoice.customerAddress,
+          items: _invoice.items,
+          subTotal: _invoice.subTotal,
+          vatEnabled: _invoice.vatEnabled,
+          vatAmount: _invoice.vatAmount,
+          totalAmount: _invoice.totalAmount,
+          amountPaid: isClosed ? _invoice.amountPaid : (isPaid ? _invoice.totalAmount : 0.0),
+          balanceDue: (isPaid || isClosed) ? 0.0 : _invoice.totalAmount,
+          currency: _invoice.currency,
+          status: newStatus,
+          dueDate: _invoice.dueDate,
+          createdAt: _invoice.createdAt,
+          bankName: _invoice.bankName,
+          accountNumber: _invoice.accountNumber,
+          accountName: _invoice.accountName,
+          businessNameSnapshot: _invoice.businessNameSnapshot,
+          businessLogoUrl: _invoice.businessLogoUrl,
+          notes: _invoice.notes,
+          editCount: _invoice.editCount,
+          userId: _invoice.userId,
+          createdBy: _invoice.createdBy,
+          createdByNameSnapshot: _invoice.createdByNameSnapshot,
+          businessProfileId: _invoice.businessProfileId,
+        );
+      });
+    } catch (e, st) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(NetworkErrorHelper.getFriendlyMessage(
+              e,
+              stackTrace: st,
+              context: 'update_invoice_status',
+              fallbackMessage: 'Unable to update invoice status right now.',
+            )),
+            backgroundColor: AppColors.danger,
+          ),
+        );
+      }
+    }
   }
 
   Future<void> _toggleStatus() async {
+    if (!_canRecordPayments) return;
     final newStatus = _invoice.isPaid || _invoice.isClosedUnpaid ? 'pending' : 'paid';
     await _setStatus(newStatus);
   }
@@ -586,44 +626,63 @@ Thank you!
           ),
         ),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.edit_rounded, color: AppColors.ink),
-            tooltip: 'Edit Invoice',
-            onPressed: () async {
-              final updated = await Navigator.of(context).push<Invoice>(
-                MaterialPageRoute(
-                  builder: (_) => CreateInvoiceScreen(invoiceToEdit: _invoice),
-                ),
-              );
-              if (updated != null && mounted) {
-                setState(() => _invoice = updated);
-              }
-            },
-          ),
-          IconButton(
-            icon: const Icon(Icons.delete_rounded, color: AppColors.danger),
-            onPressed: () async {
-              final nav = Navigator.of(context);
-              final confirm = await showDialog<bool>(
-                context: context,
-                builder: (ctx) => AlertDialog(
-                  title: Text('Delete invoice', style: GoogleFonts.figtree(fontWeight: FontWeight.w700, color: AppColors.ink)),
-                  content: Text('Are you sure you want to delete this invoice?', style: GoogleFonts.figtree(color: AppColors.muted)),
-                  actions: [
-                    TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
-                    TextButton(
-                      onPressed: () => Navigator.of(ctx).pop(true),
-                      child: Text('Delete', style: GoogleFonts.figtree(color: AppColors.danger, fontWeight: FontWeight.w700)),
-                    ),
-                  ],
-                ),
-              );
-              if (confirm == true) {
-                await SupabaseService.deleteInvoice(_invoice.id);
-                if (mounted) nav.pop(true);
-              }
-            },
-          ),
+          if (_canEditInvoice) ...[
+            IconButton(
+              icon: const Icon(Icons.edit_rounded, color: AppColors.ink),
+              tooltip: 'Edit Invoice',
+              onPressed: () async {
+                final updated = await Navigator.of(context).push<Invoice>(
+                  MaterialPageRoute(
+                    builder: (_) => CreateInvoiceScreen(invoiceToEdit: _invoice),
+                  ),
+                );
+                if (updated != null && mounted) {
+                  setState(() => _invoice = updated);
+                }
+              },
+            ),
+            IconButton(
+              icon: const Icon(Icons.delete_rounded, color: AppColors.danger),
+              onPressed: () async {
+                final nav = Navigator.of(context);
+                final messenger = ScaffoldMessenger.of(context);
+                final confirm = await showDialog<bool>(
+                  context: context,
+                  builder: (ctx) => AlertDialog(
+                    title: Text('Delete invoice', style: GoogleFonts.figtree(fontWeight: FontWeight.w700, color: AppColors.ink)),
+                    content: Text('Are you sure you want to delete this invoice?', style: GoogleFonts.figtree(color: AppColors.muted)),
+                    actions: [
+                      TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
+                      TextButton(
+                        onPressed: () => Navigator.of(ctx).pop(true),
+                        child: Text('Delete', style: GoogleFonts.figtree(color: AppColors.danger, fontWeight: FontWeight.w700)),
+                      ),
+                    ],
+                  ),
+                );
+                if (confirm == true) {
+                  try {
+                    await SupabaseService.deleteInvoice(_invoice.id);
+                    if (mounted) nav.pop(true);
+                  } catch (e, st) {
+                    if (mounted) {
+                      messenger.showSnackBar(
+                        SnackBar(
+                          content: Text(NetworkErrorHelper.getFriendlyMessage(
+                            e,
+                            stackTrace: st,
+                            context: 'delete_invoice',
+                            fallbackMessage: 'Unable to delete invoice right now.',
+                          )),
+                          backgroundColor: AppColors.danger,
+                        ),
+                      );
+                    }
+                  }
+                }
+              },
+            ),
+          ],
         ],
       ),
       body: ListView(
@@ -648,7 +707,7 @@ Thank you!
                     const SizedBox(width: 8),
                     Flexible(
                       child: InkWell(
-                        onTap: _toggleStatus,
+                        onTap: _canRecordPayments ? _toggleStatus : null,
                         borderRadius: BorderRadius.circular(999),
                         child: Container(
                           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
@@ -692,12 +751,12 @@ Thank you!
                               Flexible(
                                 child: Text(
                                   isPaid
-                                      ? 'PAID (Tap to change)'
+                                      ? (_canRecordPayments ? 'PAID (Tap to change)' : 'PAID')
                                       : _invoice.isCancelled
-                                          ? 'CANCELLED (Tap to reopen)'
+                                          ? (_canRecordPayments ? 'CANCELLED (Tap to reopen)' : 'CANCELLED')
                                           : _invoice.isWrittenOff
-                                              ? 'BAD DEBT (Tap to reopen)'
-                                              : 'PENDING (Tap to mark paid)',
+                                              ? (_canRecordPayments ? 'BAD DEBT (Tap to reopen)' : 'BAD DEBT')
+                                              : (_canRecordPayments ? 'PENDING (Tap to mark paid)' : 'PENDING'),
                                   style: GoogleFonts.figtree(
                                     fontSize: 11,
                                     fontWeight: FontWeight.w700,
@@ -721,7 +780,7 @@ Thank you!
                   ],
                 ),
                 const SizedBox(height: 16),
-                if (!_invoice.isClosedUnpaid) ...[
+                if (!_invoice.isClosedUnpaid && (_invoice.isPaid || _canRecordPayments)) ...[
                   SizedBox(
                     width: double.infinity,
                     height: 52,
@@ -853,31 +912,33 @@ Thank you!
                           ),
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: _openCloseUnpaidSheet,
-                          icon: const Icon(Icons.block_rounded, size: 16, color: AppColors.dangerDark),
-                          label: Text(
-                            'Close unpaid',
-                            style: GoogleFonts.figtree(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 13,
-                              color: AppColors.dangerDark,
+                      if (_canEditInvoice) ...[
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: _openCloseUnpaidSheet,
+                            icon: const Icon(Icons.block_rounded, size: 16, color: AppColors.dangerDark),
+                            label: Text(
+                              'Close unpaid',
+                              style: GoogleFonts.figtree(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 13,
+                                color: AppColors.dangerDark,
+                              ),
+                            ),
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size(0, 46),
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                              side: const BorderSide(color: AppColors.dangerBorder),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                             ),
                           ),
-                          style: OutlinedButton.styleFrom(
-                            minimumSize: const Size(0, 46),
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-                            side: const BorderSide(color: AppColors.dangerBorder),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                          ),
                         ),
-                      ),
+                      ],
                     ],
                   ),
                 ],
-                if (_invoice.isClosedUnpaid) ...[
+                if (_invoice.isClosedUnpaid && _canRecordPayments) ...[
                   const SizedBox(height: 10),
                   SizedBox(
                     width: double.infinity,

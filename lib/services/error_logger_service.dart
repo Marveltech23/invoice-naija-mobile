@@ -2,6 +2,7 @@ import 'dart:developer' as developer;
 import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'workspace_service.dart';
 
 /// Represents a sanitized, user-safe error result paired with a unique
 /// traceable Error ID whose full raw details have been sent to developer logs.
@@ -100,6 +101,10 @@ class ErrorLoggerService {
   /// auth or billing plan prompts (zero technical details). Returns `null` for
   /// all technical/server/database/runtime errors so they are strictly masked.
   static String? _extractSafeAllowlistedMessage(dynamic error) {
+    if (error is WorkspaceValidationException) {
+      return error.message;
+    }
+
     final lower = error.toString().toLowerCase();
 
     if (lower.contains('invalid login credentials') ||
@@ -170,6 +175,7 @@ class ErrorLoggerService {
     // 2. Fire-and-forget persistence to Supabase `client_error_logs` (admin-readable only,
     //    rate-limited & deduplicated so error loops never bloat Postgres storage)
     if (sendToRemoteLog &&
+        error is! WorkspaceValidationException &&
         shouldPersistRemoteLog(error: error, context: context, errorCode: errorCode)) {
       _persistRemoteLog(
         errorId: errorId,

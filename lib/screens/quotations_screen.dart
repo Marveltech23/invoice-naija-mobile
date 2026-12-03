@@ -3,11 +3,14 @@ import 'package:google_fonts/google_fonts.dart';
 import '../core/constants.dart';
 import '../core/theme.dart';
 import '../models/quotation.dart';
+import '../models/user_profile.dart';
+import '../models/workspace_team.dart';
 import '../services/supabase_service.dart';
 import '../services/workspace_service.dart';
 import '../services/local_cache_service.dart';
 import '../services/app_refresh_service.dart';
 import '../services/notification_service.dart';
+import '../widgets/owner_oversight_filter_bar.dart';
 import 'create_quotation_screen.dart';
 import 'quotation_detail_screen.dart';
 
@@ -21,9 +24,31 @@ class QuotationsScreen extends StatefulWidget {
 }
 
 class _QuotationsScreenState extends State<QuotationsScreen> {
+  UserProfile? _profile;
+  WorkspaceSummary? _activeWorkspace;
   List<Quotation> _quotations = [];
+  List<WorkspaceMember> _teamMembers = const [];
+  OversightScope _oversightScope = const OversightScope.consolidated();
   bool _isLoading = true;
+  bool _isScopeLoading = false;
+  bool _isConsolidating = false;
+  int _loadSeq = 0;
   String _currencyFilter = 'ALL';
+
+  OversightScope get _currentScope {
+    final ws = _activeWorkspace;
+    if (ws == null || !ws.isOwner || ws.id.isEmpty) {
+      return const OversightScope.consolidated();
+    }
+    return WorkspaceService.getOversightScope(ws.id);
+  }
+
+  bool get _canCreateQuotation {
+    if (_activeWorkspace != null) {
+      return _activeWorkspace!.canManageQuotations || _activeWorkspace!.canManageAllQuotations;
+    }
+    return _profile?.isInvitedTeamMember != true;
+  }
 
   @override
   void initState() {
@@ -32,12 +57,17 @@ class _QuotationsScreenState extends State<QuotationsScreen> {
       _currencyFilter = widget.initialCurrency!.toUpperCase();
     }
     WorkspaceService.workspaceVersion.addListener(_onWorkspaceChanged);
+    WorkspaceService.oversightScopeNotifier.addListener(_onOversightScopeChanged);
     AppRefreshService.tabRefreshTick.addListener(_onTabRefreshTick);
     AppRefreshService.dataVersion.addListener(_onDataVersionChanged);
     final userId = SupabaseService.currentUser?.id ?? '';
-    final cachedProfile = LocalCacheService.getCachedUserProfile(expectedUserId: userId);
-    _quotations = cachedProfile != null ? LocalCacheService.getCachedQuotations() : [];
-    final hasData = _quotations.isNotEmpty;
+    _profile = LocalCacheService.getCachedUserProfile(expectedUserId: userId);
+    _activeWorkspace = WorkspaceService.getCachedActiveWorkspace();
+    _oversightScope = _currentScope;
+    _quotations = (_profile != null && _oversightScope.isConsolidated)
+        ? LocalCacheService.getCachedQuotations()
+        : [];
+    final hasData = _oversightScope.isConsolidated && _quotations.isNotEmpty;
     _isLoading = !hasData;
     _loadData(silent: hasData);
   }
@@ -53,34 +83,130 @@ class _QuotationsScreenState extends State<QuotationsScreen> {
   }
 
   void _onWorkspaceChanged() {
-    if (!mounted) return;
+    if (!mounted || _isConsolidating) return;
+    _activeWorkspace = WorkspaceService.getCachedActiveWorkspace();
+    _oversightScope = _currentScope;
+    _teamMembers = const [];
     _loadData(silent: false, forceRefresh: true);
+  }
+
+  void _onOversightScopeChanged() {
+    if (!mounted) return;
+    final next = _currentScope;
+    if (next == _oversightScope) return;
+    setState(() {
+      _oversightScope = next;
+      _isScopeLoading = true;
+    });
+    _loadData(silent: true);
+  }
+
+  void _onSelectOversightScope(OversightScope next) {
+    WorkspaceService.setOversightScope(next);
+    if (_oversightScope != next && mounted) {
+      setState(() {
+        _oversightScope = next;
+        _isScopeLoading = true;
+      });
+      _loadData(silent: true);
+    }
+  }
+
+  Future<void> _handleConsolidate() async {
+    final ws = _activeWorkspace;
+    if (ws == null || ws.id.isEmpty || _isConsolidating) return;
+    setState(() => _isConsolidating = true);
+    try {
+      await WorkspaceService.consolidateWorkspace(ws.id);
+      if (!mounted) return;
+      await _loadData(silent: true, forceRefresh: true);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Team records consolidated'),
+          backgroundColor: AppColors.primary,
+        ),
+      );
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Unable to consolidate team records right now.'),
+            backgroundColor: AppColors.danger,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isConsolidating = false);
+      }
+    }
   }
 
   @override
   void dispose() {
     WorkspaceService.workspaceVersion.removeListener(_onWorkspaceChanged);
+    WorkspaceService.oversightScopeNotifier.removeListener(_onOversightScopeChanged);
     AppRefreshService.tabRefreshTick.removeListener(_onTabRefreshTick);
     AppRefreshService.dataVersion.removeListener(_onDataVersionChanged);
     super.dispose();
   }
 
   Future<void> _loadData({bool silent = false, bool forceRefresh = false}) async {
-    if (!silent) setState(() => _isLoading = true);
-    final quotations = await SupabaseService.getQuotations(forceRefresh: forceRefresh);
-    if (mounted) {
+    final seq = ++_loadSeq;
+    if (!silent && mounted) setState(() => _isLoading = true);
+    try {
+      final ws = await WorkspaceService.getActiveWorkspace(forceRefresh: forceRefresh)
+          .catchError((_) => _activeWorkspace);
+      if (!mounted || seq != _loadSeq) return;
+
+      final bool isOwnerWorkspace = ws != null && ws.isOwner && ws.id.isNotEmpty;
+      final OversightScope activeScope = isOwnerWorkspace
+          ? WorkspaceService.getOversightScope(ws.id)
+          : const OversightScope.consolidated();
+
+      final results = await Future.wait<dynamic>([
+        SupabaseService.getQuotations(
+          forceRefresh: forceRefresh,
+          oversightScope: activeScope,
+        ),
+        SupabaseService.getUserProfile(forceRefresh: forceRefresh),
+        isOwnerWorkspace
+            ? WorkspaceService.getActiveFilterableMembers(
+                ws.id,
+                forceRefresh: forceRefresh,
+              ).catchError((_) => _teamMembers)
+            : Future.value(const <WorkspaceMember>[]),
+      ]);
+      if (!mounted || seq != _loadSeq) return;
+
+      final quotations = results[0] as List<Quotation>;
+      final profile = results[1] as UserProfile?;
+      final members = results[2] as List<WorkspaceMember>;
       setState(() {
         _quotations = quotations;
+        _activeWorkspace = ws;
+        _profile = profile;
+        _teamMembers = members;
+        _oversightScope = activeScope;
         _isLoading = false;
+        _isScopeLoading = false;
       });
-    }
-    final userId = SupabaseService.currentUser?.id ?? '';
-    if (userId.isNotEmpty) {
-      InvoiceNotificationService.syncInvoiceNotifications(
-        invoices: LocalCacheService.getCachedInvoices(),
-        quotations: quotations,
-        userId: userId,
-      ).catchError((_) {});
+      final userId = SupabaseService.currentUser?.id ?? '';
+      if (userId.isNotEmpty && activeScope.isConsolidated) {
+        InvoiceNotificationService.syncInvoiceNotifications(
+          invoices: LocalCacheService.getCachedInvoices(),
+          quotations: quotations,
+          userId: userId,
+        ).catchError((_) {});
+      }
+    } catch (_) {
+      if (mounted && seq == _loadSeq) {
+        setState(() {
+          _isLoading = false;
+          _isScopeLoading = false;
+        });
+      }
     }
   }
 
@@ -187,6 +313,19 @@ class _QuotationsScreenState extends State<QuotationsScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
+                          if (_activeWorkspace?.isOwner == true && _teamMembers.isNotEmpty) ...[
+                            OwnerOversightFilterBar(
+                              workspace: _activeWorkspace,
+                              scope: _oversightScope,
+                              members: _teamMembers,
+                              isLoading: _isScopeLoading,
+                              isConsolidating: _isConsolidating,
+                              onScopeChanged: _onSelectOversightScope,
+                              onConsolidate: _handleConsolidate,
+                              resourceLabel: 'quotations',
+                            ),
+                            const SizedBox(height: 12),
+                          ],
                           Container(
                             padding: const EdgeInsets.all(16),
                             decoration: AppTheme.flatCard(withShadow: true),
@@ -357,18 +496,42 @@ class _QuotationsScreenState extends State<QuotationsScreen> {
                               ),
                               const SizedBox(height: 12),
                               Text(
-                                _quotations.isEmpty ? 'No quotations yet' : 'No quotations in $effectiveCurrency',
+                                _quotations.isEmpty
+                                    ? (!_oversightScope.isConsolidated
+                                        ? 'No quotations for ${_oversightScope.isMember ? _oversightScope.memberName : 'your account'}'
+                                        : 'No quotations yet')
+                                    : 'No quotations in $effectiveCurrency',
                                 textAlign: TextAlign.center,
                                 style: GoogleFonts.figtree(fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.ink),
                               ),
                               const SizedBox(height: 4),
                               Text(
                                 _quotations.isEmpty
-                                    ? 'No quotations yet. Create your first one.'
+                                    ? (!_oversightScope.isConsolidated
+                                        ? 'Switch back to All Team to view all workspace quotations.'
+                                        : 'No quotations yet. Create your first one.')
                                     : 'Switch to All Currencies to view quotations in other currencies.',
                                 textAlign: TextAlign.center,
                                 style: GoogleFonts.figtree(fontSize: 13, fontWeight: FontWeight.w500, color: AppColors.muted),
                               ),
+                              if (_quotations.isEmpty && !_oversightScope.isConsolidated) ...[
+                                const SizedBox(height: 12),
+                                OutlinedButton(
+                                  onPressed: () => _onSelectOversightScope(
+                                    OversightScope.consolidated(
+                                      workspaceId: _activeWorkspace?.id,
+                                    ),
+                                  ),
+                                  style: OutlinedButton.styleFrom(
+                                    minimumSize: const Size(0, 40),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 16,
+                                      vertical: 8,
+                                    ),
+                                  ),
+                                  child: const Text('Show All Team'),
+                                ),
+                              ],
                             ],
                           ),
                         ),
@@ -389,23 +552,25 @@ class _QuotationsScreenState extends State<QuotationsScreen> {
                 ],
               ),
             ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () async {
-          final res = await Navigator.of(context).push(
-            MaterialPageRoute(builder: (_) => const CreateQuotationScreen()),
-          );
-          if (res == true) _loadData(forceRefresh: true);
-        },
-        backgroundColor: AppColors.primary,
-        foregroundColor: AppColors.white,
-        elevation: 2,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        icon: const Icon(Icons.add_rounded, color: AppColors.white),
-        label: Text(
-          'New Quotation',
-          style: GoogleFonts.figtree(fontWeight: FontWeight.w700, fontSize: 15, color: AppColors.white),
-        ),
-      ),
+      floatingActionButton: _canCreateQuotation
+          ? FloatingActionButton.extended(
+              onPressed: () async {
+                final res = await Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const CreateQuotationScreen()),
+                );
+                if (res == true) _loadData(forceRefresh: true);
+              },
+              backgroundColor: AppColors.primary,
+              foregroundColor: AppColors.white,
+              elevation: 2,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              icon: const Icon(Icons.add_rounded, color: AppColors.white),
+              label: Text(
+                'New Quotation',
+                style: GoogleFonts.figtree(fontWeight: FontWeight.w700, fontSize: 15, color: AppColors.white),
+              ),
+            )
+          : null,
     );
   }
 

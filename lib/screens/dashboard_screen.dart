@@ -28,6 +28,7 @@ import 'quotations_screen.dart';
 import 'receipts_screen.dart';
 import 'team_workspace_screen.dart';
 import '../widgets/cached_business_logo.dart';
+import '../widgets/owner_oversight_filter_bar.dart';
 import '../widgets/plan_upgrade_dialog.dart';
 
 class DashboardScreen extends StatefulWidget {
@@ -71,10 +72,23 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
   List<Receipt> _receipts = [];
   List<Customer> _customers = [];
   List<Expense> _expenses = [];
+  List<WorkspaceMember> _teamMembers = const [];
+  OversightScope _oversightScope = const OversightScope.consolidated();
   bool _isLoading = true;
+  bool _isScopeLoading = false;
+  bool _isConsolidating = false;
+  int _loadSeq = 0;
   bool _isReconciliationOpen = false;
   bool _permissionsRequested = false;
   ReconciliationCheckResult? _reconciliationStatus;
+
+  OversightScope get _currentScope {
+    final ws = _activeWorkspace;
+    if (ws == null || !ws.isOwner || ws.id.isEmpty) {
+      return const OversightScope.consolidated();
+    }
+    return WorkspaceService.getOversightScope(ws.id);
+  }
 
   // Multi-currency filter ('ALL' or ISO currency code like 'NGN', 'USD', 'GBP')
   String _selectedCurrency = 'ALL';
@@ -84,6 +98,33 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
   // Global unpaid/overdue lists (for bell badge & weekly verification across all currencies)
   List<Invoice> _overdueInvoices = const [];
   List<Invoice> _unpaidInvoices = const [];
+
+  bool get _isRestrictedPendingWorkspace =>
+      _activeWorkspace == null && (_profile?.isInvitedTeamMember == true);
+
+  bool get _canCreateInvoice => _activeWorkspace != null
+      ? (_activeWorkspace!.canManageInvoices || _activeWorkspace!.canManageAllInvoices)
+      : !_isRestrictedPendingWorkspace;
+
+  bool get _canCreateQuote => _activeWorkspace != null
+      ? (_activeWorkspace!.canManageQuotations || _activeWorkspace!.canManageAllQuotations)
+      : !_isRestrictedPendingWorkspace;
+
+  bool get _canViewExpenses => _activeWorkspace != null
+      ? (_activeWorkspace!.canViewExpenses || _activeWorkspace!.canViewAllExpenses)
+      : !_isRestrictedPendingWorkspace;
+
+  bool get _canManageExpenses => _activeWorkspace != null
+      ? (_activeWorkspace!.canManageExpenses || _activeWorkspace!.canManageAllExpenses)
+      : !_isRestrictedPendingWorkspace;
+
+  bool get _canViewCostsAndProfit => _activeWorkspace != null
+      ? _activeWorkspace!.canViewCostsAndProfit
+      : !_isRestrictedPendingWorkspace;
+
+  bool get _canRecordPayments => _activeWorkspace != null
+      ? _activeWorkspace!.canRecordPayments
+      : !_isRestrictedPendingWorkspace;
 
   String get _effectiveCurrencyFilter =>
       _selectedCurrency == 'ALL' || _availableCurrencies.contains(_selectedCurrency)
@@ -181,6 +222,7 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
     WidgetsBinding.instance.addObserver(this);
     InvoiceNotificationService.tappedPayload.addListener(_onNotificationTapped);
     WorkspaceService.workspaceVersion.addListener(_onWorkspaceChanged);
+    WorkspaceService.oversightScopeNotifier.addListener(_onOversightScopeChanged);
     AppRefreshService.tabRefreshTick.addListener(_onTabRefreshTick);
     AppRefreshService.dataVersion.addListener(_onDataVersionChanged);
 
@@ -188,21 +230,26 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
 
     // Instant cache hydration (scoped strictly to current user so accounts never bleed)
     _profile = LocalCacheService.getCachedUserProfile(expectedUserId: userId);
+    _activeWorkspace = WorkspaceService.getCachedActiveWorkspace();
+    _oversightScope = _currentScope;
     if (_profile != null) {
-      _invoices = LocalCacheService.getCachedInvoices();
-      _quotations = LocalCacheService.getCachedQuotations();
-      _receipts = LocalCacheService.getCachedReceipts();
+      if (_oversightScope.isConsolidated) {
+        _invoices = LocalCacheService.getCachedInvoices();
+        _quotations = LocalCacheService.getCachedQuotations();
+        _receipts = LocalCacheService.getCachedReceipts();
+        _expenses = _canViewExpenses ? LocalCacheService.getCachedExpenses() : [];
+      }
       _customers = LocalCacheService.getCachedCustomers();
-      _expenses = LocalCacheService.getCachedExpenses();
       final cachedMsgs = LocalCacheService.getCachedAdminMessages();
       AdminMessagesService.unreadCountNotifier.value =
           cachedMsgs.where((m) => !m.isRead).length;
       _recomputeMetrics();
     }
-    final hasCachedData = _profile != null || _invoices.isNotEmpty;
+    final hasCachedData =
+        _oversightScope.isConsolidated && (_profile != null || _invoices.isNotEmpty);
     _isLoading = !hasCachedData;
 
-    if (userId.isNotEmpty && _invoices.isNotEmpty) {
+    if (userId.isNotEmpty && _oversightScope.isConsolidated && _invoices.isNotEmpty) {
       _reconciliationStatus = WeeklyReconciliationService.evaluateForUser(
         userId: userId,
         invoices: _invoices,
@@ -230,8 +277,64 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
   }
 
   void _onWorkspaceChanged() {
-    if (!mounted) return;
+    if (!mounted || _isConsolidating) return;
+    _activeWorkspace = WorkspaceService.getCachedActiveWorkspace();
+    _oversightScope = _currentScope;
+    _teamMembers = const [];
     _loadAllDashboardData(silent: false, forceRefresh: true);
+  }
+
+  void _onOversightScopeChanged() {
+    if (!mounted) return;
+    final next = _currentScope;
+    if (next == _oversightScope) return;
+    setState(() {
+      _oversightScope = next;
+      _isScopeLoading = true;
+    });
+    _loadAllDashboardData(silent: true);
+  }
+
+  void _onSelectOversightScope(OversightScope next) {
+    WorkspaceService.setOversightScope(next);
+    if (_oversightScope != next && mounted) {
+      setState(() {
+        _oversightScope = next;
+        _isScopeLoading = true;
+      });
+      _loadAllDashboardData(silent: true);
+    }
+  }
+
+  Future<void> _handleConsolidate() async {
+    final ws = _activeWorkspace;
+    if (ws == null || ws.id.isEmpty || _isConsolidating) return;
+    setState(() => _isConsolidating = true);
+    try {
+      await WorkspaceService.consolidateWorkspace(ws.id);
+      if (!mounted) return;
+      await _loadAllDashboardData(silent: true, forceRefresh: true);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Team records consolidated'),
+          backgroundColor: AppColors.primary,
+        ),
+      );
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Unable to consolidate team records right now.'),
+            backgroundColor: AppColors.danger,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isConsolidating = false);
+      }
+    }
   }
 
   @override
@@ -239,6 +342,7 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
     WidgetsBinding.instance.removeObserver(this);
     InvoiceNotificationService.tappedPayload.removeListener(_onNotificationTapped);
     WorkspaceService.workspaceVersion.removeListener(_onWorkspaceChanged);
+    WorkspaceService.oversightScopeNotifier.removeListener(_onOversightScopeChanged);
     AppRefreshService.tabRefreshTick.removeListener(_onTabRefreshTick);
     AppRefreshService.dataVersion.removeListener(_onDataVersionChanged);
     super.dispose();
@@ -290,59 +394,105 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
 
   Future<void> _loadAllDashboardData({bool silent = false, bool forceRefresh = false}) async {
     if (!mounted) return;
+    final seq = ++_loadSeq;
     if (!silent) {
       setState(() => _isLoading = true);
     }
 
     try {
-      final results = await Future.wait([
+      final ws = await WorkspaceService.getActiveWorkspace(forceRefresh: forceRefresh)
+          .catchError((_) => _activeWorkspace);
+      if (!mounted || seq != _loadSeq) return;
+
+      final allowExpensesFetch =
+          ws == null || ws.canViewExpenses || ws.canViewAllExpenses;
+      final bool isOwnerWorkspace = ws != null && ws.isOwner && ws.id.isNotEmpty;
+      final OversightScope activeScope = isOwnerWorkspace
+          ? WorkspaceService.getOversightScope(ws.id)
+          : const OversightScope.consolidated();
+
+      final results = await Future.wait<dynamic>([
         SupabaseService.getUserProfile(forceRefresh: forceRefresh),
-        SupabaseService.getInvoices(forceRefresh: forceRefresh),
-        SupabaseService.getQuotations(forceRefresh: forceRefresh),
+        SupabaseService.getInvoices(
+          forceRefresh: forceRefresh,
+          oversightScope: activeScope,
+        ),
+        SupabaseService.getQuotations(
+          forceRefresh: forceRefresh,
+          oversightScope: activeScope,
+        ),
         SupabaseService.getCustomers(forceRefresh: forceRefresh),
-        SupabaseService.getExpenses(forceRefresh: forceRefresh),
-        WorkspaceService.getActiveWorkspace(forceRefresh: forceRefresh).catchError((_) => null),
+        allowExpensesFetch
+            ? SupabaseService.getExpenses(
+                forceRefresh: forceRefresh,
+                oversightScope: activeScope,
+              )
+            : Future.value(<Expense>[]),
         SupabaseService.getReceipts(forceRefresh: forceRefresh),
+        isOwnerWorkspace
+            ? WorkspaceService.getActiveFilterableMembers(
+                ws.id,
+                forceRefresh: forceRefresh,
+              ).catchError((_) => _teamMembers)
+            : Future.value(const <WorkspaceMember>[]),
       ]);
 
-      if (mounted) {
-        final loadedInvoices = results[1] as List<Invoice>;
-        final userId = SupabaseService.currentUser?.id ?? '';
-        ReconciliationCheckResult? evalResult;
-        if (userId.isNotEmpty) {
-          evalResult = WeeklyReconciliationService.evaluateForUser(
-            userId: userId,
-            invoices: loadedInvoices,
-          );
-        }
+      if (!mounted || seq != _loadSeq) return;
 
-        setState(() {
-          _profile = results[0] as UserProfile?;
-          _invoices = loadedInvoices;
-          _quotations = results[2] as List<Quotation>;
-          _customers = results[3] as List<Customer>;
-          _expenses = results[4] as List<Expense>;
-          _activeWorkspace = results[5] as WorkspaceSummary?;
-          _receipts = results[6] as List<Receipt>;
-          _reconciliationStatus = evalResult;
-          _recomputeMetrics();
-          _lastSyncedAt = DateTime.now();
-          _isLoading = false;
-        });
+      final loadedInvoices = results[1] as List<Invoice>;
+      final rawReceipts = results[5] as List<Receipt>;
+      final List<Receipt> scopedReceipts;
+      if (activeScope.isConsolidated) {
+        scopedReceipts = rawReceipts;
+      } else {
+        final scopedInvoiceIds = loadedInvoices.map((inv) => inv.id).toSet();
+        scopedReceipts = rawReceipts
+            .where((r) => scopedInvoiceIds.contains(r.invoiceId))
+            .toList();
+      }
+      final loadedMembers = results[6] as List<WorkspaceMember>;
 
-        if (userId.isNotEmpty) {
-          _syncNotificationsAndEnforceWeeklyCheck(
-            userId: userId,
-            invoices: loadedInvoices,
-            evalResult: evalResult!,
-            profile: results[0] as UserProfile?,
-            forceRefreshMessages: forceRefresh,
-          );
-        }
+      final userId = SupabaseService.currentUser?.id ?? '';
+      ReconciliationCheckResult? evalResult = _reconciliationStatus;
+      if (userId.isNotEmpty && activeScope.isConsolidated) {
+        evalResult = WeeklyReconciliationService.evaluateForUser(
+          userId: userId,
+          invoices: loadedInvoices,
+        );
+      }
+
+      setState(() {
+        _profile = results[0] as UserProfile?;
+        _invoices = loadedInvoices;
+        _quotations = results[2] as List<Quotation>;
+        _customers = results[3] as List<Customer>;
+        _expenses = results[4] as List<Expense>;
+        _activeWorkspace = ws;
+        _receipts = scopedReceipts;
+        _teamMembers = loadedMembers;
+        _oversightScope = activeScope;
+        _reconciliationStatus = evalResult;
+        _recomputeMetrics();
+        _lastSyncedAt = DateTime.now();
+        _isLoading = false;
+        _isScopeLoading = false;
+      });
+
+      if (userId.isNotEmpty && activeScope.isConsolidated && evalResult != null) {
+        _syncNotificationsAndEnforceWeeklyCheck(
+          userId: userId,
+          invoices: loadedInvoices,
+          evalResult: evalResult,
+          profile: results[0] as UserProfile?,
+          forceRefreshMessages: forceRefresh,
+        );
       }
     } catch (_) {
-      if (mounted) {
-        setState(() => _isLoading = false);
+      if (mounted && seq == _loadSeq) {
+        setState(() {
+          _isLoading = false;
+          _isScopeLoading = false;
+        });
       }
     }
   }
@@ -376,7 +526,11 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
 
     if (!mounted) return;
 
-    if (evalResult.isRequired && evalResult.mandatoryInvoices.isNotEmpty && !_isReconciliationOpen) {
+    // Never force PendingReconciliationScreen on roles without record_payments permission (e.g. viewer, sales)
+    if (_canRecordPayments &&
+        evalResult.isRequired &&
+        evalResult.mandatoryInvoices.isNotEmpty &&
+        !_isReconciliationOpen) {
       await _openReconciliationFlow(
         forceOverride: true,
         customResult: evalResult,
@@ -388,7 +542,7 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
     required bool forceOverride,
     ReconciliationCheckResult? customResult,
   }) async {
-    if (_isReconciliationOpen || !mounted) return;
+    if (_isReconciliationOpen || !mounted || !_canRecordPayments) return;
 
     final userId = SupabaseService.currentUser?.id ?? '';
     final eval = customResult ??
@@ -653,8 +807,10 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
                       ? AppColors.danger
                       : AppColors.ink,
                 ),
-                tooltip: 'Pending Invoice Checks',
-                onPressed: () => _openReconciliationFlow(forceOverride: false),
+                tooltip: _canRecordPayments ? 'Pending Invoice Checks' : 'View Invoices',
+                onPressed: _canRecordPayments
+                    ? () => _openReconciliationFlow(forceOverride: false)
+                    : _navigateToInvoices,
               ),
               if (_overdueInvoices.isNotEmpty || _unpaidInvoices.isNotEmpty)
                 Positioned(
@@ -716,6 +872,20 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
               _buildQuickActions(),
               const SizedBox(height: 20),
 
+              if (_activeWorkspace?.isOwner == true && _teamMembers.isNotEmpty) ...[
+                OwnerOversightFilterBar(
+                  workspace: _activeWorkspace,
+                  scope: _oversightScope,
+                  members: _teamMembers,
+                  isLoading: _isScopeLoading,
+                  isConsolidating: _isConsolidating,
+                  onScopeChanged: _onSelectOversightScope,
+                  onConsolidate: _handleConsolidate,
+                  resourceLabel: 'financial overview',
+                ),
+                const SizedBox(height: 16),
+              ],
+
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
@@ -760,7 +930,8 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
               _buildCashflowCard(),
               const SizedBox(height: 12),
 
-              if (_unpaidInvoices.isNotEmpty || _reconciliationStatus?.lastAuditAt != null) ...[
+              if (_canRecordPayments &&
+                  (_unpaidInvoices.isNotEmpty || _reconciliationStatus?.lastAuditAt != null)) ...[
                 _buildWeeklyAuditStrip(),
                 const SizedBox(height: 12),
               ],
@@ -958,9 +1129,9 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
 
   Widget _buildQuickActions() {
     final ws = _activeWorkspace;
-    final canCreateInvoice = ws == null || ws.canCreateInvoice;
-    final canCreateQuote = ws == null || ws.canManageQuotations;
-    final canViewExpenses = ws == null || ws.canViewExpenses;
+    final canCreateInvoice = _canCreateInvoice;
+    final canCreateQuote = _canCreateQuote;
+    final canLogExpenses = _canViewExpenses && _canManageExpenses;
     final showTeamAction = (_profile?.hasActiveBusinessWorkspace == true) ||
         (_profile?.activeTeamMemberCount ?? 0) > 0 ||
         (ws != null && !ws.isOwner);
@@ -1012,7 +1183,7 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
             icon: Icons.people_rounded,
             onTap: _navigateToCustomers,
           ),
-          if (canViewExpenses) ...[
+          if (canLogExpenses) ...[
             const SizedBox(width: 8),
             _buildActionButton(
               label: 'Log Expense',
@@ -1278,7 +1449,7 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
             ),
             const SizedBox(width: 12),
             Expanded(
-              child: (_activeWorkspace == null || _activeWorkspace!.canViewCostsAndProfit)
+              child: _canViewCostsAndProfit
                   ? _buildMetricCard(
                       title: 'Net profit',
                       amount: _netProfit,
@@ -1544,7 +1715,9 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
         .join(' + ');
 
     return InkWell(
-      onTap: () => _openReconciliationFlow(forceOverride: false),
+      onTap: _canRecordPayments
+          ? () => _openReconciliationFlow(forceOverride: false)
+          : _navigateToInvoices,
       borderRadius: BorderRadius.circular(16),
       child: Container(
         padding: const EdgeInsets.all(16),
@@ -1575,7 +1748,9 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    'Tap to confirm Paid or Still Pending.',
+                    _canRecordPayments
+                        ? 'Tap to confirm Paid or Still Pending.'
+                        : 'Tap to review overdue invoices.',
                     style: GoogleFonts.figtree(
                       fontSize: 12,
                       fontWeight: FontWeight.w500,
@@ -1593,7 +1768,7 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
                 borderRadius: BorderRadius.circular(999),
               ),
               child: Text(
-                'Confirm',
+                _canRecordPayments ? 'Confirm' : 'View',
                 style: GoogleFonts.figtree(
                   fontWeight: FontWeight.w700,
                   fontSize: 12,
@@ -1628,7 +1803,7 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
         : _receipts
             .where((r) => r.currency.trim().toUpperCase() == _effectiveCurrencyFilter)
             .length;
-    final canSeeExpenses = _activeWorkspace == null || _activeWorkspace!.canViewExpenses;
+    final canSeeExpenses = _canViewExpenses;
 
     return Column(
       children: [
@@ -1756,6 +1931,10 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
             .toList();
 
     if (scopedInvoices.isEmpty) {
+      final bool isScopedEmpty = _invoices.isEmpty && !_oversightScope.isConsolidated;
+      final String scopeOwnerLabel = _oversightScope.isMember
+          ? (_oversightScope.memberName ?? 'this member')
+          : 'your account';
       return Container(
         padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 20),
         alignment: Alignment.center,
@@ -1765,9 +1944,11 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
             const Icon(Icons.receipt_long_rounded, size: 36, color: AppColors.mutedLight),
             const SizedBox(height: 12),
             Text(
-              _invoices.isEmpty
-                  ? 'No invoices yet'
-                  : 'No $_effectiveCurrencyFilter invoices yet',
+              isScopedEmpty
+                  ? 'No invoices for $scopeOwnerLabel'
+                  : (_invoices.isEmpty
+                      ? 'No invoices yet'
+                      : 'No $_effectiveCurrencyFilter invoices yet'),
               textAlign: TextAlign.center,
               style: GoogleFonts.figtree(
                 fontWeight: FontWeight.w700,
@@ -1777,9 +1958,11 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
             ),
             const SizedBox(height: 4),
             Text(
-              _invoices.isEmpty
-                  ? 'No invoices yet. Create your first one.'
-                  : 'Switch currency filter above or create a $_effectiveCurrencyFilter invoice.',
+              isScopedEmpty
+                  ? 'Switch back to All Team to view consolidated workspace invoices.'
+                  : (_invoices.isEmpty
+                      ? 'No invoices yet. Create your first one.'
+                      : 'Switch currency filter above or create a $_effectiveCurrencyFilter invoice.'),
               textAlign: TextAlign.center,
               style: GoogleFonts.figtree(
                 fontSize: 13,
@@ -1787,6 +1970,15 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
                 color: AppColors.muted,
               ),
             ),
+            if (isScopedEmpty) ...[
+              const SizedBox(height: 12),
+              TextButton(
+                onPressed: () => _onSelectOversightScope(
+                  OversightScope.consolidated(workspaceId: _activeWorkspace?.id),
+                ),
+                child: const Text('Show All Team'),
+              ),
+            ],
           ],
         ),
       );

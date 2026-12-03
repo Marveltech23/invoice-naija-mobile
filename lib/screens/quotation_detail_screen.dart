@@ -9,6 +9,7 @@ import '../models/user_profile.dart';
 import '../models/workspace_team.dart';
 import '../services/supabase_service.dart';
 import '../services/workspace_service.dart';
+import '../services/local_cache_service.dart';
 import 'create_quotation_screen.dart';
 import 'customer_detail_screen.dart';
 import 'invoice_detail_screen.dart';
@@ -37,13 +38,32 @@ class _QuotationDetailScreenState extends State<QuotationDetailScreen> {
   bool _isSharing = false;
   bool _isUpdatingStatus = false;
 
-  bool get _canViewCosts =>
-      _activeWorkspace == null || _activeWorkspace!.canViewCostsAndProfit;
+  String? get _currentUserId => SupabaseService.currentUser?.id;
+  String? get _quotationCreatorId => _quotation.createdBy ?? _quotation.userId;
+
+  bool get _isRestrictedPendingWorkspace =>
+      _activeWorkspace == null && (_profile?.isInvitedTeamMember == true);
+
+  bool get _canViewCosts => _activeWorkspace != null
+      ? _activeWorkspace!.canViewCostsAndProfit
+      : !_isRestrictedPendingWorkspace;
+
+  bool get _canEditQuotation => _activeWorkspace != null
+      ? _activeWorkspace!.canEditQuotation(_quotationCreatorId, _currentUserId)
+      : !_isRestrictedPendingWorkspace;
+
+  bool get _canConvertToInvoice => _activeWorkspace != null
+      ? (_activeWorkspace!.canManageInvoices || _activeWorkspace!.canManageAllInvoices)
+      : !_isRestrictedPendingWorkspace;
 
   @override
   void initState() {
     super.initState();
     _quotation = widget.quotation;
+    _profile = LocalCacheService.getCachedUserProfile(
+      expectedUserId: SupabaseService.currentUser?.id ?? '',
+    );
+    _activeWorkspace = WorkspaceService.getCachedActiveWorkspace();
     _loadProfile();
   }
 
@@ -246,6 +266,8 @@ Thank you for your business!
             convertedInvoiceId: _quotation.convertedInvoiceId,
             createdAt: _quotation.createdAt,
             userId: _quotation.userId,
+            createdBy: _quotation.createdBy,
+            createdByNameSnapshot: _quotation.createdByNameSnapshot,
             businessProfileId: _quotation.businessProfileId,
           );
         });
@@ -401,44 +423,63 @@ Thank you for your business!
           ),
         ),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.edit_rounded, color: AppColors.ink),
-            tooltip: 'Edit Quotation',
-            onPressed: () async {
-              final updated = await Navigator.of(context).push<Quotation>(
-                MaterialPageRoute(
-                  builder: (_) => CreateQuotationScreen(quotationToEdit: _quotation),
-                ),
-              );
-              if (updated != null && mounted) {
-                setState(() => _quotation = updated);
-              }
-            },
-          ),
-          IconButton(
-            icon: const Icon(Icons.delete_rounded, color: AppColors.danger),
-            onPressed: () async {
-              final nav = Navigator.of(context);
-              final confirm = await showDialog<bool>(
-                context: context,
-                builder: (ctx) => AlertDialog(
-                  title: Text('Delete quotation', style: GoogleFonts.figtree(fontWeight: FontWeight.w700, color: AppColors.ink)),
-                  content: Text('Are you sure you want to delete this quotation?', style: GoogleFonts.figtree(color: AppColors.muted)),
-                  actions: [
-                    TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
-                    TextButton(
-                      onPressed: () => Navigator.of(ctx).pop(true),
-                      child: Text('Delete', style: GoogleFonts.figtree(color: AppColors.danger, fontWeight: FontWeight.w700)),
-                    ),
-                  ],
-                ),
-              );
-              if (confirm == true) {
-                await SupabaseService.deleteQuotation(_quotation.id);
-                if (mounted) nav.pop(true);
-              }
-            },
-          ),
+          if (_canEditQuotation) ...[
+            IconButton(
+              icon: const Icon(Icons.edit_rounded, color: AppColors.ink),
+              tooltip: 'Edit Quotation',
+              onPressed: () async {
+                final updated = await Navigator.of(context).push<Quotation>(
+                  MaterialPageRoute(
+                    builder: (_) => CreateQuotationScreen(quotationToEdit: _quotation),
+                  ),
+                );
+                if (updated != null && mounted) {
+                  setState(() => _quotation = updated);
+                }
+              },
+            ),
+            IconButton(
+              icon: const Icon(Icons.delete_rounded, color: AppColors.danger),
+              onPressed: () async {
+                final nav = Navigator.of(context);
+                final messenger = ScaffoldMessenger.of(context);
+                final confirm = await showDialog<bool>(
+                  context: context,
+                  builder: (ctx) => AlertDialog(
+                    title: Text('Delete quotation', style: GoogleFonts.figtree(fontWeight: FontWeight.w700, color: AppColors.ink)),
+                    content: Text('Are you sure you want to delete this quotation?', style: GoogleFonts.figtree(color: AppColors.muted)),
+                    actions: [
+                      TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
+                      TextButton(
+                        onPressed: () => Navigator.of(ctx).pop(true),
+                        child: Text('Delete', style: GoogleFonts.figtree(color: AppColors.danger, fontWeight: FontWeight.w700)),
+                      ),
+                    ],
+                  ),
+                );
+                if (confirm == true) {
+                  try {
+                    await SupabaseService.deleteQuotation(_quotation.id);
+                    if (mounted) nav.pop(true);
+                  } catch (e, st) {
+                    if (mounted) {
+                      messenger.showSnackBar(
+                        SnackBar(
+                          content: Text(NetworkErrorHelper.getFriendlyMessage(
+                            e,
+                            stackTrace: st,
+                            context: 'delete_quotation',
+                            fallbackMessage: 'Unable to delete quotation right now.',
+                          )),
+                          backgroundColor: AppColors.danger,
+                        ),
+                      );
+                    }
+                  }
+                }
+              },
+            ),
+          ],
         ],
       ),
       body: ListView(
@@ -590,7 +631,7 @@ Thank you for your business!
             const SizedBox(height: 12),
           ],
 
-          if (!_quotation.isConverted && !_quotation.isRejected)
+          if (!_quotation.isConverted && !_quotation.isRejected && _canConvertToInvoice)
             SizedBox(
               width: double.infinity,
               height: 52,
@@ -612,7 +653,7 @@ Thank you for your business!
               ),
             ),
 
-          if (!_quotation.isConverted) ...[
+          if (!_quotation.isConverted && _canEditQuotation) ...[
             const SizedBox(height: 10),
             Row(
               children: [

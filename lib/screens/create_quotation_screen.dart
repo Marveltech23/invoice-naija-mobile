@@ -8,6 +8,7 @@ import '../models/quotation.dart';
 import '../models/workspace_team.dart';
 import '../services/supabase_service.dart';
 import '../services/workspace_service.dart';
+import '../services/local_cache_service.dart';
 import '../widgets/network_error_dialog.dart';
 import 'quotation_detail_screen.dart';
 
@@ -43,8 +44,23 @@ class _CreateQuotationScreenState extends State<CreateQuotationScreen> {
   bool _isSaving = false;
   WorkspaceSummary? _activeWorkspace;
 
-  bool get _canViewCosts =>
-      _activeWorkspace == null || _activeWorkspace!.canViewCostsAndProfit;
+  bool get _canViewCosts {
+    if (_activeWorkspace != null) return _activeWorkspace!.canViewCostsAndProfit;
+    final userId = SupabaseService.currentUser?.id ?? '';
+    final cachedProfile = LocalCacheService.getCachedUserProfile(expectedUserId: userId);
+    if (cachedProfile?.isInvitedTeamMember == true) return false;
+    return true;
+  }
+
+  bool get _canManageCustomers {
+    if (_activeWorkspace != null) {
+      return _activeWorkspace!.canManageCustomers || _activeWorkspace!.canManageAllCustomers;
+    }
+    final userId = SupabaseService.currentUser?.id ?? '';
+    final cachedProfile = LocalCacheService.getCachedUserProfile(expectedUserId: userId);
+    if (cachedProfile?.isInvitedTeamMember == true) return false;
+    return true;
+  }
 
   String get _currencySymbol => AppConstants.getCurrencySymbol(_selectedCurrency);
   String _fmt(num amount) => AppConstants.formatCurrency(amount, currency: _selectedCurrency);
@@ -59,6 +75,10 @@ class _CreateQuotationScreenState extends State<CreateQuotationScreen> {
   @override
   void initState() {
     super.initState();
+    _activeWorkspace = WorkspaceService.getCachedActiveWorkspace();
+    if (!_canManageCustomers) {
+      _saveNewCustomerToCrm = false;
+    }
     _loadWorkspaceContext();
     if (widget.quotationToEdit != null) {
       final q = widget.quotationToEdit!;
@@ -302,8 +322,8 @@ class _CreateQuotationScreenState extends State<CreateQuotationScreen> {
     try {
       String? customerId = _selectedCustomerId;
 
-      // Auto-save new customer to CRM if requested
-      if (customerId == null && _saveNewCustomerToCrm) {
+      // Auto-save new customer to CRM if requested and permitted
+      if (customerId == null && _saveNewCustomerToCrm && _canManageCustomers) {
         try {
           final newCust = await SupabaseService.createCustomer(
             name: customerName,
@@ -457,7 +477,7 @@ class _CreateQuotationScreenState extends State<CreateQuotationScreen> {
                   _customerAddressCtrl,
                   hint: 'e.g. Victoria Island, Lagos',
                 ),
-                if (_selectedCustomerId == null) ...[
+                if (_selectedCustomerId == null && _canManageCustomers) ...[
                   const SizedBox(height: 12),
                   Row(
                     children: [

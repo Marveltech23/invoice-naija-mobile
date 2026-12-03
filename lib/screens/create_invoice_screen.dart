@@ -50,8 +50,23 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
   WorkspaceSummary? _activeWorkspace;
   int _costsVersion = 0;
 
-  bool get _canViewCosts =>
-      _activeWorkspace == null || _activeWorkspace!.canViewCostsAndProfit;
+  bool get _canViewCosts {
+    if (_activeWorkspace != null) return _activeWorkspace!.canViewCostsAndProfit;
+    final userId = SupabaseService.currentUser?.id ?? '';
+    final cachedProfile = LocalCacheService.getCachedUserProfile(expectedUserId: userId);
+    if (cachedProfile?.isInvitedTeamMember == true) return false;
+    return true;
+  }
+
+  bool get _canManageCustomers {
+    if (_activeWorkspace != null) {
+      return _activeWorkspace!.canManageCustomers || _activeWorkspace!.canManageAllCustomers;
+    }
+    final userId = SupabaseService.currentUser?.id ?? '';
+    final cachedProfile = LocalCacheService.getCachedUserProfile(expectedUserId: userId);
+    if (cachedProfile?.isInvitedTeamMember == true) return false;
+    return true;
+  }
 
   String get _currencySymbol => AppConstants.getCurrencySymbol(_selectedCurrency);
   String _fmt(num amount) => AppConstants.formatCurrency(amount, currency: _selectedCurrency);
@@ -66,6 +81,10 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
   @override
   void initState() {
     super.initState();
+    _activeWorkspace = WorkspaceService.getCachedActiveWorkspace();
+    if (!_canManageCustomers) {
+      _saveNewCustomerToCrm = false;
+    }
     if (widget.invoiceToEdit != null) {
       final inv = widget.invoiceToEdit!;
       _customerNameCtrl.text = inv.customerName;
@@ -349,8 +368,8 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
     try {
       String? customerId = _selectedCustomerId;
 
-      // Auto-save customer to CRM if requested and new
-      if (customerId == null && _saveNewCustomerToCrm) {
+      // Auto-save customer to CRM if requested and permitted
+      if (customerId == null && _saveNewCustomerToCrm && _canManageCustomers) {
         try {
           final newCust = await SupabaseService.createCustomer(
             name: customer,
@@ -546,7 +565,7 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
                   _customerAddressCtrl,
                   hint: 'e.g. Victoria Island, Lagos',
                 ),
-                if (_selectedCustomerId == null) ...[
+                if (_selectedCustomerId == null && _canManageCustomers) ...[
                   const SizedBox(height: 12),
                   Row(
                     children: [

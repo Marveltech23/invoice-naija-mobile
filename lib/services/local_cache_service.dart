@@ -7,11 +7,13 @@ import '../models/customer.dart';
 import '../models/expense.dart';
 import '../models/receipt.dart';
 import '../models/admin_message.dart';
+import '../models/workspace_team.dart';
 
 class LocalCacheService {
   static SharedPreferences? _prefs;
 
   static const String _keyProfile = 'cache_user_profile';
+  static const String _keyActiveWorkspace = 'cache_active_workspace';
   static const String _keyInvoices = 'cache_invoices';
   static const String _keyQuotations = 'cache_quotations';
   static const String _keyCustomers = 'cache_customers';
@@ -56,6 +58,43 @@ class LocalCacheService {
         return null;
       }
       return profile;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  // --- ACTIVE WORKSPACE SUMMARY ---
+  static Future<void> saveActiveWorkspace(
+    WorkspaceSummary? ws, {
+    String? userId,
+  }) async {
+    await init();
+    if (ws == null) {
+      await prefs.remove(_keyActiveWorkspace);
+      return;
+    }
+    final map = ws.toCacheMap();
+    if (userId != null && userId.isNotEmpty) {
+      map['_cached_user_id'] = userId;
+    }
+    await prefs.setString(_keyActiveWorkspace, jsonEncode(map));
+  }
+
+  static WorkspaceSummary? getActiveWorkspace({String? expectedUserId}) {
+    if (_prefs == null) return null;
+    final jsonStr = prefs.getString(_keyActiveWorkspace);
+    if (jsonStr == null || jsonStr.isEmpty) return null;
+    try {
+      final map = jsonDecode(jsonStr) as Map<String, dynamic>;
+      final cachedUid = map['_cached_user_id']?.toString();
+      if (expectedUserId != null &&
+          expectedUserId.isNotEmpty &&
+          cachedUid != null &&
+          cachedUid.isNotEmpty &&
+          cachedUid != expectedUserId) {
+        return null;
+      }
+      return WorkspaceSummary.fromCacheMap(map);
     } catch (_) {
       return null;
     }
@@ -270,10 +309,11 @@ class LocalCacheService {
     );
   }
 
-  // --- CLEAR ON LOGOUT ---
+  // --- CLEAR ON LOGOUT / WORKSPACE SWITCH ---
   static Future<void> clearAll() async {
     await init();
     await prefs.remove(_keyProfile);
+    await prefs.remove(_keyActiveWorkspace);
     await prefs.remove(_keyInvoices);
     await prefs.remove(_keyQuotations);
     await prefs.remove(_keyCustomers);

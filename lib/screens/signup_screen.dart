@@ -61,21 +61,39 @@ class _SignupScreenState extends State<SignupScreen> {
       final res = await SupabaseService.signUp(email: email, password: password);
       if (res.session != null) {
         String? joinedNotice;
+        bool joinedHasError = false;
         if (inviteLink.isNotEmpty) {
           try {
             joinedNotice = await WorkspaceService.acceptInvitationByLinkOrToken(inviteLink);
-          } catch (_) {}
+          } on WorkspaceValidationException catch (ve) {
+            joinedNotice = ve.message;
+            joinedHasError = true;
+          } catch (e, st) {
+            joinedNotice = NetworkErrorHelper.getFriendlyMessage(
+              e,
+              stackTrace: st,
+              context: 'signup_accept_invite',
+              fallbackMessage: 'Unable to accept the team invite link right now. You can retry from Team Workspace.',
+            );
+            joinedHasError = true;
+          }
         } else {
           // Automatically join any pending team invitation addressed to this email
           try {
             final accepted = await WorkspaceService.autoAcceptPendingInvites();
             if (accepted) joinedNotice = 'Welcome! Your team workspace invitation was accepted automatically.';
+          } on WorkspaceValidationException catch (ve) {
+            joinedNotice = ve.message;
+            joinedHasError = true;
           } catch (_) {}
         }
         if (mounted) {
           if (joinedNotice != null && joinedNotice.isNotEmpty) {
             ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text(joinedNotice), backgroundColor: AppColors.primary),
+              SnackBar(
+                content: Text(joinedNotice),
+                backgroundColor: joinedHasError ? AppColors.danger : AppColors.primary,
+              ),
             );
           }
           Navigator.of(context).pushAndRemoveUntil(

@@ -5,7 +5,12 @@ import '../core/constants.dart';
 import '../core/theme.dart';
 import '../models/customer.dart';
 import '../models/invoice.dart';
+import '../models/user_profile.dart';
+import '../models/workspace_team.dart';
+import '../services/local_cache_service.dart';
 import '../services/supabase_service.dart';
+import '../services/workspace_service.dart';
+import '../widgets/network_error_dialog.dart';
 import 'create_invoice_screen.dart';
 import 'create_quotation_screen.dart';
 import 'invoice_detail_screen.dart';
@@ -21,19 +26,49 @@ class CustomerDetailScreen extends StatefulWidget {
 
 class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
   late Customer _customer;
+  UserProfile? _profile;
+  WorkspaceSummary? _activeWorkspace;
   List<Invoice> _customerInvoices = [];
   bool _isLoading = true;
+
+  String? get _currentUserId => SupabaseService.currentUser?.id;
+  String? get _customerCreatorId => _customer.createdBy ?? _customer.userId;
+
+  bool get _isRestrictedPendingWorkspace =>
+      _activeWorkspace == null && (_profile?.isInvitedTeamMember == true);
+
+  bool get _canEditCustomer => _activeWorkspace != null
+      ? _activeWorkspace!.canEditCustomer(_customerCreatorId, _currentUserId)
+      : !_isRestrictedPendingWorkspace;
+
+  bool get _canManageInvoices => _activeWorkspace != null
+      ? (_activeWorkspace!.canManageInvoices || _activeWorkspace!.canManageAllInvoices)
+      : !_isRestrictedPendingWorkspace;
+
+  bool get _canManageQuotations => _activeWorkspace != null
+      ? (_activeWorkspace!.canManageQuotations || _activeWorkspace!.canManageAllQuotations)
+      : !_isRestrictedPendingWorkspace;
 
   @override
   void initState() {
     super.initState();
     _customer = widget.customer;
+    final userId = SupabaseService.currentUser?.id ?? '';
+    _profile = LocalCacheService.getCachedUserProfile(expectedUserId: userId);
+    _activeWorkspace = WorkspaceService.getCachedActiveWorkspace();
     _loadInvoices();
   }
 
   Future<void> _loadInvoices() async {
     setState(() => _isLoading = true);
-    final allInvoices = await SupabaseService.getInvoices();
+    final results = await Future.wait<dynamic>([
+      SupabaseService.getInvoices(),
+      WorkspaceService.getActiveWorkspace().catchError((_) => _activeWorkspace),
+      SupabaseService.getUserProfile(),
+    ]);
+    final allInvoices = results[0] as List<Invoice>;
+    final ws = results[1] as WorkspaceSummary?;
+    final profile = results[2] as UserProfile?;
     final filtered = allInvoices.where((inv) {
       return inv.customerName.toLowerCase().trim() == _customer.name.toLowerCase().trim();
     }).toList();
@@ -41,6 +76,8 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
     if (mounted) {
       setState(() {
         _customerInvoices = filtered;
+        _activeWorkspace = ws;
+        _profile = profile;
         _isLoading = false;
       });
     }
@@ -74,30 +111,48 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
           ),
         ),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.delete_rounded, color: AppColors.danger),
-            onPressed: () async {
-              final nav = Navigator.of(context);
-              final confirm = await showDialog<bool>(
-                context: context,
-                builder: (ctx) => AlertDialog(
-                  title: Text('Delete client', style: GoogleFonts.figtree(fontWeight: FontWeight.w700, color: AppColors.ink)),
-                  content: Text('Are you sure you want to delete this client record?', style: GoogleFonts.figtree(color: AppColors.muted)),
-                  actions: [
-                    TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
-                    TextButton(
-                      onPressed: () => Navigator.of(ctx).pop(true),
-                      child: Text('Delete', style: GoogleFonts.figtree(color: AppColors.danger, fontWeight: FontWeight.w700)),
-                    ),
-                  ],
-                ),
-              );
-              if (confirm == true) {
-                await SupabaseService.deleteCustomer(_customer.id);
-                if (mounted) nav.pop(true);
-              }
-            },
-          ),
+          if (_canEditCustomer)
+            IconButton(
+              icon: const Icon(Icons.delete_rounded, color: AppColors.danger),
+              onPressed: () async {
+                final nav = Navigator.of(context);
+                final messenger = ScaffoldMessenger.of(context);
+                final confirm = await showDialog<bool>(
+                  context: context,
+                  builder: (ctx) => AlertDialog(
+                    title: Text('Delete client', style: GoogleFonts.figtree(fontWeight: FontWeight.w700, color: AppColors.ink)),
+                    content: Text('Are you sure you want to delete this client record?', style: GoogleFonts.figtree(color: AppColors.muted)),
+                    actions: [
+                      TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
+                      TextButton(
+                        onPressed: () => Navigator.of(ctx).pop(true),
+                        child: Text('Delete', style: GoogleFonts.figtree(color: AppColors.danger, fontWeight: FontWeight.w700)),
+                      ),
+                    ],
+                  ),
+                );
+                if (confirm == true) {
+                  try {
+                    await SupabaseService.deleteCustomer(_customer.id);
+                    if (mounted) nav.pop(true);
+                  } catch (e, st) {
+                    if (mounted) {
+                      messenger.showSnackBar(
+                        SnackBar(
+                          content: Text(NetworkErrorHelper.getFriendlyMessage(
+                            e,
+                            stackTrace: st,
+                            context: 'delete_customer',
+                            fallbackMessage: 'Unable to delete client right now.',
+                          )),
+                          backgroundColor: AppColors.danger,
+                        ),
+                      );
+                    }
+                  }
+                }
+              },
+            ),
         ],
       ),
       body: ListView(
@@ -336,51 +391,54 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
             ],
           ),
 
-          const SizedBox(height: 12),
-
-          Row(
-            children: [
-              Expanded(
-                child: ElevatedButton.icon(
-                  onPressed: () async {
-                    final res = await Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => CreateInvoiceScreen(preselectedCustomer: _customer)),
-                    );
-                    if (res == true) _loadInvoices();
-                  },
-                  icon: const Icon(Icons.add_rounded, size: 18, color: AppColors.white),
-                  label: Text('New invoice', style: GoogleFonts.figtree(color: AppColors.white, fontSize: 14, fontWeight: FontWeight.w700)),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    foregroundColor: AppColors.white,
-                    elevation: 0,
-                    minimumSize: const Size(0, 52),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          if (_canManageInvoices || _canManageQuotations) ...[
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                if (_canManageInvoices)
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      onPressed: () async {
+                        final res = await Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (_) => CreateInvoiceScreen(preselectedCustomer: _customer)),
+                        );
+                        if (res == true) _loadInvoices();
+                      },
+                      icon: const Icon(Icons.add_rounded, size: 18, color: AppColors.white),
+                      label: Text('New invoice', style: GoogleFonts.figtree(color: AppColors.white, fontSize: 14, fontWeight: FontWeight.w700)),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.primary,
+                        foregroundColor: AppColors.white,
+                        elevation: 0,
+                        minimumSize: const Size(0, 52),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      ),
+                    ),
                   ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: () async {
-                    final res = await Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => CreateQuotationScreen(preselectedCustomer: _customer)),
-                    );
-                    if (res == true) _loadInvoices();
-                  },
-                  icon: const Icon(Icons.request_quote_rounded, size: 18, color: AppColors.ink),
-                  label: Text('New quote', style: GoogleFonts.figtree(color: AppColors.ink, fontSize: 14, fontWeight: FontWeight.w700)),
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(0, 52),
-                    side: const BorderSide(color: AppColors.border),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                if (_canManageInvoices && _canManageQuotations) const SizedBox(width: 12),
+                if (_canManageQuotations)
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () async {
+                        final res = await Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (_) => CreateQuotationScreen(preselectedCustomer: _customer)),
+                        );
+                        if (res == true) _loadInvoices();
+                      },
+                      icon: const Icon(Icons.request_quote_rounded, size: 18, color: AppColors.ink),
+                      label: Text('New quote', style: GoogleFonts.figtree(color: AppColors.ink, fontSize: 14, fontWeight: FontWeight.w700)),
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 52),
+                        side: const BorderSide(color: AppColors.border),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      ),
+                    ),
                   ),
-                ),
-              ),
-            ],
-          ),
+              ],
+            ),
+          ],
 
           const SizedBox(height: 20),
 
@@ -414,21 +472,23 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
               child: Column(
                 children: [
                   Text('No invoices for this client yet.', textAlign: TextAlign.center, style: GoogleFonts.figtree(fontWeight: FontWeight.w700, fontSize: 15, color: AppColors.ink)),
-                  const SizedBox(height: 12),
-                  ElevatedButton.icon(
-                    onPressed: () {
-                      Navigator.of(context).push(
-                        MaterialPageRoute(builder: (_) => CreateInvoiceScreen(preselectedCustomer: _customer)),
-                      );
-                    },
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.primary,
-                      foregroundColor: AppColors.white,
-                      minimumSize: const Size(0, 48),
+                  if (_canManageInvoices) ...[
+                    const SizedBox(height: 12),
+                    ElevatedButton.icon(
+                      onPressed: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(builder: (_) => CreateInvoiceScreen(preselectedCustomer: _customer)),
+                        );
+                      },
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.primary,
+                        foregroundColor: AppColors.white,
+                        minimumSize: const Size(0, 48),
+                      ),
+                      icon: const Icon(Icons.add_rounded, color: AppColors.white, size: 18),
+                      label: Text('Create first invoice', style: GoogleFonts.figtree(color: AppColors.white, fontWeight: FontWeight.w700)),
                     ),
-                    icon: const Icon(Icons.add_rounded, color: AppColors.white, size: 18),
-                    label: Text('Create first invoice', style: GoogleFonts.figtree(color: AppColors.white, fontWeight: FontWeight.w700)),
-                  ),
+                  ],
                 ],
               ),
             ),

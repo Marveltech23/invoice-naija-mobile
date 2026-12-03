@@ -3,10 +3,13 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../core/theme.dart';
 import '../models/customer.dart';
+import '../models/user_profile.dart';
+import '../models/workspace_team.dart';
 import '../services/local_cache_service.dart';
 import '../services/supabase_service.dart';
 import '../services/workspace_service.dart';
 import '../services/app_refresh_service.dart';
+import '../widgets/network_error_dialog.dart';
 import 'customer_detail_screen.dart';
 
 class CustomersScreen extends StatefulWidget {
@@ -17,10 +20,19 @@ class CustomersScreen extends StatefulWidget {
 }
 
 class _CustomersScreenState extends State<CustomersScreen> {
+  UserProfile? _profile;
+  WorkspaceSummary? _activeWorkspace;
   List<Customer> _customers = [];
   List<Customer> _filteredCustomers = [];
   bool _isLoading = true;
   final _searchCtrl = TextEditingController();
+
+  bool get _canManageCustomers {
+    if (_activeWorkspace != null) {
+      return _activeWorkspace!.canManageCustomers || _activeWorkspace!.canManageAllCustomers;
+    }
+    return _profile?.isInvitedTeamMember != true;
+  }
 
   @override
   void initState() {
@@ -29,8 +41,9 @@ class _CustomersScreenState extends State<CustomersScreen> {
     AppRefreshService.tabRefreshTick.addListener(_onForegroundRefresh);
     AppRefreshService.dataVersion.addListener(_onDataVersionChanged);
     final userId = SupabaseService.currentUser?.id ?? '';
-    final cachedProfile = LocalCacheService.getCachedUserProfile(expectedUserId: userId);
-    _customers = cachedProfile != null ? LocalCacheService.getCachedCustomers() : [];
+    _profile = LocalCacheService.getCachedUserProfile(expectedUserId: userId);
+    _activeWorkspace = WorkspaceService.getCachedActiveWorkspace();
+    _customers = _profile != null ? LocalCacheService.getCachedCustomers() : [];
     _filteredCustomers = _customers;
     final hasData = _customers.isNotEmpty;
     _isLoading = !hasData;
@@ -50,6 +63,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
 
   void _onWorkspaceChanged() {
     if (!mounted) return;
+    _activeWorkspace = WorkspaceService.getCachedActiveWorkspace();
     _loadData(silent: false, forceRefresh: true);
   }
 
@@ -85,11 +99,20 @@ class _CustomersScreenState extends State<CustomersScreen> {
 
   Future<void> _loadData({bool silent = false, bool forceRefresh = false}) async {
     if (!silent) setState(() => _isLoading = true);
-    final customers = await SupabaseService.getCustomers(forceRefresh: forceRefresh);
+    final results = await Future.wait<dynamic>([
+      SupabaseService.getCustomers(forceRefresh: forceRefresh),
+      WorkspaceService.getActiveWorkspace(forceRefresh: forceRefresh).catchError((_) => _activeWorkspace),
+      SupabaseService.getUserProfile(forceRefresh: forceRefresh),
+    ]);
+    final customers = results[0] as List<Customer>;
+    final ws = results[1] as WorkspaceSummary?;
+    final profile = results[2] as UserProfile?;
     if (mounted) {
       setState(() {
         _customers = customers;
         _filteredCustomers = _applyFilter(customers, _searchCtrl.text);
+        _activeWorkspace = ws;
+        _profile = profile;
         _isLoading = false;
       });
     }
@@ -165,32 +188,49 @@ class _CustomersScreenState extends State<CustomersScreen> {
                       return;
                     }
 
-                    if (existing == null) {
-                      await SupabaseService.createCustomer(
-                        name: name,
-                        companyName: companyCtrl.text.trim().isEmpty ? null : companyCtrl.text.trim(),
-                        phone: phoneCtrl.text.trim().isEmpty ? null : phoneCtrl.text.trim(),
-                        email: emailCtrl.text.trim().isEmpty ? null : emailCtrl.text.trim(),
-                        address: addressCtrl.text.trim().isEmpty ? null : addressCtrl.text.trim(),
-                        notes: notesCtrl.text.trim().isEmpty ? null : notesCtrl.text.trim(),
-                      );
-                    } else {
-                      final updated = Customer(
-                        id: existing.id,
-                        businessProfileId: existing.businessProfileId,
-                        userId: existing.userId,
-                        name: name,
-                        companyName: companyCtrl.text.trim().isEmpty ? null : companyCtrl.text.trim(),
-                        phone: phoneCtrl.text.trim().isEmpty ? null : phoneCtrl.text.trim(),
-                        email: emailCtrl.text.trim().isEmpty ? null : emailCtrl.text.trim(),
-                        address: addressCtrl.text.trim().isEmpty ? null : addressCtrl.text.trim(),
-                        notes: notesCtrl.text.trim().isEmpty ? null : notesCtrl.text.trim(),
-                        createdAt: existing.createdAt,
-                      );
-                      await SupabaseService.updateCustomer(updated);
-                    }
+                    try {
+                      if (existing == null) {
+                        await SupabaseService.createCustomer(
+                          name: name,
+                          companyName: companyCtrl.text.trim().isEmpty ? null : companyCtrl.text.trim(),
+                          phone: phoneCtrl.text.trim().isEmpty ? null : phoneCtrl.text.trim(),
+                          email: emailCtrl.text.trim().isEmpty ? null : emailCtrl.text.trim(),
+                          address: addressCtrl.text.trim().isEmpty ? null : addressCtrl.text.trim(),
+                          notes: notesCtrl.text.trim().isEmpty ? null : notesCtrl.text.trim(),
+                        );
+                      } else {
+                        final updated = Customer(
+                          id: existing.id,
+                          businessProfileId: existing.businessProfileId,
+                          userId: existing.userId,
+                          createdBy: existing.createdBy,
+                          name: name,
+                          companyName: companyCtrl.text.trim().isEmpty ? null : companyCtrl.text.trim(),
+                          phone: phoneCtrl.text.trim().isEmpty ? null : phoneCtrl.text.trim(),
+                          email: emailCtrl.text.trim().isEmpty ? null : emailCtrl.text.trim(),
+                          address: addressCtrl.text.trim().isEmpty ? null : addressCtrl.text.trim(),
+                          notes: notesCtrl.text.trim().isEmpty ? null : notesCtrl.text.trim(),
+                          createdAt: existing.createdAt,
+                        );
+                        await SupabaseService.updateCustomer(updated);
+                      }
 
-                    if (ctx.mounted) Navigator.of(ctx).pop(true);
+                      if (ctx.mounted) Navigator.of(ctx).pop(true);
+                    } catch (e, st) {
+                      if (mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(NetworkErrorHelper.getFriendlyMessage(
+                              e,
+                              stackTrace: st,
+                              context: 'save_customer',
+                              fallbackMessage: 'Unable to save client right now.',
+                            )),
+                            backgroundColor: AppColors.danger,
+                          ),
+                        );
+                      }
+                    }
                   },
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.primary,
@@ -367,18 +407,20 @@ class _CustomersScreenState extends State<CustomersScreen> {
                 ],
               ),
             ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _showAddCustomerDialog(),
-        backgroundColor: AppColors.primary,
-        foregroundColor: AppColors.white,
-        elevation: 2,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        icon: const Icon(Icons.person_add_rounded, color: AppColors.white),
-        label: Text(
-          'Add Client',
-          style: GoogleFonts.figtree(fontWeight: FontWeight.w700, fontSize: 15, color: AppColors.white),
-        ),
-      ),
+      floatingActionButton: _canManageCustomers
+          ? FloatingActionButton.extended(
+              onPressed: () => _showAddCustomerDialog(),
+              backgroundColor: AppColors.primary,
+              foregroundColor: AppColors.white,
+              elevation: 2,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              icon: const Icon(Icons.person_add_rounded, color: AppColors.white),
+              label: Text(
+                'Add Client',
+                style: GoogleFonts.figtree(fontWeight: FontWeight.w700, fontSize: 15, color: AppColors.white),
+              ),
+            )
+          : null,
     );
   }
 

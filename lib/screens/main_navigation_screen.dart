@@ -22,6 +22,17 @@ class MainNavigationScreen extends StatefulWidget {
   final int initialIndex;
   const MainNavigationScreen({super.key, this.initialIndex = 0});
 
+  /// Cross-screen tab switch request notifier used by modal/pushed screens
+  /// (such as TeamWorkspaceScreen's Owner Oversight jump-to-records sheet).
+  static final ValueNotifier<int?> requestedTabIndex = ValueNotifier<int?>(null);
+  static int _activeCount = 0;
+  static bool get isActive => _activeCount > 0;
+
+  static void requestTab(int tabIndex) {
+    requestedTabIndex.value = null;
+    requestedTabIndex.value = tabIndex;
+  }
+
   @override
   State<MainNavigationScreen> createState() => _MainNavigationScreenState();
 }
@@ -38,8 +49,10 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
   @override
   void initState() {
     super.initState();
+    MainNavigationScreen._activeCount++;
     WidgetsBinding.instance.addObserver(this);
     InvoiceNotificationService.tappedPayload.addListener(_onAdminNotificationTapped);
+    MainNavigationScreen.requestedTabIndex.addListener(_onTabRequested);
 
     _currentIndex = widget.initialIndex;
     _visitedTabs = {widget.initialIndex};
@@ -63,10 +76,22 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
     });
   }
 
+  void _onTabRequested() {
+    final target = MainNavigationScreen.requestedTabIndex.value;
+    if (target == null || !mounted) return;
+    MainNavigationScreen.requestedTabIndex.value = null;
+    if (target >= 0 && target < _screens.length) {
+      _selectTab(target);
+    }
+  }
+
   @override
   void dispose() {
+    MainNavigationScreen._activeCount =
+        (MainNavigationScreen._activeCount - 1).clamp(0, 9999);
     WidgetsBinding.instance.removeObserver(this);
     InvoiceNotificationService.tappedPayload.removeListener(_onAdminNotificationTapped);
+    MainNavigationScreen.requestedTabIndex.removeListener(_onTabRequested);
     super.dispose();
   }
 
