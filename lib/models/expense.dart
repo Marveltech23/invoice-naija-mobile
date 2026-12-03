@@ -60,27 +60,27 @@ class Expense {
   static String getCategoryLabel(String cat) {
     switch (cat.toLowerCase()) {
       case 'rent':
-        return '🏢 Rent & Workspace';
+        return 'Rent & Workspace';
       case 'utilities':
-        return '💡 Utilities & Power';
+        return 'Utilities & Power';
       case 'supplies':
-        return '📦 Office Supplies';
+        return 'Office Supplies';
       case 'salaries':
-        return '👥 Salaries & Wages';
+        return 'Salaries & Wages';
       case 'marketing':
-        return '📣 Marketing & Ads';
+        return 'Marketing & Ads';
       case 'logistics':
-        return '🚚 Logistics & Delivery';
+        return 'Logistics & Delivery';
       case 'maintenance':
-        return '🔧 Repairs & Maintenance';
+        return 'Repairs & Maintenance';
       case 'software':
-        return '💻 Software & Subscriptions';
+        return 'Software & Subscriptions';
       case 'tax':
-        return '🏛️ Taxes & Government Fees';
+        return 'Taxes & Government Fees';
       case 'direct_cogs':
-        return '🛒 Direct Cost of Goods (COGS)';
+        return 'Direct Cost of Goods (COGS)';
       default:
-        return '💼 Other Operating Expenses';
+        return 'Other Operating Expenses';
     }
   }
 }

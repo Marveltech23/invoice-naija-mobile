@@ -165,7 +165,7 @@ class ErrorLoggerService {
       stackTrace: effectiveStack,
       level: 1000,
     );
-    debugPrint('🔴 $logLine');
+    debugPrint('[ERROR] $logLine');
 
     // 2. Fire-and-forget persistence to Supabase `client_error_logs` (admin-readable only,
     //    rate-limited & deduplicated so error loops never bloat Postgres storage)

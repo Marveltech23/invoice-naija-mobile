@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:share_plus/share_plus.dart';
 import '../core/constants.dart';
+import '../core/theme.dart';
 import '../models/customer.dart';
 import '../models/quotation.dart';
 import '../models/user_profile.dart';
@@ -96,16 +97,21 @@ class _QuotationDetailScreenState extends State<QuotationDetailScreen> {
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Convert to Invoice'),
-        content: const Text(
-          'This will automatically generate a new official invoice from this quotation using your current billing allowance. Continue?',
+        title: Text('Convert to invoice', style: GoogleFonts.figtree(fontWeight: FontWeight.w700, color: AppColors.ink)),
+        content: Text(
+          'Generate an official invoice from this quotation using your current billing allowance?',
+          style: GoogleFonts.figtree(color: AppColors.muted),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
           ElevatedButton(
             onPressed: () => Navigator.of(ctx).pop(true),
-            style: ElevatedButton.styleFrom(backgroundColor: AppConstants.primary),
-            child: const Text('Convert', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              foregroundColor: AppColors.white,
+              minimumSize: const Size(0, 44),
+            ),
+            child: Text('Convert', style: GoogleFonts.figtree(color: AppColors.white, fontWeight: FontWeight.w700)),
           ),
         ],
       ),
@@ -119,8 +125,8 @@ class _QuotationDetailScreenState extends State<QuotationDetailScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('✅ Successfully converted to invoice ${invoice.invoiceNumber}!'),
-            backgroundColor: AppConstants.primary,
+            content: Text('Converted to invoice ${invoice.invoiceNumber}.'),
+            backgroundColor: AppColors.primary,
           ),
         );
         Navigator.of(context).pushReplacement(
@@ -151,7 +157,7 @@ class _QuotationDetailScreenState extends State<QuotationDetailScreen> {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(friendly),
-              backgroundColor: Colors.red,
+              backgroundColor: AppColors.danger,
             ),
           );
         }
@@ -205,7 +211,7 @@ Thank you for your business!
               context: 'share_quotation',
               fallbackMessage: 'Unable to share quotation right now. Please try again.',
             )),
-            backgroundColor: Colors.red,
+            backgroundColor: AppColors.danger,
           ),
         );
       }
@@ -244,12 +250,12 @@ Thank you for your business!
           );
         });
         final msg = newStatus == 'accepted'
-            ? '✅ Quotation marked as Accepted.'
+            ? 'Quotation marked as accepted.'
             : newStatus == 'rejected'
-                ? 'Quotation marked as Declined (excluded from revenue).'
-                : 'Quotation reopened as Sent.';
+                ? 'Quotation marked as declined.'
+                : 'Quotation reopened.';
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(msg), backgroundColor: AppConstants.slate800),
+          SnackBar(content: Text(msg), backgroundColor: AppColors.ink),
         );
       }
     } catch (e, st) {
@@ -262,7 +268,7 @@ Thank you for your business!
               context: 'update_quotation_status',
               fallbackMessage: 'Unable to update quotation status right now.',
             )),
-            backgroundColor: Colors.red,
+            backgroundColor: AppColors.danger,
           ),
         );
       }
@@ -290,7 +296,7 @@ Thank you for your business!
               context: 'print_quotation',
               fallbackMessage: 'Unable to print quotation right now. Please try again.',
             )),
-            backgroundColor: Colors.red,
+            backgroundColor: AppColors.danger,
           ),
         );
       }
@@ -309,12 +315,12 @@ Thank you for your business!
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text('✅ Quotation PDF saved: ${path.split('/').last}'),
-              backgroundColor: AppConstants.primary,
+              content: Text('Quotation PDF saved: ${path.split('/').last}'),
+              backgroundColor: AppColors.primary,
               duration: const Duration(seconds: 8),
               action: SnackBarAction(
                 label: 'OPEN',
-                textColor: Colors.amberAccent,
+                textColor: AppColors.white,
                 onPressed: () => OpenFilex.open(path),
               ),
             ),
@@ -327,7 +333,7 @@ Thank you for your business!
           NetworkErrorHelper.showOfflineModal(context, onRetry: _downloadPdf);
         } else {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(NetworkErrorHelper.getFriendlyMessage(e)), backgroundColor: Colors.red),
+            SnackBar(content: Text(NetworkErrorHelper.getFriendlyMessage(e)), backgroundColor: AppColors.danger),
           );
         }
       }
@@ -348,12 +354,12 @@ Thank you for your business!
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text('✅ Quotation Image saved: ${path.split('/').last}'),
-              backgroundColor: AppConstants.primary,
+              content: Text('Quotation image saved: ${path.split('/').last}'),
+              backgroundColor: AppColors.primary,
               duration: const Duration(seconds: 8),
               action: SnackBarAction(
                 label: 'OPEN',
-                textColor: Colors.amberAccent,
+                textColor: AppColors.white,
                 onPressed: () => OpenFilex.open(path),
               ),
             ),
@@ -366,7 +372,7 @@ Thank you for your business!
           NetworkErrorHelper.showOfflineModal(context, onRetry: _downloadImage);
         } else {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(NetworkErrorHelper.getFriendlyMessage(e)), backgroundColor: Colors.red),
+            SnackBar(content: Text(NetworkErrorHelper.getFriendlyMessage(e)), backgroundColor: AppColors.danger),
           );
         }
       }
@@ -380,19 +386,23 @@ Thank you for your business!
     final logo = _profile?.logoUrl;
 
     return Scaffold(
-      backgroundColor: AppConstants.slate50,
+      backgroundColor: AppColors.background,
       appBar: AppBar(
+        backgroundColor: AppColors.surface,
+        elevation: 0,
+        surfaceTintColor: AppColors.transparent,
         title: Text(
           _quotation.quotationNumber,
-          style: GoogleFonts.plusJakartaSans(
+          style: GoogleFonts.figtree(
             fontWeight: FontWeight.w800,
-            fontSize: 18,
-            color: AppConstants.slate900,
+            fontSize: 20,
+            letterSpacing: -0.3,
+            color: AppColors.ink,
           ),
         ),
         actions: [
           IconButton(
-            icon: const Icon(Icons.edit_outlined, color: AppConstants.primary),
+            icon: const Icon(Icons.edit_rounded, color: AppColors.ink),
             tooltip: 'Edit Quotation',
             onPressed: () async {
               final updated = await Navigator.of(context).push<Quotation>(
@@ -406,19 +416,19 @@ Thank you for your business!
             },
           ),
           IconButton(
-            icon: const Icon(Icons.delete_outline, color: Colors.red),
+            icon: const Icon(Icons.delete_rounded, color: AppColors.danger),
             onPressed: () async {
               final nav = Navigator.of(context);
               final confirm = await showDialog<bool>(
                 context: context,
                 builder: (ctx) => AlertDialog(
-                  title: const Text('Delete Quotation'),
-                  content: const Text('Are you sure you want to delete this quotation?'),
+                  title: Text('Delete quotation', style: GoogleFonts.figtree(fontWeight: FontWeight.w700, color: AppColors.ink)),
+                  content: Text('Are you sure you want to delete this quotation?', style: GoogleFonts.figtree(color: AppColors.muted)),
                   actions: [
                     TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
                     TextButton(
                       onPressed: () => Navigator.of(ctx).pop(true),
-                      child: const Text('Delete', style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold)),
+                      child: Text('Delete', style: GoogleFonts.figtree(color: AppColors.danger, fontWeight: FontWeight.w700)),
                     ),
                   ],
                 ),
@@ -432,16 +442,11 @@ Thank you for your business!
         ],
       ),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(20),
         children: [
-          // Status card
           Container(
             padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: AppConstants.slate200),
-            ),
+            decoration: AppTheme.flatCard(),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -449,28 +454,28 @@ Thank you for your business!
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Status', style: GoogleFonts.plusJakartaSans(fontSize: 11, color: AppConstants.slate500)),
+                      Text('Status', style: GoogleFonts.figtree(fontSize: 12, fontWeight: FontWeight.w500, color: AppColors.muted)),
                       const SizedBox(height: 4),
                       Text(
                         _quotation.isConverted
-                            ? 'Converted to Invoice'
+                            ? 'Converted to invoice'
                             : _quotation.isRejected
-                                ? 'Declined by Client'
+                                ? 'Declined by client'
                                 : _quotation.isAccepted
-                                    ? 'Accepted by Client'
+                                    ? 'Accepted by client'
                                     : _quotation.isExpired
-                                        ? 'Validity Expired'
-                                        : 'Sent / Open',
-                        style: GoogleFonts.plusJakartaSans(
-                          fontWeight: FontWeight.w800,
-                          fontSize: 14,
+                                        ? 'Expired'
+                                        : 'Open estimate',
+                        style: GoogleFonts.figtree(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 15,
                           color: _quotation.isConverted || _quotation.isAccepted
-                              ? AppConstants.primaryDark
+                              ? AppColors.primaryDeep
                               : _quotation.isRejected
-                                  ? const Color(0xFFBE123C)
+                                  ? AppColors.dangerDark
                                   : _quotation.isExpired
-                                      ? AppConstants.slate600
-                                      : const Color(0xFFB45309),
+                                      ? AppColors.muted
+                                      : AppColors.warningDark,
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -481,15 +486,14 @@ Thank you for your business!
                 const SizedBox(width: 8),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: _quotation.isConverted || _quotation.isAccepted
-                        ? AppConstants.primaryLight
+                  decoration: AppTheme.statusChip(
+                    background: _quotation.isConverted || _quotation.isAccepted
+                        ? AppColors.primaryTint
                         : _quotation.isRejected
-                            ? const Color(0xFFFFE4E6)
+                            ? AppColors.dangerTint
                             : _quotation.isExpired
-                                ? AppConstants.slate200
-                                : const Color(0xFFFEF3C7),
-                    borderRadius: BorderRadius.circular(20),
+                                ? AppColors.surfaceMuted
+                                : AppColors.warningTint,
                   ),
                   child: Text(
                     _quotation.isConverted
@@ -501,16 +505,16 @@ Thank you for your business!
                                 : _quotation.isExpired
                                     ? 'EXPIRED'
                                     : 'ESTIMATE',
-                    style: GoogleFonts.plusJakartaSans(
+                    style: GoogleFonts.figtree(
                       fontSize: 11,
-                      fontWeight: FontWeight.bold,
+                      fontWeight: FontWeight.w700,
                       color: _quotation.isConverted || _quotation.isAccepted
-                          ? AppConstants.primaryDark
+                          ? AppColors.primaryDeep
                           : _quotation.isRejected
-                              ? const Color(0xFFBE123C)
+                              ? AppColors.dangerDark
                               : _quotation.isExpired
-                                  ? AppConstants.slate700
-                                  : const Color(0xFFB45309),
+                                  ? AppColors.muted
+                                  : AppColors.warningDark,
                     ),
                   ),
                 ),
@@ -518,38 +522,30 @@ Thank you for your business!
             ),
           ),
 
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
 
-          // Private Owner Cost / Profit Breakdown (Privileged Roles Only)
           if (_canViewCosts && _quotation.hasCostData) ...[
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [Color(0xFF0F172A), Color(0xFF1E293B)],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
+                color: AppColors.ink,
                 borderRadius: BorderRadius.circular(16),
-                boxShadow: [
-                  BoxShadow(color: Colors.black.withValues(alpha: 0.15), blurRadius: 10, offset: const Offset(0, 3)),
-                ],
+                border: Border.all(color: AppColors.inkBorder),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
                     children: [
-                      const Icon(Icons.lock, size: 15, color: Color(0xFF4ADE80)),
+                      const Icon(Icons.lock_rounded, size: 16, color: AppColors.primaryLight),
                       const SizedBox(width: 6),
                       Expanded(
                         child: Text(
-                          'OWNER PROFIT ESTIMATE',
-                          style: GoogleFonts.plusJakartaSans(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w800,
-                            color: const Color(0xFF4ADE80),
-                            letterSpacing: 0.5,
+                          'Owner profit estimate',
+                          style: GoogleFonts.figtree(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.primaryLight,
                           ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -557,14 +553,11 @@ Thank you for your business!
                       ),
                       const SizedBox(width: 6),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.1),
-                          borderRadius: BorderRadius.circular(4),
-                        ),
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        decoration: AppTheme.statusChip(background: AppColors.inkSoft),
                         child: Text(
-                          'CONFIDENTIAL',
-                          style: GoogleFonts.plusJakartaSans(fontSize: 9, color: Colors.white70, fontWeight: FontWeight.bold),
+                          'PRIVATE',
+                          style: GoogleFonts.figtree(fontSize: 10, color: AppColors.inkMutedText, fontWeight: FontWeight.w700),
                         ),
                       ),
                     ],
@@ -573,47 +566,48 @@ Thank you for your business!
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Expanded(child: _buildDarkStat('Quoted Subtotal', _quotation.formatAmount(_quotation.subTotal))),
-                      const SizedBox(width: 6),
-                      Expanded(child: _buildDarkStat('Est. Cost', _quotation.formatAmount(_quotation.totalCost), color: Colors.orangeAccent)),
-                      const SizedBox(width: 6),
+                      Expanded(child: _buildDarkStat('Quoted subtotal', _quotation.formatAmount(_quotation.subTotal))),
+                      const SizedBox(width: 8),
+                      Expanded(child: _buildDarkStat('Est. cost', _quotation.formatAmount(_quotation.totalCost), color: AppColors.warningBorder)),
+                      const SizedBox(width: 8),
                       Expanded(
                         child: _buildDarkStat(
-                          'Projected Profit',
+                          'Projected profit',
                           _quotation.formatAmount(_quotation.totalProfit),
-                          color: _quotation.totalProfit >= 0 ? const Color(0xFF4ADE80) : Colors.redAccent,
+                          color: _quotation.totalProfit >= 0 ? AppColors.primaryLight : AppColors.dangerBorder,
                         ),
                       ),
                     ],
                   ),
                   const SizedBox(height: 10),
                   Text(
-                    '🔒 Hidden from client. Only quoted unit prices are shown on exports.',
-                    style: GoogleFonts.plusJakartaSans(fontSize: 10, color: Colors.white54, fontStyle: FontStyle.italic),
+                    'Hidden from client. Only quoted prices appear on exports.',
+                    style: GoogleFonts.figtree(fontSize: 12, fontWeight: FontWeight.w500, color: AppColors.inkMutedText),
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
           ],
 
-          // Actions
           if (!_quotation.isConverted && !_quotation.isRejected)
             SizedBox(
               width: double.infinity,
-              height: 48,
+              height: 52,
               child: ElevatedButton.icon(
                 onPressed: _isConverting ? null : _handleConvert,
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppConstants.primary,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: AppColors.white,
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                 ),
                 icon: _isConverting
-                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                    : const Icon(Icons.transform, color: Colors.white),
+                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(color: AppColors.white, strokeWidth: 2))
+                    : const Icon(Icons.swap_horiz_rounded, color: AppColors.white),
                 label: Text(
-                  _isConverting ? 'Converting to Invoice...' : 'Convert to Official Invoice',
-                  style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold, color: Colors.white),
+                  _isConverting ? 'Converting to invoice...' : 'Convert to invoice',
+                  style: GoogleFonts.figtree(fontWeight: FontWeight.w700, fontSize: 15, color: AppColors.white),
                 ),
               ),
             ),
@@ -627,31 +621,33 @@ Thank you for your business!
                     child: OutlinedButton.icon(
                       onPressed: _isUpdatingStatus ? null : () => _updateQuotationStatus('accepted'),
                       style: OutlinedButton.styleFrom(
-                        side: const BorderSide(color: Color(0xFF86EFAC)),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                        padding: const EdgeInsets.symmetric(vertical: 11),
+                        minimumSize: const Size(0, 48),
+                        side: const BorderSide(color: AppColors.primaryTintBorder),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
                       ),
-                      icon: const Icon(Icons.check_circle_outline, size: 16, color: AppConstants.primaryDark),
+                      icon: const Icon(Icons.check_circle_rounded, size: 16, color: AppColors.primaryDeep),
                       label: Text(
-                        'Mark Accepted',
-                        style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold, fontSize: 12, color: AppConstants.primaryDark),
+                        'Accept',
+                        style: GoogleFonts.figtree(fontWeight: FontWeight.w700, fontSize: 13, color: AppColors.primaryDeep),
                       ),
                     ),
                   ),
-                if (!_quotation.isAccepted && !_quotation.isRejected) const SizedBox(width: 10),
+                if (!_quotation.isAccepted && !_quotation.isRejected) const SizedBox(width: 8),
                 if (!_quotation.isRejected)
                   Expanded(
                     child: OutlinedButton.icon(
                       onPressed: _isUpdatingStatus ? null : () => _updateQuotationStatus('rejected'),
                       style: OutlinedButton.styleFrom(
-                        side: const BorderSide(color: Color(0xFFFECDD3)),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                        padding: const EdgeInsets.symmetric(vertical: 11),
+                        minimumSize: const Size(0, 48),
+                        side: const BorderSide(color: AppColors.dangerBorder),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
                       ),
-                      icon: const Icon(Icons.cancel_outlined, size: 16, color: Color(0xFFBE123C)),
+                      icon: const Icon(Icons.cancel_rounded, size: 16, color: AppColors.dangerDark),
                       label: Text(
-                        'Mark Declined',
-                        style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold, fontSize: 12, color: const Color(0xFFBE123C)),
+                        'Decline',
+                        style: GoogleFonts.figtree(fontWeight: FontWeight.w700, fontSize: 13, color: AppColors.dangerDark),
                       ),
                     ),
                   )
@@ -660,14 +656,15 @@ Thank you for your business!
                     child: OutlinedButton.icon(
                       onPressed: _isUpdatingStatus ? null : () => _updateQuotationStatus('sent'),
                       style: OutlinedButton.styleFrom(
-                        side: const BorderSide(color: AppConstants.slate300),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                        padding: const EdgeInsets.symmetric(vertical: 11),
+                        minimumSize: const Size(0, 48),
+                        side: const BorderSide(color: AppColors.border),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
                       ),
-                      icon: const Icon(Icons.refresh_rounded, size: 16, color: AppConstants.slate700),
+                      icon: const Icon(Icons.refresh_rounded, size: 16, color: AppColors.ink),
                       label: Text(
-                        'Reopen Quote',
-                        style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold, fontSize: 12, color: AppConstants.slate800),
+                        'Reopen quote',
+                        style: GoogleFonts.figtree(fontWeight: FontWeight.w700, fontSize: 13, color: AppColors.ink),
                       ),
                     ),
                   ),
@@ -675,90 +672,82 @@ Thank you for your business!
             ),
           ],
 
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
 
           Row(
             children: [
               Expanded(
-                child: SizedBox(
-                  height: 48,
-                  child: OutlinedButton.icon(
-                    onPressed: _isDownloading ? null : _downloadPdf,
-                    style: OutlinedButton.styleFrom(
-                      side: const BorderSide(color: AppConstants.slate900),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                    ),
-                    icon: _isDownloading
-                        ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: AppConstants.slate900))
-                        : const Icon(Icons.picture_as_pdf_outlined, color: AppConstants.slate900, size: 18),
-                    label: Text(
-                      _isDownloading ? 'Saving PDF...' : 'Download PDF',
-                      style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold, color: AppConstants.slate900, fontSize: 13),
-                    ),
+                child: OutlinedButton.icon(
+                  onPressed: _isDownloading ? null : _downloadPdf,
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(0, 48),
+                    side: const BorderSide(color: AppColors.border),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  ),
+                  icon: _isDownloading
+                      ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.ink))
+                      : const Icon(Icons.picture_as_pdf_rounded, color: AppColors.ink, size: 18),
+                  label: Text(
+                    _isDownloading ? 'Saving...' : 'Save PDF',
+                    style: GoogleFonts.figtree(fontWeight: FontWeight.w700, color: AppColors.ink, fontSize: 13),
                   ),
                 ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 8),
               Expanded(
-                child: SizedBox(
-                  height: 48,
-                  child: ElevatedButton.icon(
-                    onPressed: _isDownloadingImage ? null : _downloadImage,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppConstants.primary,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                    ),
-                    icon: _isDownloadingImage
-                        ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                        : const Icon(Icons.image_outlined, color: Colors.white, size: 18),
-                    label: Text(
-                      _isDownloadingImage ? 'Saving Image...' : 'Download Image',
-                      style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold, color: Colors.white, fontSize: 13),
-                    ),
+                child: OutlinedButton.icon(
+                  onPressed: _isDownloadingImage ? null : _downloadImage,
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(0, 48),
+                    side: const BorderSide(color: AppColors.border),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  ),
+                  icon: _isDownloadingImage
+                      ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.ink))
+                      : const Icon(Icons.image_rounded, color: AppColors.ink, size: 18),
+                  label: Text(
+                    _isDownloadingImage ? 'Saving...' : 'Save Image',
+                    style: GoogleFonts.figtree(fontWeight: FontWeight.w700, color: AppColors.ink, fontSize: 13),
                   ),
                 ),
               ),
             ],
           ),
 
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
 
           Row(
             children: [
               Expanded(
-                child: SizedBox(
-                  height: 48,
-                  child: OutlinedButton.icon(
-                    onPressed: _isSharing ? null : _handleShareWhatsApp,
-                    style: OutlinedButton.styleFrom(
-                      side: const BorderSide(color: Color(0xFF25D366)),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                    ),
-                    icon: _isSharing
-                        ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFF25D366)))
-                        : const Icon(Icons.share, color: Color(0xFF25D366), size: 18),
-                    label: Text(
-                      _isSharing ? 'Sharing...' : 'Share PDF',
-                      style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold, color: const Color(0xFF25D366), fontSize: 13),
-                    ),
+                child: OutlinedButton.icon(
+                  onPressed: _isSharing ? null : _handleShareWhatsApp,
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(0, 48),
+                    side: const BorderSide(color: AppColors.border),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  ),
+                  icon: _isSharing
+                      ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.primary))
+                      : const Icon(Icons.share_rounded, color: AppColors.primaryDeep, size: 18),
+                  label: Text(
+                    _isSharing ? 'Sharing...' : 'Share PDF',
+                    style: GoogleFonts.figtree(fontWeight: FontWeight.w700, color: AppColors.primaryDeep, fontSize: 13),
                   ),
                 ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 8),
               Expanded(
-                child: SizedBox(
-                  height: 48,
-                  child: OutlinedButton.icon(
-                    onPressed: _printQuotation,
-                    style: OutlinedButton.styleFrom(
-                      side: const BorderSide(color: AppConstants.slate300),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                    ),
-                    icon: const Icon(Icons.print_outlined, color: AppConstants.slate700, size: 18),
-                    label: Text(
-                      'Print',
-                      style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold, color: AppConstants.slate800, fontSize: 13),
-                    ),
+                child: OutlinedButton.icon(
+                  onPressed: _printQuotation,
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(0, 48),
+                    side: const BorderSide(color: AppColors.border),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  ),
+                  icon: const Icon(Icons.print_rounded, color: AppColors.ink, size: 18),
+                  label: Text(
+                    'Print',
+                    style: GoogleFonts.figtree(fontWeight: FontWeight.w700, color: AppColors.ink, fontSize: 13),
                   ),
                 ),
               ),
@@ -767,18 +756,12 @@ Thank you for your business!
 
           const SizedBox(height: 16),
 
-          // Quotation Details Card
           Container(
             padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: AppConstants.slate200),
-            ),
+            decoration: AppTheme.flatCard(withShadow: true),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Business Branding Header
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -788,18 +771,18 @@ Thank you for your business!
                         url: logo,
                         width: 48,
                         height: 48,
-                        borderRadius: BorderRadius.circular(8),
-                        fallback: const Icon(Icons.business, size: 32, color: AppConstants.primary),
+                        borderRadius: BorderRadius.circular(10),
+                        fallback: const Icon(Icons.business_rounded, size: 32, color: AppColors.primary),
                       )
                     else
                       Container(
                         width: 42,
                         height: 42,
                         decoration: BoxDecoration(
-                          color: AppConstants.primaryLight,
-                          borderRadius: BorderRadius.circular(8),
+                          color: AppColors.primaryTint,
+                          borderRadius: BorderRadius.circular(10),
                         ),
-                        child: const Icon(Icons.request_quote, color: AppConstants.primary, size: 22),
+                        child: const Icon(Icons.request_quote_rounded, color: AppColors.primary, size: 22),
                       ),
                     const SizedBox(width: 12),
                     Expanded(
@@ -811,11 +794,11 @@ Thank you for your business!
                             textAlign: TextAlign.right,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
-                            style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold, fontSize: 14, color: AppConstants.slate900),
+                            style: GoogleFonts.figtree(fontWeight: FontWeight.w700, fontSize: 15, color: AppColors.ink),
                           ),
                           Text(
                             'Created: ${AppConstants.formatDate(_quotation.createdAt)}',
-                            style: GoogleFonts.plusJakartaSans(fontSize: 11, color: AppConstants.slate500),
+                            style: GoogleFonts.figtree(fontSize: 12, fontWeight: FontWeight.w500, color: AppColors.muted),
                           ),
                         ],
                       ),
@@ -824,10 +807,9 @@ Thank you for your business!
                 ),
 
                 const SizedBox(height: 16),
-                const Divider(color: AppConstants.slate200),
+                const Divider(color: AppColors.border),
                 const SizedBox(height: 12),
 
-                // Customer info with direct CRM link
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -836,19 +818,19 @@ Thank you for your business!
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('CUSTOMER DETAILS', style: GoogleFonts.plusJakartaSans(fontSize: 10, fontWeight: FontWeight.bold, color: AppConstants.slate500)),
+                          Text('Client', style: GoogleFonts.figtree(fontSize: 12, fontWeight: FontWeight.w500, color: AppColors.muted)),
                           const SizedBox(height: 4),
-                          Text(_quotation.customerName, style: GoogleFonts.plusJakartaSans(fontSize: 16, fontWeight: FontWeight.bold, color: AppConstants.slate900)),
+                          Text(_quotation.customerName, style: GoogleFonts.figtree(fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.ink)),
                           if (_quotation.customerPhone != null) ...[
                             const SizedBox(height: 2),
                             Row(
                               children: [
-                                const Icon(Icons.phone, size: 13, color: AppConstants.slate500),
+                                const Icon(Icons.phone_rounded, size: 14, color: AppColors.muted),
                                 const SizedBox(width: 4),
                                 Expanded(
                                   child: Text(
                                     _quotation.customerPhone!,
-                                    style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AppConstants.slate600),
+                                    style: GoogleFonts.figtree(fontSize: 13, fontWeight: FontWeight.w500, color: AppColors.muted),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                   ),
@@ -863,13 +845,13 @@ Thank you for your business!
                               children: [
                                 const Padding(
                                   padding: EdgeInsets.only(top: 2),
-                                  child: Icon(Icons.location_on, size: 13, color: AppConstants.slate500),
+                                  child: Icon(Icons.location_on_rounded, size: 14, color: AppColors.muted),
                                 ),
                                 const SizedBox(width: 4),
                                 Expanded(
                                   child: Text(
                                     _quotation.customerAddress!,
-                                    style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AppConstants.slate600),
+                                    style: GoogleFonts.figtree(fontSize: 13, fontWeight: FontWeight.w500, color: AppColors.muted),
                                   ),
                                 ),
                               ],
@@ -881,19 +863,20 @@ Thank you for your business!
                     const SizedBox(width: 8),
                     InkWell(
                       onTap: _navigateToCustomer,
+                      borderRadius: BorderRadius.circular(999),
                       child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                        decoration: BoxDecoration(
-                          color: AppConstants.primaryLight,
-                          borderRadius: BorderRadius.circular(8),
+                        decoration: AppTheme.statusChip(
+                          background: AppColors.primaryTint,
+                          borderColor: AppColors.primaryTintBorder,
                         ),
                         child: Row(
                           children: [
-                            const Icon(Icons.person, size: 14, color: AppConstants.primary),
+                            const Icon(Icons.person_rounded, size: 14, color: AppColors.primaryDeep),
                             const SizedBox(width: 4),
                             Text(
-                              'CRM Profile',
-                              style: GoogleFonts.plusJakartaSans(fontSize: 11, fontWeight: FontWeight.bold, color: AppConstants.primary),
+                              'Client profile',
+                              style: GoogleFonts.figtree(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.primaryDeep),
                             ),
                           ],
                         ),
@@ -903,10 +886,10 @@ Thank you for your business!
                 ),
 
                 const SizedBox(height: 20),
-                const Divider(color: AppConstants.slate200),
+                const Divider(color: AppColors.border),
                 const SizedBox(height: 14),
 
-                Text('QUOTED ITEMS', style: GoogleFonts.plusJakartaSans(fontSize: 10, fontWeight: FontWeight.bold, color: AppConstants.slate500)),
+                Text('Quoted items', style: GoogleFonts.figtree(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.muted)),
                 const SizedBox(height: 10),
 
                 ..._quotation.items.map((item) => Padding(
@@ -918,37 +901,38 @@ Thank you for your business!
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(item.description, style: GoogleFonts.plusJakartaSans(fontSize: 14, fontWeight: FontWeight.w600, color: AppConstants.slate900)),
-                                Text('${item.quantity} x ${_quotation.formatAmount(item.unitPrice)}',
-                                    style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AppConstants.slate500)),
+                                Text(item.description, style: GoogleFonts.figtree(fontSize: 15, fontWeight: FontWeight.w600, color: AppColors.ink)),
+                                Text('${item.quantity} × ${_quotation.formatAmount(item.unitPrice)}',
+                                    style: GoogleFonts.figtree(fontSize: 12, fontWeight: FontWeight.w500, color: AppColors.muted)),
                               ],
                             ),
                           ),
+                          const SizedBox(width: 8),
                           Text(_quotation.formatAmount(item.total),
-                              style: GoogleFonts.plusJakartaSans(fontSize: 14, fontWeight: FontWeight.bold, color: AppConstants.slate900)),
+                              style: GoogleFonts.figtree(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.ink)),
                         ],
                       ),
                     )),
 
                 const SizedBox(height: 14),
-                const Divider(color: AppConstants.slate200),
+                const Divider(color: AppColors.border),
                 const SizedBox(height: 10),
 
                 _buildSummaryRow('Subtotal', _quotation.formatAmount(_quotation.subTotal)),
                 if (_quotation.vatEnabled) ...[
                   const SizedBox(height: 6),
-                  _buildSummaryRow('VAT (7.5%)', _quotation.formatAmount(_quotation.vatAmount), color: AppConstants.primaryDark),
+                  _buildSummaryRow('VAT (7.5%)', _quotation.formatAmount(_quotation.vatAmount), color: AppColors.primaryDeep),
                 ],
                 const SizedBox(height: 8),
-                _buildSummaryRow('Estimated Total', _quotation.formatAmount(_quotation.totalAmount), isTotal: true),
+                _buildSummaryRow('Estimated total', _quotation.formatAmount(_quotation.totalAmount), isTotal: true),
 
                 if (_quotation.notes != null && _quotation.notes!.isNotEmpty) ...[
                   const SizedBox(height: 16),
-                  const Divider(color: AppConstants.slate200),
+                  const Divider(color: AppColors.border),
                   const SizedBox(height: 8),
-                  Text('NOTES / TERMS', style: GoogleFonts.plusJakartaSans(fontSize: 10, fontWeight: FontWeight.bold, color: AppConstants.slate500)),
+                  Text('Notes', style: GoogleFonts.figtree(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.muted)),
                   const SizedBox(height: 4),
-                  Text(_quotation.notes!, style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AppConstants.slate700)),
+                  Text(_quotation.notes!, style: GoogleFonts.figtree(fontSize: 13, fontWeight: FontWeight.w500, color: AppColors.inkSoft)),
                 ],
               ],
             ),
@@ -959,26 +943,25 @@ Thank you for your business!
   }
 
   Widget _buildDarkStat(String label, String value, {Color? color}) {
-    return Expanded(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label, style: GoogleFonts.plusJakartaSans(fontSize: 10, color: Colors.white60)),
-          const SizedBox(height: 2),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text(
-              value,
-              style: GoogleFonts.plusJakartaSans(
-                fontSize: 14,
-                fontWeight: FontWeight.bold,
-                color: color ?? Colors.white,
-              ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: GoogleFonts.figtree(fontSize: 11, fontWeight: FontWeight.w500, color: AppColors.inkMutedText)),
+        const SizedBox(height: 2),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            value,
+            style: GoogleFonts.figtree(
+              fontSize: 15,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.3,
+              color: color ?? AppColors.white,
             ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
@@ -988,10 +971,10 @@ Thank you for your business!
       children: [
         Text(
           label,
-          style: GoogleFonts.plusJakartaSans(
-            fontSize: isTotal ? 14 : 12,
-            fontWeight: isTotal ? FontWeight.bold : FontWeight.w500,
-            color: isTotal ? AppConstants.slate900 : AppConstants.slate500,
+          style: GoogleFonts.figtree(
+            fontSize: isTotal ? 15 : 13,
+            fontWeight: isTotal ? FontWeight.w700 : FontWeight.w500,
+            color: isTotal ? AppColors.ink : AppColors.muted,
           ),
         ),
         const SizedBox(width: 8),
@@ -1001,10 +984,11 @@ Thank you for your business!
             alignment: Alignment.centerRight,
             child: Text(
               value,
-              style: GoogleFonts.plusJakartaSans(
-                fontSize: isTotal ? 16 : 12,
-                fontWeight: isTotal ? FontWeight.w900 : FontWeight.bold,
-                color: color ?? (isTotal ? AppConstants.primary : AppConstants.slate900),
+              style: GoogleFonts.figtree(
+                fontSize: isTotal ? 18 : 14,
+                fontWeight: isTotal ? FontWeight.w800 : FontWeight.w700,
+                letterSpacing: isTotal ? -0.5 : 0,
+                color: color ?? (isTotal ? AppColors.primaryDeep : AppColors.ink),
               ),
             ),
           ),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../core/constants.dart';
+import '../core/theme.dart';
 import '../models/expense.dart';
 import '../models/invoice.dart';
 import '../models/workspace_team.dart';
@@ -25,18 +26,18 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
   bool _isLoading = true;
 
   final List<Map<String, String>> _categories = [
-    {'id': 'all', 'label': 'All Expenses'},
-    {'id': 'rent', 'label': '🏢 Rent'},
-    {'id': 'utilities', 'label': '💡 Utilities'},
-    {'id': 'supplies', 'label': '📦 Supplies'},
-    {'id': 'salaries', 'label': '👥 Salaries'},
-    {'id': 'logistics', 'label': '🚚 Logistics'},
-    {'id': 'marketing', 'label': '📣 Marketing'},
-    {'id': 'direct_cogs', 'label': '🛒 COGS'},
-    {'id': 'software', 'label': '💻 Software'},
-    {'id': 'maintenance', 'label': '🔧 Repairs'},
-    {'id': 'tax', 'label': '🏛️ Taxes'},
-    {'id': 'other', 'label': '💼 Other'},
+    {'id': 'all', 'label': 'All expenses'},
+    {'id': 'rent', 'label': 'Rent'},
+    {'id': 'utilities', 'label': 'Utilities'},
+    {'id': 'supplies', 'label': 'Supplies'},
+    {'id': 'salaries', 'label': 'Salaries'},
+    {'id': 'logistics', 'label': 'Logistics'},
+    {'id': 'marketing', 'label': 'Marketing'},
+    {'id': 'direct_cogs', 'label': 'COGS'},
+    {'id': 'software', 'label': 'Software'},
+    {'id': 'maintenance', 'label': 'Repairs'},
+    {'id': 'tax', 'label': 'Taxes'},
+    {'id': 'other', 'label': 'Other'},
   ];
 
   @override
@@ -118,7 +119,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
     final result = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
@@ -139,22 +140,22 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Text(
-                      'Record Business Expense',
-                      style: GoogleFonts.plusJakartaSans(
+                      'Record expense',
+                      style: GoogleFonts.figtree(
                         fontSize: 18,
-                        fontWeight: FontWeight.w800,
-                        color: AppConstants.slate900,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.ink,
                       ),
                     ),
                     IconButton(
-                      icon: const Icon(Icons.close),
+                      icon: const Icon(Icons.close_rounded, color: AppColors.muted),
                       onPressed: () => Navigator.of(ctx).pop(),
                     ),
                   ],
                 ),
                 const SizedBox(height: 12),
-                Text('Expense Category', style: GoogleFonts.plusJakartaSans(fontSize: 12, fontWeight: FontWeight.bold, color: AppConstants.slate700)),
-                const SizedBox(height: 4),
+                Text('Category', style: GoogleFonts.figtree(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.ink)),
+                const SizedBox(height: 6),
                 DropdownButtonFormField<String>(
                   initialValue: selectedCat,
                   items: _categories.where((c) => c['id'] != 'all').map((c) {
@@ -166,68 +167,72 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                   decoration: InputDecoration(
                     isDense: true,
                     filled: true,
-                    fillColor: AppConstants.slate50,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: AppConstants.slate200)),
+                    fillColor: AppColors.background,
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: AppColors.border)),
+                    enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: AppColors.border)),
                   ),
                 ),
                 const SizedBox(height: 12),
-                Text('Amount Spent (₦) *', style: GoogleFonts.plusJakartaSans(fontSize: 12, fontWeight: FontWeight.bold, color: AppConstants.slate700)),
-                const SizedBox(height: 4),
+                Text('Amount spent (₦) *', style: GoogleFonts.figtree(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.ink)),
+                const SizedBox(height: 6),
                 TextField(
                   controller: amountCtrl,
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  style: GoogleFonts.plusJakartaSans(fontSize: 14),
+                  style: GoogleFonts.figtree(fontSize: 15, fontWeight: FontWeight.w500, color: AppColors.ink),
                   decoration: InputDecoration(
                     hintText: 'e.g. 25000',
                     isDense: true,
                     filled: true,
-                    fillColor: AppConstants.slate50,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: AppConstants.slate200)),
+                    fillColor: AppColors.background,
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: AppColors.border)),
+                    enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: AppColors.border)),
                   ),
                 ),
                 const SizedBox(height: 12),
-                Text('Description / Note *', style: GoogleFonts.plusJakartaSans(fontSize: 12, fontWeight: FontWeight.bold, color: AppConstants.slate700)),
-                const SizedBox(height: 4),
+                Text('Description *', style: GoogleFonts.figtree(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.ink)),
+                const SizedBox(height: 6),
                 TextField(
                   controller: descCtrl,
-                  style: GoogleFonts.plusJakartaSans(fontSize: 14),
+                  style: GoogleFonts.figtree(fontSize: 15, fontWeight: FontWeight.w500, color: AppColors.ink),
                   decoration: InputDecoration(
-                    hintText: 'e.g. Office electricity token, Generator fuel',
+                    hintText: 'e.g. Office electricity token, fuel',
                     isDense: true,
                     filled: true,
-                    fillColor: AppConstants.slate50,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: AppConstants.slate200)),
+                    fillColor: AppColors.background,
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: AppColors.border)),
+                    enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: AppColors.border)),
                   ),
                 ),
                 const SizedBox(height: 12),
-                Text('Vendor / Payee (Optional)', style: GoogleFonts.plusJakartaSans(fontSize: 12, fontWeight: FontWeight.bold, color: AppConstants.slate700)),
-                const SizedBox(height: 4),
+                Text('Vendor (optional)', style: GoogleFonts.figtree(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.ink)),
+                const SizedBox(height: 6),
                 TextField(
                   controller: vendorCtrl,
-                  style: GoogleFonts.plusJakartaSans(fontSize: 14),
+                  style: GoogleFonts.figtree(fontSize: 15, fontWeight: FontWeight.w500, color: AppColors.ink),
                   decoration: InputDecoration(
-                    hintText: 'e.g. IKEDC, Mobil Filling Station',
+                    hintText: 'e.g. IKEDC, Mobil station',
                     isDense: true,
                     filled: true,
-                    fillColor: AppConstants.slate50,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: AppConstants.slate200)),
+                    fillColor: AppColors.background,
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: AppColors.border)),
+                    enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: AppColors.border)),
                   ),
                 ),
                 const SizedBox(height: 16),
                 SizedBox(
                   width: double.infinity,
-                  height: 46,
+                  height: 52,
                   child: ElevatedButton(
                     onPressed: () async {
                       final desc = descCtrl.text.trim();
                       final amount = double.tryParse(amountCtrl.text.trim()) ?? 0.0;
                       if (desc.isEmpty || amount <= 0) {
                         ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Please enter valid description and amount')),
+                          const SnackBar(content: Text('Please enter a valid description and amount')),
                         );
                         return;
                       }
@@ -243,10 +248,12 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                       if (ctx.mounted) Navigator.of(ctx).pop(true);
                     },
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: AppConstants.primary,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      backgroundColor: AppColors.primary,
+                      foregroundColor: AppColors.white,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                     ),
-                    child: Text('Save Expense', style: GoogleFonts.plusJakartaSans(fontSize: 14, fontWeight: FontWeight.bold, color: Colors.white)),
+                    child: Text('Save expense', style: GoogleFonts.figtree(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.white)),
                   ),
                 ),
                 const SizedBox(height: 20),
@@ -304,21 +311,29 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
     final profitMargin = revenuePaid > 0 ? (netProfit / revenuePaid) * 100 : 0.0;
 
     return Scaffold(
-      backgroundColor: AppConstants.slate50,
+      backgroundColor: AppColors.background,
       appBar: AppBar(
+        backgroundColor: AppColors.surface,
+        elevation: 0,
+        surfaceTintColor: AppColors.transparent,
         title: Text(
-          'Profit & Expense Calculator',
-          style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w800, fontSize: 18, color: AppConstants.slate900),
+          'Expenses & Profit',
+          style: GoogleFonts.figtree(
+            fontWeight: FontWeight.w800,
+            fontSize: 22,
+            letterSpacing: -0.4,
+            color: AppColors.ink,
+          ),
         ),
         actions: [
           IconButton(
-            icon: const Icon(Icons.refresh, color: AppConstants.slate600),
+            icon: const Icon(Icons.refresh_rounded, color: AppColors.ink),
             onPressed: () => _loadData(forceRefresh: true),
           ),
         ],
       ),
       body: _isLoading
-          ? const Center(child: CircularProgressIndicator(color: AppConstants.primary))
+          ? const Center(child: CircularProgressIndicator(color: AppColors.primary))
           : (_activeWorkspace != null && !_activeWorkspace!.canViewExpenses)
               ? Center(
                   child: Padding(
@@ -328,29 +343,30 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                       children: [
                         Container(
                           padding: const EdgeInsets.all(16),
-                          decoration: const BoxDecoration(
-                            color: AppConstants.slate100,
-                            shape: BoxShape.circle,
+                          decoration: BoxDecoration(
+                            color: AppColors.surfaceMuted,
+                            borderRadius: BorderRadius.circular(16),
                           ),
-                          child: const Icon(Icons.lock_outline_rounded, size: 32, color: AppConstants.slate500),
+                          child: const Icon(Icons.lock_rounded, size: 32, color: AppColors.muted),
                         ),
                         const SizedBox(height: 16),
                         Text(
-                          'Restricted to Owner & Finance Roles',
+                          'Restricted to owner and finance roles',
                           textAlign: TextAlign.center,
-                          style: GoogleFonts.plusJakartaSans(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w800,
-                            color: AppConstants.slate900,
+                          style: GoogleFonts.figtree(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.ink,
                           ),
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          'Your workspace role (${_activeWorkspace!.displayRole}) does not include permission to view business expenses or internal profit margins.',
+                          'Your workspace role (${_activeWorkspace!.displayRole}) does not include permission to view expenses or internal profit margins.',
                           textAlign: TextAlign.center,
-                          style: GoogleFonts.plusJakartaSans(
-                            fontSize: 13,
-                            color: AppConstants.slate600,
+                          style: GoogleFonts.figtree(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w500,
+                            color: AppColors.muted,
                           ),
                         ),
                       ],
@@ -359,20 +375,18 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                 )
               : RefreshIndicator(
                   onRefresh: () => _loadData(forceRefresh: true),
-                  color: AppConstants.primary,
+                  color: AppColors.primary,
                   child: CustomScrollView(
                     physics: const AlwaysScrollableScrollPhysics(),
                     slivers: [
                       SliverPadding(
-                        padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                        padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
                         sliver: SliverToBoxAdapter(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              // 1. Timeframe Filter Selector (Daily, Weekly, Monthly, All)
                               _buildTimeframeSelector(),
-                              const SizedBox(height: 14),
-                              // 2. Net Profit Hero Banner for selected timeframe
+                              const SizedBox(height: 12),
                               _buildNetProfitHeroBanner(
                                 netProfit: netProfit,
                                 profitMargin: profitMargin,
@@ -380,8 +394,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                                 itemCost: itemCost,
                                 operatingExpenses: operatingExpenses,
                               ),
-                              const SizedBox(height: 16),
-                              // 3. Tab Navigation (Summary, Invoices & Margins, Expenses)
+                              const SizedBox(height: 12),
                               _buildSegmentedTabSelector(
                                 invoiceCount: periodInvoices.length,
                                 expenseCount: periodExpenses.length,
@@ -393,7 +406,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                       ),
                       if (_currentTab == 0)
                         SliverPadding(
-                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          padding: const EdgeInsets.symmetric(horizontal: 20),
                           sliver: SliverToBoxAdapter(
                             child: _buildOverviewTab(
                               invoiceCount: periodInvoices.length,
@@ -409,18 +422,20 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                       else if (_currentTab == 1) ...[
                         if (periodInvoices.isEmpty)
                           SliverPadding(
-                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            padding: const EdgeInsets.symmetric(horizontal: 20),
                             sliver: SliverToBoxAdapter(
                               child: Container(
                                 padding: const EdgeInsets.all(32),
                                 alignment: Alignment.center,
+                                decoration: AppTheme.flatCard(),
                                 child: Column(
                                   children: [
-                                    const Icon(Icons.receipt_long, size: 48, color: AppConstants.slate400),
+                                    const Icon(Icons.receipt_long_rounded, size: 36, color: AppColors.mutedLight),
                                     const SizedBox(height: 8),
                                     Text(
                                       'No invoices in $_timeframeLabel',
-                                      style: GoogleFonts.plusJakartaSans(color: AppConstants.slate600, fontSize: 14),
+                                      textAlign: TextAlign.center,
+                                      style: GoogleFonts.figtree(color: AppColors.muted, fontSize: 14, fontWeight: FontWeight.w500),
                                     ),
                                   ],
                                 ),
@@ -429,7 +444,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                           )
                         else
                           SliverPadding(
-                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            padding: const EdgeInsets.symmetric(horizontal: 20),
                             sliver: SliverList.builder(
                               itemCount: periodInvoices.length,
                               itemBuilder: (context, index) => _buildInvoiceProfitCard(periodInvoices[index]),
@@ -437,25 +452,27 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                           ),
                       ] else ...[
                         SliverPadding(
-                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+                          padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
                           sliver: SliverToBoxAdapter(
                             child: _buildCategoryFilterChips(),
                           ),
                         ),
                         if (filteredExpenses.isEmpty)
                           SliverPadding(
-                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            padding: const EdgeInsets.symmetric(horizontal: 20),
                             sliver: SliverToBoxAdapter(
                               child: Container(
                                 padding: const EdgeInsets.all(32),
                                 alignment: Alignment.center,
+                                decoration: AppTheme.flatCard(),
                                 child: Column(
                                   children: [
-                                    const Icon(Icons.receipt_outlined, size: 48, color: AppConstants.slate400),
+                                    const Icon(Icons.account_balance_wallet_rounded, size: 36, color: AppColors.mutedLight),
                                     const SizedBox(height: 8),
                                     Text(
                                       'No expenses recorded for $_timeframeLabel',
-                                      style: GoogleFonts.plusJakartaSans(color: AppConstants.slate600, fontSize: 13),
+                                      textAlign: TextAlign.center,
+                                      style: GoogleFonts.figtree(color: AppColors.muted, fontSize: 14, fontWeight: FontWeight.w500),
                                     ),
                                   ],
                                 ),
@@ -464,14 +481,14 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                           )
                         else
                           SliverPadding(
-                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            padding: const EdgeInsets.symmetric(horizontal: 20),
                             sliver: SliverList.builder(
                               itemCount: filteredExpenses.length,
                               itemBuilder: (context, index) => _buildExpenseCard(filteredExpenses[index]),
                             ),
                           ),
                       ],
-                      const SliverToBoxAdapter(child: SizedBox(height: 80)),
+                      const SliverToBoxAdapter(child: SizedBox(height: 88)),
                     ],
                   ),
                 ),
@@ -479,9 +496,12 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
           ? null
           : FloatingActionButton.extended(
               onPressed: _showAddExpenseDialog,
-              backgroundColor: AppConstants.primary,
-              icon: const Icon(Icons.add, color: Colors.white),
-              label: Text('Add Expense', style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold, color: Colors.white)),
+              backgroundColor: AppColors.primary,
+              foregroundColor: AppColors.white,
+              elevation: 2,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              icon: const Icon(Icons.add_rounded, color: AppColors.white),
+              label: Text('Add Expense', style: GoogleFonts.figtree(fontWeight: FontWeight.w700, fontSize: 15, color: AppColors.white)),
             ),
     );
   }
@@ -489,17 +509,13 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
   Widget _buildTimeframeSelector() {
     return Container(
       padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppConstants.slate200),
-      ),
+      decoration: AppTheme.flatCard(radius: 14),
       child: Row(
         children: [
           _buildTimeframeButton('Daily', 'day'),
           _buildTimeframeButton('Weekly', 'week'),
           _buildTimeframeButton('Monthly', 'month'),
-          _buildTimeframeButton('All Time', 'all'),
+          _buildTimeframeButton('All', 'all'),
         ],
       ),
     );
@@ -510,20 +526,20 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
     return Expanded(
       child: InkWell(
         onTap: () => setState(() => _timeframe = value),
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(10),
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 8),
           decoration: BoxDecoration(
-            color: isSelected ? AppConstants.primary : Colors.transparent,
-            borderRadius: BorderRadius.circular(8),
+            color: isSelected ? AppColors.primary : AppColors.transparent,
+            borderRadius: BorderRadius.circular(10),
           ),
           alignment: Alignment.center,
           child: Text(
             label,
-            style: GoogleFonts.plusJakartaSans(
+            style: GoogleFonts.figtree(
               fontSize: 12,
-              fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
-              color: isSelected ? Colors.white : AppConstants.slate600,
+              fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
+              color: isSelected ? AppColors.white : AppColors.muted,
             ),
           ),
         ),
@@ -543,21 +559,10 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: isPositive
-              ? [const Color(0xFF0F172A), const Color(0xFF1E293B)]
-              : [const Color(0xFF7F1D1D), const Color(0xFF991B1B)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.15),
-            blurRadius: 14,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        color: isPositive ? null : AppColors.dangerDark,
+        gradient: isPositive ? AppTheme.heroInkGradient : null,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: isPositive ? AppColors.inkBorder : AppColors.danger),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -568,17 +573,15 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
               Flexible(
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(8),
+                  decoration: AppTheme.statusChip(
+                    background: isPositive ? AppColors.inkSoft : AppColors.danger,
                   ),
                   child: Text(
-                    _timeframeLabel.toUpperCase(),
-                    style: GoogleFonts.plusJakartaSans(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
+                    _timeframeLabel,
+                    style: GoogleFonts.figtree(
+                      color: AppColors.white,
+                      fontWeight: FontWeight.w700,
                       fontSize: 11,
-                      letterSpacing: 0.5,
                     ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -589,15 +592,14 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
               Flexible(
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: isPositive ? const Color(0xFF22C55E).withValues(alpha: 0.25) : Colors.red.withValues(alpha: 0.25),
-                    borderRadius: BorderRadius.circular(8),
+                  decoration: AppTheme.statusChip(
+                    background: isPositive ? AppColors.inkSoft : AppColors.danger,
                   ),
                   child: Text(
-                    isPositive ? 'PROFIT: ${profitMargin.toStringAsFixed(1)}%' : 'DEFICIT',
-                    style: GoogleFonts.plusJakartaSans(
-                      color: isPositive ? const Color(0xFF4ADE80) : Colors.red.shade200,
-                      fontWeight: FontWeight.w800,
+                    isPositive ? 'Margin ${profitMargin.toStringAsFixed(1)}%' : 'Deficit',
+                    style: GoogleFonts.figtree(
+                      color: isPositive ? AppColors.primaryLight : AppColors.dangerTint,
+                      fontWeight: FontWeight.w700,
                       fontSize: 11,
                     ),
                     maxLines: 1,
@@ -609,8 +611,8 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
           ),
           const SizedBox(height: 16),
           Text(
-            'Net Calculated Profit',
-            style: GoogleFonts.plusJakartaSans(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w500),
+            'Net profit',
+            style: GoogleFonts.figtree(color: AppColors.inkMutedText, fontSize: 13, fontWeight: FontWeight.w500),
           ),
           const SizedBox(height: 4),
           FittedBox(
@@ -618,24 +620,25 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
             alignment: Alignment.centerLeft,
             child: Text(
               AppConstants.formatNaira(netProfit),
-              style: GoogleFonts.plusJakartaSans(
-                color: isPositive ? const Color(0xFF4ADE80) : Colors.white,
+              style: GoogleFonts.figtree(
+                color: isPositive ? AppColors.primaryLight : AppColors.white,
                 fontSize: 28,
-                fontWeight: FontWeight.w900,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -0.5,
               ),
             ),
           ),
           const SizedBox(height: 16),
-          const Divider(color: Colors.white24, height: 1),
+          Divider(color: isPositive ? AppColors.inkBorder : AppColors.dangerBorder, height: 1),
           const SizedBox(height: 14),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              _buildHeroSubStat('Revenue Paid', AppConstants.formatNaira(revenuePaid), Colors.white),
+              _buildHeroSubStat('Revenue paid', AppConstants.formatNaira(revenuePaid), AppColors.white),
               const SizedBox(width: 8),
-              _buildHeroSubStat('Item Costs', AppConstants.formatNaira(itemCost), Colors.orangeAccent),
+              _buildHeroSubStat('Item costs', AppConstants.formatNaira(itemCost), AppColors.warningBorder),
               const SizedBox(width: 8),
-              _buildHeroSubStat('Operating Exp', AppConstants.formatNaira(operatingExpenses), Colors.amberAccent),
+              _buildHeroSubStat('Operating exp', AppConstants.formatNaira(operatingExpenses), AppColors.inkMutedText),
             ],
           ),
         ],
@@ -648,12 +651,12 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: GoogleFonts.plusJakartaSans(fontSize: 10, color: Colors.white60), maxLines: 1, overflow: TextOverflow.ellipsis),
+          Text(label, style: GoogleFonts.figtree(fontSize: 11, fontWeight: FontWeight.w500, color: AppColors.inkMutedText), maxLines: 1, overflow: TextOverflow.ellipsis),
           const SizedBox(height: 2),
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
-            child: Text(value, style: GoogleFonts.plusJakartaSans(fontSize: 13, fontWeight: FontWeight.bold, color: color)),
+            child: Text(value, style: GoogleFonts.figtree(fontSize: 14, fontWeight: FontWeight.w700, color: color)),
           ),
         ],
       ),
@@ -665,16 +668,12 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
     required int expenseCount,
   }) {
     return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppConstants.slate200),
-      ),
+      decoration: AppTheme.flatCard(radius: 14),
       child: Row(
         children: [
-          _buildTabItem(0, 'Overview', Icons.analytics_outlined),
-          _buildTabItem(1, 'Invoice Profits ($invoiceCount)', Icons.receipt_long_outlined),
-          _buildTabItem(2, 'Expenses ($expenseCount)', Icons.account_balance_wallet_outlined),
+          _buildTabItem(0, 'Overview', Icons.analytics_rounded),
+          _buildTabItem(1, 'Invoices ($invoiceCount)', Icons.receipt_long_rounded),
+          _buildTabItem(2, 'Expenses ($expenseCount)', Icons.account_balance_wallet_rounded),
         ],
       ),
     );
@@ -690,22 +689,22 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
           decoration: BoxDecoration(
             border: Border(
               bottom: BorderSide(
-                color: isSelected ? AppConstants.primary : Colors.transparent,
+                color: isSelected ? AppColors.primary : AppColors.transparent,
                 width: 2.5,
               ),
             ),
           ),
           child: Column(
             children: [
-              Icon(icon, size: 18, color: isSelected ? AppConstants.primary : AppConstants.slate500),
+              Icon(icon, size: 18, color: isSelected ? AppColors.primary : AppColors.muted),
               const SizedBox(height: 4),
               Text(
                 label,
                 textAlign: TextAlign.center,
-                style: GoogleFonts.plusJakartaSans(
-                  fontSize: 11,
-                  fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
-                  color: isSelected ? AppConstants.primary : AppConstants.slate600,
+                style: GoogleFonts.figtree(
+                  fontSize: 12,
+                  fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                  color: isSelected ? AppColors.primaryDeep : AppColors.muted,
                 ),
               ),
             ],
@@ -727,56 +726,52 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Breakdown Cards
         Row(
           children: [
             Expanded(
               child: _buildMetricCard(
-                title: 'TOTAL INVOICED',
+                title: 'Total invoiced',
                 value: AppConstants.formatNaira(revenueBilled),
-                subtitle: '$invoiceCount invoices generated',
-                icon: Icons.receipt,
-                color: AppConstants.primary,
+                subtitle: '$invoiceCount invoices',
+                icon: Icons.receipt_long_rounded,
+                iconBg: AppColors.primaryTint,
+                iconColor: AppColors.primary,
               ),
             ),
             const SizedBox(width: 12),
             Expanded(
               child: _buildMetricCard(
-                title: 'TOTAL EXPENSES',
+                title: 'Total expenses',
                 value: AppConstants.formatNaira(totalExpenses),
-                subtitle: 'COGS + operating costs',
-                icon: Icons.trending_down,
-                color: Colors.orange.shade700,
+                subtitle: 'COGS + operating',
+                icon: Icons.trending_down_rounded,
+                iconBg: AppColors.warningTint,
+                iconColor: AppColors.warning,
               ),
             ),
           ],
         ),
 
-        const SizedBox(height: 14),
+        const SizedBox(height: 12),
 
-        // Financial Efficiency Formula Card
         Container(
           padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: AppConstants.slate200),
-          ),
+          decoration: AppTheme.flatCard(),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Financial Performance Calculation',
-                style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold, fontSize: 14, color: AppConstants.slate900),
+                'Profit breakdown',
+                style: GoogleFonts.figtree(fontWeight: FontWeight.w700, fontSize: 16, color: AppColors.ink),
               ),
               const SizedBox(height: 12),
-              _buildCalcRow('Total Billed Revenue', AppConstants.formatNaira(revenueBilled)),
-              _buildCalcRow('Paid Collected Revenue', AppConstants.formatNaira(revenuePaid), isPositive: true),
-              _buildCalcRow('Direct Product/Service Costs', '- ${AppConstants.formatNaira(itemCost)}', isNegative: true),
-              _buildCalcRow('Operating Overhead Expenses', '- ${AppConstants.formatNaira(operatingExpenses)}', isNegative: true),
-              const Divider(height: 18, color: AppConstants.slate200),
+              _buildCalcRow('Total billed revenue', AppConstants.formatNaira(revenueBilled)),
+              _buildCalcRow('Collected revenue', AppConstants.formatNaira(revenuePaid), isPositive: true),
+              _buildCalcRow('Direct item costs', '- ${AppConstants.formatNaira(itemCost)}', isNegative: true),
+              _buildCalcRow('Operating expenses', '- ${AppConstants.formatNaira(operatingExpenses)}', isNegative: true),
+              const Divider(height: 20, color: AppColors.border),
               _buildCalcRow(
-                'Calculated Net Profit',
+                'Net profit',
                 AppConstants.formatNaira(netProfit),
                 isBold: true,
                 isPositive: netProfit >= 0,
@@ -790,9 +785,9 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
   }
 
   Widget _buildCalcRow(String label, String value, {bool isPositive = false, bool isNegative = false, bool isBold = false}) {
-    Color color = AppConstants.slate700;
-    if (isPositive) color = AppConstants.primaryDark;
-    if (isNegative) color = Colors.red.shade700;
+    Color color = AppColors.ink;
+    if (isPositive) color = AppColors.primaryDeep;
+    if (isNegative) color = AppColors.dangerDark;
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
@@ -802,7 +797,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
           Expanded(
             child: Text(
               label,
-              style: GoogleFonts.plusJakartaSans(fontSize: 12, fontWeight: isBold ? FontWeight.bold : FontWeight.w500, color: AppConstants.slate600),
+              style: GoogleFonts.figtree(fontSize: 13, fontWeight: isBold ? FontWeight.w700 : FontWeight.w500, color: isBold ? AppColors.ink : AppColors.muted),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
@@ -812,7 +807,15 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
             child: FittedBox(
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerRight,
-              child: Text(value, style: GoogleFonts.plusJakartaSans(fontSize: 13, fontWeight: isBold ? FontWeight.w900 : FontWeight.bold, color: color)),
+              child: Text(
+                value,
+                style: GoogleFonts.figtree(
+                  fontSize: isBold ? 15 : 14,
+                  fontWeight: isBold ? FontWeight.w800 : FontWeight.w700,
+                  letterSpacing: isBold ? -0.3 : 0,
+                  color: color,
+                ),
+              ),
             ),
           ),
         ],
@@ -822,63 +825,58 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
 
   Widget _buildInvoiceProfitCard(Invoice inv) {
     return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppConstants.slate200),
-      ),
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(16),
+      decoration: AppTheme.flatCard(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(inv.invoiceNumber, style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold, fontSize: 14, color: AppConstants.slate900)),
+              Text(inv.invoiceNumber, style: GoogleFonts.figtree(fontWeight: FontWeight.w700, fontSize: 15, color: AppColors.ink)),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: inv.isPaid ? AppConstants.primaryLight : const Color(0xFFFEF3C7),
-                  borderRadius: BorderRadius.circular(6),
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                decoration: AppTheme.statusChip(
+                  background: inv.isPaid ? AppColors.primaryTint : AppColors.warningTint,
                 ),
                 child: Text(
                   inv.status.toUpperCase(),
-                  style: GoogleFonts.plusJakartaSans(fontSize: 10, fontWeight: FontWeight.bold, color: inv.isPaid ? AppConstants.primaryDark : const Color(0xFFB45309)),
+                  style: GoogleFonts.figtree(fontSize: 10, fontWeight: FontWeight.w700, color: inv.isPaid ? AppColors.primaryDeep : AppColors.warningDark),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 4),
-          Text(inv.customerName, style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AppConstants.slate600)),
-          const Divider(height: 16, color: AppConstants.slate100),
+          Text(inv.customerName, style: GoogleFonts.figtree(fontSize: 13, fontWeight: FontWeight.w500, color: AppColors.muted)),
+          const Divider(height: 16, color: AppColors.border),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Billed', style: GoogleFonts.plusJakartaSans(fontSize: 10, color: AppConstants.slate500)),
-                  Text(inv.formatAmount(inv.totalAmount), style: GoogleFonts.plusJakartaSans(fontSize: 13, fontWeight: FontWeight.bold, color: AppConstants.slate800)),
+                  Text('Billed', style: GoogleFonts.figtree(fontSize: 11, fontWeight: FontWeight.w500, color: AppColors.muted)),
+                  Text(inv.formatAmount(inv.totalAmount), style: GoogleFonts.figtree(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.ink)),
                 ],
               ),
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Item Cost', style: GoogleFonts.plusJakartaSans(fontSize: 10, color: AppConstants.slate500)),
-                  Text(inv.formatAmount(inv.totalCost), style: GoogleFonts.plusJakartaSans(fontSize: 13, fontWeight: FontWeight.bold, color: Colors.orange.shade800)),
+                  Text('Item cost', style: GoogleFonts.figtree(fontSize: 11, fontWeight: FontWeight.w500, color: AppColors.muted)),
+                  Text(inv.formatAmount(inv.totalCost), style: GoogleFonts.figtree(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.warningDark)),
                 ],
               ),
               Column(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  Text('Est. Profit', style: GoogleFonts.plusJakartaSans(fontSize: 10, color: AppConstants.slate500)),
+                  Text('Est. profit', style: GoogleFonts.figtree(fontSize: 11, fontWeight: FontWeight.w500, color: AppColors.muted)),
                   Text(
                     inv.formatAmount(inv.totalProfit),
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w900,
-                      color: inv.totalProfit >= 0 ? AppConstants.primaryDark : Colors.red,
+                    style: GoogleFonts.figtree(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w800,
+                      color: inv.totalProfit >= 0 ? AppColors.primaryDeep : AppColors.danger,
                     ),
                   ),
                 ],
@@ -906,16 +904,17 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
             onSelected: (_) {
               setState(() => _selectedCategory = cat['id']!);
             },
-            backgroundColor: Colors.white,
-            selectedColor: AppConstants.primaryLight,
-            labelStyle: GoogleFonts.plusJakartaSans(
-              fontSize: 11,
-              fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-              color: isSelected ? AppConstants.primaryDark : AppConstants.slate700,
+            backgroundColor: AppColors.surface,
+            selectedColor: AppColors.primaryTint,
+            checkmarkColor: AppColors.primaryDeep,
+            labelStyle: GoogleFonts.figtree(
+              fontSize: 12,
+              fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+              color: isSelected ? AppColors.primaryDeep : AppColors.inkSoft,
             ),
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(20),
-              side: BorderSide(color: isSelected ? AppConstants.primary : AppConstants.slate200),
+              borderRadius: BorderRadius.circular(999),
+              side: BorderSide(color: isSelected ? AppColors.primaryTintBorder : AppColors.border),
             ),
           );
         },
@@ -925,26 +924,23 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
 
   Widget _buildExpenseCard(Expense expense) {
     return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppConstants.slate200),
-      ),
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(16),
+      decoration: AppTheme.flatCard(),
       child: Row(
         children: [
           Container(
             width: 40,
             height: 40,
             decoration: BoxDecoration(
-              color: AppConstants.slate100,
+              color: AppColors.surfaceMuted,
               borderRadius: BorderRadius.circular(10),
             ),
             alignment: Alignment.center,
-            child: Text(
-              _getCategoryEmoji(expense.category),
-              style: const TextStyle(fontSize: 18),
+            child: Icon(
+              _getCategoryIcon(expense.category),
+              size: 20,
+              color: AppColors.ink,
             ),
           ),
           const SizedBox(width: 12),
@@ -954,25 +950,27 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
               children: [
                 Text(
                   expense.description,
-                  style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold, fontSize: 13, color: AppConstants.slate900),
+                  style: GoogleFonts.figtree(fontWeight: FontWeight.w700, fontSize: 15, color: AppColors.ink),
                 ),
+                const SizedBox(height: 2),
                 Text(
                   [
                     _getCategoryLabel(expense.category),
                     if (expense.vendorName != null) expense.vendorName,
                     AppConstants.formatDate(expense.expenseDate),
-                  ].join(' • '),
-                  style: GoogleFonts.plusJakartaSans(fontSize: 11, color: AppConstants.slate500),
+                  ].join(' · '),
+                  style: GoogleFonts.figtree(fontSize: 12, fontWeight: FontWeight.w500, color: AppColors.muted),
                 ),
               ],
             ),
           ),
+          const SizedBox(width: 8),
           Text(
             AppConstants.formatNaira(expense.amount),
-            style: GoogleFonts.plusJakartaSans(fontSize: 14, fontWeight: FontWeight.w800, color: Colors.red.shade700),
+            style: GoogleFonts.figtree(fontSize: 14, fontWeight: FontWeight.w800, color: AppColors.dangerDark),
           ),
           IconButton(
-            icon: const Icon(Icons.delete_outline, size: 18, color: AppConstants.slate400),
+            icon: const Icon(Icons.delete_rounded, size: 18, color: AppColors.mutedLight),
             onPressed: () async {
               await SupabaseService.deleteExpense(expense.id);
               _loadData(forceRefresh: true);
@@ -988,15 +986,12 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
     required String value,
     required String subtitle,
     required IconData icon,
-    required Color color,
+    required Color iconBg,
+    required Color iconColor,
   }) {
     return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppConstants.slate200),
-      ),
+      padding: const EdgeInsets.all(16),
+      decoration: AppTheme.flatCard(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1004,49 +999,53 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Expanded(
-                child: Text(title, style: GoogleFonts.plusJakartaSans(fontSize: 10, fontWeight: FontWeight.bold, color: AppConstants.slate500), maxLines: 1, overflow: TextOverflow.ellipsis),
+                child: Text(title, style: GoogleFonts.figtree(fontSize: 12, fontWeight: FontWeight.w500, color: AppColors.muted), maxLines: 1, overflow: TextOverflow.ellipsis),
               ),
-              const SizedBox(width: 4),
-              Icon(icon, size: 16, color: color),
+              const SizedBox(width: 6),
+              Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(color: iconBg, borderRadius: BorderRadius.circular(8)),
+                child: Icon(icon, size: 16, color: iconColor),
+              ),
             ],
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 8),
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
-            child: Text(value, style: GoogleFonts.plusJakartaSans(fontSize: 16, fontWeight: FontWeight.w900, color: AppConstants.slate900)),
+            child: Text(value, style: GoogleFonts.figtree(fontSize: 18, fontWeight: FontWeight.w800, letterSpacing: -0.5, color: AppColors.ink)),
           ),
           const SizedBox(height: 2),
-          Text(subtitle, style: GoogleFonts.plusJakartaSans(fontSize: 10, color: AppConstants.slate500)),
+          Text(subtitle, style: GoogleFonts.figtree(fontSize: 12, fontWeight: FontWeight.w500, color: AppColors.muted)),
         ],
       ),
     );
   }
 
-  String _getCategoryEmoji(String cat) {
+  IconData _getCategoryIcon(String cat) {
     switch (cat.toLowerCase()) {
       case 'rent':
-        return '🏢';
+        return Icons.apartment_rounded;
       case 'utilities':
-        return '💡';
+        return Icons.bolt_rounded;
       case 'supplies':
-        return '📦';
+        return Icons.inventory_2_rounded;
       case 'salaries':
-        return '👥';
+        return Icons.groups_rounded;
       case 'logistics':
-        return '🚚';
+        return Icons.local_shipping_rounded;
       case 'marketing':
-        return '📣';
+        return Icons.campaign_rounded;
       case 'direct_cogs':
-        return '🛒';
+        return Icons.shopping_cart_rounded;
       case 'software':
-        return '💻';
+        return Icons.laptop_rounded;
       case 'maintenance':
-        return '🔧';
+        return Icons.build_rounded;
       case 'tax':
-        return '🏛️';
+        return Icons.account_balance_rounded;
       default:
-        return '💼';
+        return Icons.work_rounded;
     }
   }
 

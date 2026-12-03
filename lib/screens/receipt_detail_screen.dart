@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../core/constants.dart';
+import '../core/theme.dart';
 import '../models/invoice.dart';
 import '../models/receipt.dart';
 import '../models/user_profile.dart';
@@ -92,12 +93,12 @@ class _ReceiptDetailScreenState extends State<ReceiptDetailScreen> {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text('✅ Receipt saved to phone: ${path.split('/').last}'),
-              backgroundColor: AppConstants.primary,
+              content: Text('Receipt saved: ${path.split('/').last}'),
+              backgroundColor: AppColors.primary,
               duration: const Duration(seconds: 8),
               action: SnackBarAction(
                 label: 'OPEN',
-                textColor: Colors.amberAccent,
+                textColor: AppColors.white,
                 onPressed: () => OpenFilex.open(path),
               ),
             ),
@@ -117,7 +118,7 @@ class _ReceiptDetailScreenState extends State<ReceiptDetailScreen> {
                 context: 'download_receipt_pdf',
                 fallbackMessage: 'Unable to download receipt right now. Please try again.',
               )),
-              backgroundColor: Colors.red,
+              backgroundColor: AppColors.danger,
             ),
           );
         }
@@ -140,12 +141,12 @@ class _ReceiptDetailScreenState extends State<ReceiptDetailScreen> {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text('✅ Receipt Image saved: ${path.split('/').last}'),
-              backgroundColor: AppConstants.primary,
+              content: Text('Receipt image saved: ${path.split('/').last}'),
+              backgroundColor: AppColors.primary,
               duration: const Duration(seconds: 8),
               action: SnackBarAction(
                 label: 'OPEN',
-                textColor: Colors.amberAccent,
+                textColor: AppColors.white,
                 onPressed: () => OpenFilex.open(path),
               ),
             ),
@@ -165,7 +166,7 @@ class _ReceiptDetailScreenState extends State<ReceiptDetailScreen> {
                 context: 'download_receipt_image',
                 fallbackMessage: 'Unable to download receipt image right now. Please try again.',
               )),
-              backgroundColor: Colors.red,
+              backgroundColor: AppColors.danger,
             ),
           );
         }
@@ -196,7 +197,7 @@ class _ReceiptDetailScreenState extends State<ReceiptDetailScreen> {
               context: 'share_receipt',
               fallbackMessage: 'Unable to share receipt right now. Please try again.',
             )),
-            backgroundColor: Colors.red,
+            backgroundColor: AppColors.danger,
           ),
         );
       }
@@ -225,7 +226,7 @@ class _ReceiptDetailScreenState extends State<ReceiptDetailScreen> {
               context: 'print_receipt',
               fallbackMessage: 'Unable to print receipt right now. Please try again.',
             )),
-            backgroundColor: Colors.red,
+            backgroundColor: AppColors.danger,
           ),
         );
       }
@@ -237,30 +238,29 @@ class _ReceiptDetailScreenState extends State<ReceiptDetailScreen> {
     final logoUrl = _receipt.businessLogoUrl ?? _profile?.logoUrl;
 
     return Scaffold(
-      backgroundColor: AppConstants.slate50,
+      backgroundColor: AppColors.background,
       appBar: AppBar(
+        backgroundColor: AppColors.surface,
+        elevation: 0,
+        surfaceTintColor: AppColors.transparent,
         title: Text(
           _receipt.receiptNumber,
-          style: GoogleFonts.plusJakartaSans(
+          style: GoogleFonts.figtree(
             fontWeight: FontWeight.w800,
-            fontSize: 18,
-            color: AppConstants.slate900,
+            fontSize: 20,
+            letterSpacing: -0.3,
+            color: AppColors.ink,
           ),
         ),
       ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(20),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Status & Action Card
             Container(
               padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: AppConstants.slate200),
-              ),
+              decoration: AppTheme.flatCard(),
               child: Column(
                 children: [
                   Row(
@@ -268,11 +268,11 @@ class _ReceiptDetailScreenState extends State<ReceiptDetailScreen> {
                     children: [
                       Expanded(
                         child: Text(
-                          'Receipt Status',
-                          style: GoogleFonts.plusJakartaSans(
+                          'Receipt status',
+                          style: GoogleFonts.figtree(
                             fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: AppConstants.slate600,
+                            fontWeight: FontWeight.w500,
+                            color: AppColors.muted,
                           ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -281,24 +281,23 @@ class _ReceiptDetailScreenState extends State<ReceiptDetailScreen> {
                       const SizedBox(width: 8),
                       Flexible(
                         child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                          decoration: BoxDecoration(
-                            color: Colors.green.shade50,
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(color: Colors.green.shade200),
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                          decoration: AppTheme.statusChip(
+                            background: AppColors.primaryTint,
+                            borderColor: AppColors.primaryTintBorder,
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              const Icon(Icons.check_circle, size: 14, color: AppConstants.primary),
+                              const Icon(Icons.check_circle_rounded, size: 14, color: AppColors.primary),
                               const SizedBox(width: 4),
                               Flexible(
                                 child: Text(
                                   'OFFICIAL RECEIPT',
-                                  style: GoogleFonts.plusJakartaSans(
+                                  style: GoogleFonts.figtree(
                                     fontSize: 11,
-                                    fontWeight: FontWeight.w800,
-                                    color: AppConstants.primary,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.primaryDeep,
                                   ),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
@@ -316,16 +315,18 @@ class _ReceiptDetailScreenState extends State<ReceiptDetailScreen> {
                       Expanded(
                         child: ElevatedButton.icon(
                           onPressed: _isSharing ? null : _shareReceiptWhatsApp,
-                          icon: const Icon(Icons.share, size: 16, color: Colors.white),
+                          icon: const Icon(Icons.share_rounded, size: 18, color: AppColors.white),
                           label: Text(
-                            _isSharing ? 'Sharing...' : 'Share WhatsApp',
-                            style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold, fontSize: 12),
+                            _isSharing ? 'Sharing...' : 'WhatsApp',
+                            style: GoogleFonts.figtree(fontWeight: FontWeight.w700, fontSize: 14),
                           ),
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF25D366),
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(vertical: 11),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                            backgroundColor: AppColors.primary,
+                            foregroundColor: AppColors.white,
+                            elevation: 0,
+                            minimumSize: const Size(0, 48),
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                           ),
                         ),
                       ),
@@ -333,15 +334,16 @@ class _ReceiptDetailScreenState extends State<ReceiptDetailScreen> {
                       Expanded(
                         child: OutlinedButton.icon(
                           onPressed: _printReceipt,
-                          icon: const Icon(Icons.print_outlined, size: 16, color: AppConstants.slate700),
+                          icon: const Icon(Icons.print_rounded, size: 18, color: AppColors.ink),
                           label: Text(
                             'Print',
-                            style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w700, fontSize: 12, color: AppConstants.slate800),
+                            style: GoogleFonts.figtree(fontWeight: FontWeight.w700, fontSize: 14, color: AppColors.ink),
                           ),
                           style: OutlinedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(vertical: 11),
-                            side: const BorderSide(color: AppConstants.slate300),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                            minimumSize: const Size(0, 48),
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                            side: const BorderSide(color: AppColors.border),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                           ),
                         ),
                       ),
@@ -351,39 +353,39 @@ class _ReceiptDetailScreenState extends State<ReceiptDetailScreen> {
                   Row(
                     children: [
                       Expanded(
-                        child: ElevatedButton.icon(
+                        child: OutlinedButton.icon(
                           onPressed: _isDownloading ? null : _downloadReceiptPdf,
                           icon: _isDownloading
-                              ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                              : const Icon(Icons.picture_as_pdf_outlined, size: 16, color: Colors.white),
+                              ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(color: AppColors.ink, strokeWidth: 2))
+                              : const Icon(Icons.picture_as_pdf_rounded, size: 18, color: AppColors.ink),
                           label: Text(
-                            _isDownloading ? 'Saving PDF...' : 'Download PDF',
-                            style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold, fontSize: 12),
+                            _isDownloading ? 'Saving...' : 'Save PDF',
+                            style: GoogleFonts.figtree(fontWeight: FontWeight.w700, fontSize: 14, color: AppColors.ink),
                           ),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppConstants.slate900,
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(vertical: 11),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size(0, 48),
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                            side: const BorderSide(color: AppColors.border),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                           ),
                         ),
                       ),
                       const SizedBox(width: 8),
                       Expanded(
-                        child: ElevatedButton.icon(
+                        child: OutlinedButton.icon(
                           onPressed: _isDownloadingImage ? null : _downloadReceiptImage,
                           icon: _isDownloadingImage
-                              ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                              : const Icon(Icons.image_outlined, size: 16, color: Colors.white),
+                              ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(color: AppColors.ink, strokeWidth: 2))
+                              : const Icon(Icons.image_rounded, size: 18, color: AppColors.ink),
                           label: Text(
-                            _isDownloadingImage ? 'Saving Image...' : 'Download Image',
-                            style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold, fontSize: 12),
+                            _isDownloadingImage ? 'Saving...' : 'Save Image',
+                            style: GoogleFonts.figtree(fontWeight: FontWeight.w700, fontSize: 14, color: AppColors.ink),
                           ),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppConstants.primary,
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(vertical: 11),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size(0, 48),
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                            side: const BorderSide(color: AppColors.border),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                           ),
                         ),
                       ),
@@ -393,25 +395,25 @@ class _ReceiptDetailScreenState extends State<ReceiptDetailScreen> {
               ),
             ),
 
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
 
-            // Stamped Official Payment Banner
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: const Color(0xFFF0FDF4),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: const Color(0xFF86EFAC), width: 1.5),
+                color: AppColors.primaryTint,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: AppColors.primaryTintBorder, width: 1),
               ),
               child: Row(
                 children: [
                   Container(
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFDCFCE7),
-                      shape: BoxShape.circle,
+                      color: AppColors.surface,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: AppColors.primaryTintBorder),
                     ),
-                    child: const Icon(Icons.verified, color: Color(0xFF15803D), size: 24),
+                    child: const Icon(Icons.verified_rounded, color: AppColors.primary, size: 22),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
@@ -419,11 +421,11 @@ class _ReceiptDetailScreenState extends State<ReceiptDetailScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'PAYMENT CONFIRMED & RECEIVED IN FULL',
-                          style: GoogleFonts.plusJakartaSans(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w800,
-                            color: const Color(0xFF166534),
+                          'Payment received in full',
+                          style: GoogleFonts.figtree(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.primaryDeep,
                           ),
                         ),
                         const SizedBox(height: 2),
@@ -432,10 +434,11 @@ class _ReceiptDetailScreenState extends State<ReceiptDetailScreen> {
                           alignment: Alignment.centerLeft,
                           child: Text(
                             _receipt.formatAmount(_receipt.amount),
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 20,
-                              fontWeight: FontWeight.w900,
-                              color: const Color(0xFF166534),
+                            style: GoogleFonts.figtree(
+                              fontSize: 22,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: -0.5,
+                              color: AppColors.ink,
                             ),
                           ),
                         ),
@@ -446,27 +449,14 @@ class _ReceiptDetailScreenState extends State<ReceiptDetailScreen> {
               ),
             ),
 
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
 
-            // Printable Paper Card Container
             Container(
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: AppConstants.slate200),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.03),
-                    blurRadius: 10,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
-              ),
+              decoration: AppTheme.flatCard(withShadow: true),
               padding: const EdgeInsets.all(20),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Business Header with Logo
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -487,23 +477,23 @@ class _ReceiptDetailScreenState extends State<ReceiptDetailScreen> {
                             Text(
                               _profile?.businessName ?? _receipt.businessNameSnapshot ?? 'InvoiceNaija Business',
                               textAlign: TextAlign.right,
-                              style: GoogleFonts.plusJakartaSans(
+                              style: GoogleFonts.figtree(
                                 fontSize: 16,
-                                fontWeight: FontWeight.w800,
-                                color: AppConstants.slate900,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.ink,
                               ),
                             ),
                             if (_profile?.businessPhone != null)
                               Text(
                                 _profile!.businessPhone!,
                                 textAlign: TextAlign.right,
-                                style: GoogleFonts.plusJakartaSans(fontSize: 11, color: AppConstants.slate500),
+                                style: GoogleFonts.figtree(fontSize: 12, fontWeight: FontWeight.w500, color: AppColors.muted),
                               ),
                             if (_profile?.businessEmail != null)
                               Text(
                                 _profile!.businessEmail!,
                                 textAlign: TextAlign.right,
-                                style: GoogleFonts.plusJakartaSans(fontSize: 11, color: AppConstants.slate500),
+                                style: GoogleFonts.figtree(fontSize: 12, fontWeight: FontWeight.w500, color: AppColors.muted),
                               ),
                           ],
                         ),
@@ -511,9 +501,8 @@ class _ReceiptDetailScreenState extends State<ReceiptDetailScreen> {
                     ],
                   ),
 
-                  const Divider(height: 32, color: AppConstants.slate200),
+                  const Divider(height: 32, color: AppColors.border),
 
-                  // Receipt Meta Row
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
@@ -521,8 +510,8 @@ class _ReceiptDetailScreenState extends State<ReceiptDetailScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text('INVOICE REFERENCE', style: GoogleFonts.plusJakartaSans(fontSize: 10, color: AppConstants.slate400, fontWeight: FontWeight.bold), maxLines: 1, overflow: TextOverflow.ellipsis),
-                            Text(_receipt.invoiceNumber, style: GoogleFonts.plusJakartaSans(fontSize: 13, fontWeight: FontWeight.bold, color: AppConstants.slate800), maxLines: 1, overflow: TextOverflow.ellipsis),
+                            Text('Invoice reference', style: GoogleFonts.figtree(fontSize: 12, color: AppColors.muted, fontWeight: FontWeight.w500), maxLines: 1, overflow: TextOverflow.ellipsis),
+                            Text(_receipt.invoiceNumber, style: GoogleFonts.figtree(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.ink), maxLines: 1, overflow: TextOverflow.ellipsis),
                           ],
                         ),
                       ),
@@ -531,8 +520,8 @@ class _ReceiptDetailScreenState extends State<ReceiptDetailScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
-                            Text('PAYMENT DATE', style: GoogleFonts.plusJakartaSans(fontSize: 10, color: AppConstants.slate400, fontWeight: FontWeight.bold), maxLines: 1, overflow: TextOverflow.ellipsis),
-                            Text(AppConstants.formatDate(_receipt.paymentDate), style: GoogleFonts.plusJakartaSans(fontSize: 13, fontWeight: FontWeight.bold, color: AppConstants.slate800), maxLines: 1, overflow: TextOverflow.ellipsis),
+                            Text('Payment date', style: GoogleFonts.figtree(fontSize: 12, color: AppColors.muted, fontWeight: FontWeight.w500), maxLines: 1, overflow: TextOverflow.ellipsis),
+                            Text(AppConstants.formatDate(_receipt.paymentDate), style: GoogleFonts.figtree(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.ink), maxLines: 1, overflow: TextOverflow.ellipsis),
                           ],
                         ),
                       ),
@@ -541,56 +530,52 @@ class _ReceiptDetailScreenState extends State<ReceiptDetailScreen> {
 
                   const SizedBox(height: 12),
 
-                  // Payment Method
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Expanded(
-                        child: Text('Payment Method', style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AppConstants.slate600), maxLines: 1, overflow: TextOverflow.ellipsis),
+                        child: Text('Payment method', style: GoogleFonts.figtree(fontSize: 13, fontWeight: FontWeight.w500, color: AppColors.muted), maxLines: 1, overflow: TextOverflow.ellipsis),
                       ),
                       const SizedBox(width: 8),
                       Flexible(
-                        child: Text(_receipt.formattedPaymentMethod, textAlign: TextAlign.right, style: GoogleFonts.plusJakartaSans(fontSize: 12, fontWeight: FontWeight.w700, color: AppConstants.slate900), maxLines: 1, overflow: TextOverflow.ellipsis),
+                        child: Text(_receipt.formattedPaymentMethod, textAlign: TextAlign.right, style: GoogleFonts.figtree(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.ink), maxLines: 1, overflow: TextOverflow.ellipsis),
                       ),
                     ],
                   ),
 
-                  const Divider(height: 24, color: AppConstants.slate200),
+                  const Divider(height: 24, color: AppColors.border),
 
-                  // Received From
                   Text(
-                    'RECEIVED WITH THANKS FROM',
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 10,
-                      fontWeight: FontWeight.bold,
-                      color: AppConstants.slate400,
-                      letterSpacing: 0.5,
+                    'Received from',
+                    style: GoogleFonts.figtree(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                      color: AppColors.muted,
                     ),
                   ),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 4),
                   Text(
                     _receipt.customerName,
-                    style: GoogleFonts.plusJakartaSans(
+                    style: GoogleFonts.figtree(
                       fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: AppConstants.slate900,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.ink,
                     ),
                   ),
                   if (_receipt.customerPhone != null && _receipt.customerPhone!.isNotEmpty) ...[
                     const SizedBox(height: 2),
-                    Text(_receipt.customerPhone!, style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AppConstants.slate600)),
+                    Text(_receipt.customerPhone!, style: GoogleFonts.figtree(fontSize: 13, fontWeight: FontWeight.w500, color: AppColors.muted)),
                   ],
                   if (_receipt.customerAddress != null && _receipt.customerAddress!.isNotEmpty) ...[
                     const SizedBox(height: 2),
-                    Text(_receipt.customerAddress!, style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AppConstants.slate600)),
+                    Text(_receipt.customerAddress!, style: GoogleFonts.figtree(fontSize: 13, fontWeight: FontWeight.w500, color: AppColors.muted)),
                   ],
 
-                  const Divider(height: 28, color: AppConstants.slate200),
+                  const Divider(height: 28, color: AppColors.border),
 
-                  // Paid Items Table
                   Text(
-                    'PAID ITEMS',
-                    style: GoogleFonts.plusJakartaSans(fontSize: 10, fontWeight: FontWeight.bold, color: AppConstants.slate400, letterSpacing: 0.5),
+                    'Paid items',
+                    style: GoogleFonts.figtree(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.muted),
                   ),
                   const SizedBox(height: 8),
 
@@ -606,11 +591,11 @@ class _ReceiptDetailScreenState extends State<ReceiptDetailScreen> {
                               children: [
                                 Text(
                                   item.description,
-                                  style: GoogleFonts.plusJakartaSans(fontSize: 13, fontWeight: FontWeight.w600, color: AppConstants.slate800),
+                                  style: GoogleFonts.figtree(fontSize: 15, fontWeight: FontWeight.w600, color: AppColors.ink),
                                 ),
                                 Text(
                                   '${item.quantity} × ${_receipt.formatAmount(item.unitPrice)}',
-                                  style: GoogleFonts.plusJakartaSans(fontSize: 11, color: AppConstants.slate500),
+                                  style: GoogleFonts.figtree(fontSize: 12, fontWeight: FontWeight.w500, color: AppColors.muted),
                                 ),
                               ],
                             ),
@@ -621,7 +606,7 @@ class _ReceiptDetailScreenState extends State<ReceiptDetailScreen> {
                             alignment: Alignment.centerRight,
                             child: Text(
                               _receipt.formatAmount(item.total),
-                              style: GoogleFonts.plusJakartaSans(fontSize: 13, fontWeight: FontWeight.bold, color: AppConstants.slate900),
+                              style: GoogleFonts.figtree(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.ink),
                             ),
                           ),
                         ],
@@ -629,14 +614,13 @@ class _ReceiptDetailScreenState extends State<ReceiptDetailScreen> {
                     );
                   }),
 
-                  const Divider(height: 28, color: AppConstants.slate200),
+                  const Divider(height: 28, color: AppColors.border),
 
-                  // Summary Totals with Overflow Protection
-                  _buildSummaryRow('Total Invoiced', _receipt.formatAmount(_effectiveInvoice.totalAmount)),
+                  _buildSummaryRow('Total invoiced', _receipt.formatAmount(_effectiveInvoice.totalAmount)),
                   const SizedBox(height: 8),
-                  _buildSummaryRow('Amount Received', _receipt.formatAmount(_receipt.amount), isTotal: true, color: AppConstants.primary),
+                  _buildSummaryRow('Amount received', _receipt.formatAmount(_receipt.amount), isTotal: true, color: AppColors.primaryDeep),
                   const SizedBox(height: 8),
-                  _buildSummaryRow('Balance Due', _receipt.formatAmount(0), color: Colors.green.shade700),
+                  _buildSummaryRow('Balance due', _receipt.formatAmount(0), color: AppColors.primaryDeep),
                 ],
               ),
             ),
@@ -650,12 +634,16 @@ class _ReceiptDetailScreenState extends State<ReceiptDetailScreen> {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(
-          label,
-          style: GoogleFonts.plusJakartaSans(
-            fontSize: isTotal ? 14 : 12,
-            fontWeight: isTotal ? FontWeight.bold : FontWeight.w500,
-            color: isTotal ? AppConstants.slate900 : AppConstants.slate600,
+        Flexible(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: GoogleFonts.figtree(
+              fontSize: isTotal ? 15 : 13,
+              fontWeight: isTotal ? FontWeight.w700 : FontWeight.w500,
+              color: isTotal ? AppColors.ink : AppColors.muted,
+            ),
           ),
         ),
         const SizedBox(width: 8),
@@ -665,10 +653,11 @@ class _ReceiptDetailScreenState extends State<ReceiptDetailScreen> {
             alignment: Alignment.centerRight,
             child: Text(
               value,
-              style: GoogleFonts.plusJakartaSans(
-                fontSize: isTotal ? 16 : 13,
-                fontWeight: isTotal ? FontWeight.w900 : FontWeight.bold,
-                color: color ?? (isTotal ? AppConstants.primary : AppConstants.slate900),
+              style: GoogleFonts.figtree(
+                fontSize: isTotal ? 17 : 14,
+                fontWeight: isTotal ? FontWeight.w800 : FontWeight.w700,
+                letterSpacing: isTotal ? -0.3 : 0,
+                color: color ?? (isTotal ? AppColors.primaryDeep : AppColors.ink),
               ),
             ),
           ),

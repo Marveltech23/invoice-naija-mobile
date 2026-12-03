@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../core/constants.dart';
+import '../core/theme.dart';
 import '../models/invoice.dart';
 import '../models/user_profile.dart';
 import '../services/supabase_service.dart';
@@ -143,19 +144,23 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
     final filtered = _computeFilteredInvoices(effectiveCurrency);
 
     return Scaffold(
-      backgroundColor: AppConstants.slate50,
+      backgroundColor: AppColors.background,
       appBar: AppBar(
+        backgroundColor: AppColors.surface,
+        elevation: 0,
+        surfaceTintColor: AppColors.transparent,
         title: Text(
           'Invoices',
-          style: GoogleFonts.plusJakartaSans(
+          style: GoogleFonts.figtree(
             fontWeight: FontWeight.w800,
-            fontSize: 20,
-            color: AppConstants.slate900,
+            fontSize: 22,
+            letterSpacing: -0.4,
+            color: AppColors.ink,
           ),
         ),
         actions: [
           IconButton(
-            icon: const Icon(Icons.refresh, color: AppConstants.slate600),
+            icon: const Icon(Icons.refresh_rounded, color: AppColors.ink),
             tooltip: 'Refresh Invoices',
             onPressed: () => _loadData(forceRefresh: true),
           ),
@@ -168,40 +173,43 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
           );
           if (res == true) _loadData(forceRefresh: true);
         },
-        backgroundColor: AppConstants.primary,
-        icon: const Icon(Icons.add, color: Colors.white),
+        backgroundColor: AppColors.primary,
+        foregroundColor: AppColors.white,
+        elevation: 2,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        icon: const Icon(Icons.add_rounded, color: AppColors.white),
         label: Text(
           'New Invoice',
-          style: GoogleFonts.plusJakartaSans(
-            fontWeight: FontWeight.bold,
-            color: Colors.white,
+          style: GoogleFonts.figtree(
+            fontWeight: FontWeight.w700,
+            fontSize: 15,
+            color: AppColors.white,
           ),
         ),
       ),
       body: _isLoading
-          ? const Center(child: CircularProgressIndicator(color: AppConstants.primary))
+          ? const Center(child: CircularProgressIndicator(color: AppColors.primary))
           : RefreshIndicator(
               onRefresh: () => _loadData(forceRefresh: true),
-              color: AppConstants.primary,
+              color: AppColors.primary,
               child: Column(
                 children: [
-                  // Search & Filter Header
                   Container(
-                    color: Colors.white,
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                    color: AppColors.surface,
+                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
                     child: Column(
                       children: [
-                        // Search bar
                         TextField(
                           controller: _searchCtrl,
                           onChanged: (val) => setState(() => _searchQuery = val),
+                          style: GoogleFonts.figtree(fontSize: 15, fontWeight: FontWeight.w500, color: AppColors.ink),
                           decoration: InputDecoration(
-                            hintText: 'Search customer, INV-#, phone, USD...',
-                            hintStyle: GoogleFonts.plusJakartaSans(fontSize: 13, color: AppConstants.slate400),
-                            prefixIcon: const Icon(Icons.search, color: AppConstants.slate500, size: 20),
+                            hintText: 'Search client, INV-#, phone, USD...',
+                            hintStyle: GoogleFonts.figtree(fontSize: 14, fontWeight: FontWeight.w500, color: AppColors.mutedLight),
+                            prefixIcon: const Icon(Icons.search_rounded, color: AppColors.muted, size: 20),
                             suffixIcon: _searchQuery.isNotEmpty
                                 ? IconButton(
-                                    icon: const Icon(Icons.clear, size: 18, color: AppConstants.slate400),
+                                    icon: const Icon(Icons.close_rounded, size: 18, color: AppColors.muted),
                                     onPressed: () {
                                       _searchCtrl.clear();
                                       setState(() => _searchQuery = '');
@@ -209,16 +217,20 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
                                   )
                                 : null,
                             filled: true,
-                            fillColor: AppConstants.slate50,
+                            fillColor: AppColors.background,
                             isDense: true,
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                             border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(10),
-                              borderSide: const BorderSide(color: AppConstants.slate200),
+                              borderRadius: BorderRadius.circular(14),
+                              borderSide: const BorderSide(color: AppColors.border),
                             ),
                             enabledBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(10),
-                              borderSide: const BorderSide(color: AppConstants.slate200),
+                              borderRadius: BorderRadius.circular(14),
+                              borderSide: const BorderSide(color: AppColors.border),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(14),
+                              borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
                             ),
                           ),
                         ),
@@ -242,7 +254,6 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
                           ),
                         ],
                         const SizedBox(height: 10),
-                        // Status Filter Chips
                         SingleChildScrollView(
                           scrollDirection: Axis.horizontal,
                           child: Row(
@@ -264,8 +275,7 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
                       ],
                     ),
                   ),
-
-                  // Invoices List
+                  const Divider(height: 1, color: AppColors.border),
                   Expanded(
                     child: filtered.isEmpty
                         ? Center(
@@ -276,33 +286,35 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
                                   Container(
-                                    padding: const EdgeInsets.all(20),
-                                    decoration: const BoxDecoration(
-                                      color: AppConstants.slate100,
-                                      shape: BoxShape.circle,
+                                    padding: const EdgeInsets.all(18),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.primaryTint,
+                                      borderRadius: BorderRadius.circular(16),
                                     ),
-                                    child: const Icon(Icons.receipt_long_outlined, size: 48, color: AppConstants.slate400),
+                                    child: const Icon(Icons.receipt_long_rounded, size: 36, color: AppColors.primary),
                                   ),
                                   const SizedBox(height: 16),
                                   Text(
                                     _searchQuery.isNotEmpty || _statusFilter != 'all'
                                         ? 'No matching invoices'
-                                        : 'No invoices created yet',
-                                    style: GoogleFonts.plusJakartaSans(
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 16,
-                                      color: AppConstants.slate700,
+                                        : 'No invoices yet',
+                                    textAlign: TextAlign.center,
+                                    style: GoogleFonts.figtree(
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 17,
+                                      color: AppColors.ink,
                                     ),
                                   ),
                                   const SizedBox(height: 6),
                                   Text(
                                     _searchQuery.isNotEmpty
-                                        ? 'Try searching with another keyword or clear filters'
-                                        : 'Tap "+ New Invoice" below to issue your first commercial invoice.',
+                                        ? 'Try another search term or clear your filters.'
+                                        : 'No invoices yet. Create your first one.',
                                     textAlign: TextAlign.center,
-                                    style: GoogleFonts.plusJakartaSans(
-                                      fontSize: 13,
-                                      color: AppConstants.slate500,
+                                    style: GoogleFonts.figtree(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w500,
+                                      color: AppColors.muted,
                                     ),
                                   ),
                                 ],
@@ -310,9 +322,9 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
                             ),
                           )
                         : ListView.separated(
-                            padding: const EdgeInsets.fromLTRB(16, 12, 16, 80),
+                            padding: const EdgeInsets.fromLTRB(20, 16, 20, 88),
                             itemCount: filtered.length,
-                            separatorBuilder: (context, index) => const SizedBox(height: 10),
+                            separatorBuilder: (context, index) => const SizedBox(height: 12),
                             itemBuilder: (ctx, i) {
                               final inv = filtered[i];
                               return _buildInvoiceCard(inv, showCurrencyTag: availableCurrencies.length > 1);
@@ -330,20 +342,20 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
     return GestureDetector(
       onTap: () => setState(() => _currencyFilter = value),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
         decoration: BoxDecoration(
-          color: isSelected ? AppConstants.slate900 : AppConstants.slate50,
-          borderRadius: BorderRadius.circular(20),
+          color: isSelected ? AppColors.ink : AppColors.background,
+          borderRadius: BorderRadius.circular(999),
           border: Border.all(
-            color: isSelected ? AppConstants.slate900 : AppConstants.slate200,
+            color: isSelected ? AppColors.ink : AppColors.border,
           ),
         ),
         child: Text(
           label,
-          style: GoogleFonts.plusJakartaSans(
-            fontSize: 11,
-            fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
-            color: isSelected ? Colors.white : AppConstants.slate700,
+          style: GoogleFonts.figtree(
+            fontSize: 12,
+            fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+            color: isSelected ? AppColors.white : AppColors.inkSoft,
           ),
         ),
       ),
@@ -355,20 +367,20 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
     return GestureDetector(
       onTap: () => setState(() => _statusFilter = value),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
         decoration: BoxDecoration(
-          color: isSelected ? AppConstants.primary : AppConstants.slate100,
-          borderRadius: BorderRadius.circular(20),
+          color: isSelected ? AppColors.primary : AppColors.surfaceMuted,
+          borderRadius: BorderRadius.circular(999),
           border: Border.all(
-            color: isSelected ? AppConstants.primary : AppConstants.slate200,
+            color: isSelected ? AppColors.primary : AppColors.border,
           ),
         ),
         child: Text(
           label,
-          style: GoogleFonts.plusJakartaSans(
+          style: GoogleFonts.figtree(
             fontSize: 12,
-            fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-            color: isSelected ? Colors.white : AppConstants.slate700,
+            fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+            color: isSelected ? AppColors.white : AppColors.inkSoft,
           ),
         ),
       ),
@@ -381,51 +393,39 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
     Color statusColor;
     Color statusBg;
     String statusLabel = inv.status.toUpperCase();
-
     IconData statusIcon = Icons.schedule_rounded;
 
     if (inv.isPaid) {
-      statusColor = AppConstants.primary;
-      statusBg = const Color(0xFFDCFCE7);
+      statusColor = AppColors.primaryDeep;
+      statusBg = AppColors.primaryTint;
       statusLabel = 'PAID';
       statusIcon = Icons.check_circle_rounded;
     } else if (inv.isCancelled) {
-      statusColor = AppConstants.slate600;
-      statusBg = AppConstants.slate200;
+      statusColor = AppColors.muted;
+      statusBg = AppColors.surfaceMuted;
       statusLabel = 'CANCELLED';
       statusIcon = Icons.block_rounded;
     } else if (inv.isWrittenOff) {
-      statusColor = const Color(0xFFBE123C);
-      statusBg = const Color(0xFFFFE4E6);
+      statusColor = AppColors.dangerDark;
+      statusBg = AppColors.dangerTint;
       statusLabel = 'BAD DEBT';
       statusIcon = Icons.warning_amber_rounded;
     } else if (inv.isOverdue) {
-      statusColor = AppConstants.errorRed;
-      statusBg = const Color(0xFFFEE2E2);
+      statusColor = AppColors.dangerDark;
+      statusBg = AppColors.dangerTint;
       statusLabel = 'OVERDUE';
     } else {
-      statusColor = const Color(0xFFD97706);
-      statusBg = const Color(0xFFFEF3C7);
+      statusColor = AppColors.warningDark;
+      statusBg = AppColors.warningTint;
       statusLabel = 'PENDING';
     }
 
     return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppConstants.slate200),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.02),
-            blurRadius: 4,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
+      decoration: AppTheme.flatCard(),
       child: Material(
-        color: Colors.transparent,
+        color: AppColors.transparent,
         child: InkWell(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(16),
           onTap: () async {
             await Navigator.of(context).push(
               MaterialPageRoute(
@@ -435,26 +435,23 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
             _loadData();
           },
           child: Padding(
-            padding: const EdgeInsets.all(14),
+            padding: const EdgeInsets.all(16),
             child: Row(
               children: [
-                // Status icon badge
                 Container(
-                  width: 44,
-                  height: 44,
+                  width: 42,
+                  height: 42,
                   decoration: BoxDecoration(
                     color: statusBg,
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(12),
                   ),
                   child: Icon(
                     statusIcon,
                     color: statusColor,
-                    size: 22,
+                    size: 20,
                   ),
                 ),
                 const SizedBox(width: 12),
-
-                // Customer & Invoice Details
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -464,10 +461,10 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
                           Expanded(
                             child: Text(
                               inv.customerName,
-                              style: GoogleFonts.plusJakartaSans(
-                                fontWeight: FontWeight.bold,
-                                fontSize: 14,
-                                color: AppConstants.slate900,
+                              style: GoogleFonts.figtree(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 15,
+                                color: AppColors.ink,
                               ),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
@@ -476,29 +473,27 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
                           if (isForeign || showCurrencyTag) ...[
                             const SizedBox(width: 6),
                             Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                              decoration: BoxDecoration(
-                                color: isForeign ? const Color(0xFFEFF6FF) : AppConstants.slate100,
-                                borderRadius: BorderRadius.circular(5),
-                              ),
+                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                              decoration: AppTheme.statusChip(background: AppColors.surfaceMuted),
                               child: Text(
                                 curr,
-                                style: GoogleFonts.plusJakartaSans(
-                                  fontSize: 9,
-                                  fontWeight: FontWeight.w800,
-                                  color: isForeign ? const Color(0xFF1D4ED8) : AppConstants.slate600,
+                                style: GoogleFonts.figtree(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.inkSoft,
                                 ),
                               ),
                             ),
                           ],
                         ],
                       ),
-                      const SizedBox(height: 3),
+                      const SizedBox(height: 4),
                       Text(
-                        '${inv.invoiceNumber} • ${AppConstants.formatDate(inv.createdAt)}',
-                        style: GoogleFonts.plusJakartaSans(
-                          fontSize: 11,
-                          color: AppConstants.slate500,
+                        '${inv.invoiceNumber} · ${AppConstants.formatDate(inv.createdAt)}',
+                        style: GoogleFonts.figtree(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                          color: AppColors.muted,
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -506,10 +501,7 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
                     ],
                   ),
                 ),
-
                 const SizedBox(width: 10),
-
-                // Amount & Status Badge
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
@@ -520,26 +512,24 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
                         alignment: Alignment.centerRight,
                         child: Text(
                           inv.formatAmount(inv.totalAmount),
-                          style: GoogleFonts.plusJakartaSans(
+                          style: GoogleFonts.figtree(
                             fontWeight: FontWeight.w800,
                             fontSize: 15,
-                            color: AppConstants.slate900,
+                            letterSpacing: -0.3,
+                            color: AppColors.ink,
                           ),
                         ),
                       ),
                     ),
                     const SizedBox(height: 4),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: statusBg,
-                        borderRadius: BorderRadius.circular(6),
-                      ),
+                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                      decoration: AppTheme.statusChip(background: statusBg),
                       child: Text(
                         statusLabel,
-                        style: GoogleFonts.plusJakartaSans(
+                        style: GoogleFonts.figtree(
                           fontSize: 10,
-                          fontWeight: FontWeight.w800,
+                          fontWeight: FontWeight.w700,
                           color: statusColor,
                         ),
                       ),

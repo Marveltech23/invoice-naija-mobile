@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
-import '../core/constants.dart';
+import '../core/theme.dart';
 import '../services/supabase_service.dart';
 import '../services/workspace_service.dart';
 import '../widgets/network_error_dialog.dart';
@@ -75,7 +75,7 @@ class _SignupScreenState extends State<SignupScreen> {
         if (mounted) {
           if (joinedNotice != null && joinedNotice.isNotEmpty) {
             ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text(joinedNotice), backgroundColor: AppConstants.primary),
+              SnackBar(content: Text(joinedNotice), backgroundColor: AppColors.primary),
             );
           }
           Navigator.of(context).pushAndRemoveUntil(
@@ -86,8 +86,8 @@ class _SignupScreenState extends State<SignupScreen> {
       } else if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Account created! Please confirm your email or log in — any team invite for this email activates automatically.'),
-            backgroundColor: AppConstants.primary,
+            content: Text('Account created. Confirm your email or log in to continue.'),
+            backgroundColor: AppColors.primary,
           ),
         );
         Navigator.of(context).pop();
@@ -110,61 +110,93 @@ class _SignupScreenState extends State<SignupScreen> {
     }
   }
 
+  InputDecoration _inputDecoration({
+    required String hint,
+    required IconData prefixIcon,
+  }) {
+    return InputDecoration(
+      hintText: hint,
+      hintStyle: GoogleFonts.figtree(
+        fontSize: 15,
+        fontWeight: FontWeight.w500,
+        color: AppColors.mutedLight,
+      ),
+      prefixIcon: Icon(prefixIcon, size: 20, color: AppColors.muted),
+      filled: true,
+      fillColor: AppColors.surface,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(AppTheme.buttonRadius),
+        borderSide: const BorderSide(color: AppColors.border),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(AppTheme.buttonRadius),
+        borderSide: const BorderSide(color: AppColors.border),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(AppTheme.buttonRadius),
+        borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppConstants.slate50,
+      backgroundColor: AppColors.background,
       appBar: AppBar(
-        backgroundColor: Colors.transparent,
+        backgroundColor: AppColors.transparent,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: AppConstants.slate900),
+          icon: const Icon(Icons.arrow_back_rounded, color: AppColors.ink),
           onPressed: () => Navigator.of(context).pop(),
         ),
       ),
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+            padding: const EdgeInsets.symmetric(horizontal: AppTheme.screenPadding, vertical: 16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  'Create Your Account',
-                  style: GoogleFonts.plusJakartaSans(
+                  'Create Account',
+                  style: GoogleFonts.figtree(
                     fontSize: 26,
                     fontWeight: FontWeight.w800,
-                    color: AppConstants.slate900,
+                    letterSpacing: -0.5,
+                    color: AppColors.ink,
                   ),
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  'Start invoicing with 3 free lifetime invoices — no credit card needed.',
-                  style: GoogleFonts.plusJakartaSans(
-                    fontSize: 13,
-                    color: AppConstants.slate500,
+                  'Start with 3 free invoices. No card required.',
+                  style: GoogleFonts.figtree(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w500,
+                    color: AppColors.muted,
                   ),
                 ),
-                const SizedBox(height: 20),
+                const SizedBox(height: 16),
 
-                // Benefit Banner
+                // Included features summary
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: AppConstants.primaryLight,
+                    color: AppColors.primaryTint,
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: AppConstants.primary.withValues(alpha: 0.3)),
+                    border: Border.all(color: AppColors.primaryTintBorder),
                   ),
                   child: Row(
                     children: [
-                      const Icon(Icons.verified, color: AppConstants.primary, size: 22),
+                      const Icon(Icons.verified_rounded, color: AppColors.primary, size: 20),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text(
-                          '3 Free Invoices Included • 7.5% VAT calculation • WhatsApp PDF sharing',
-                          style: GoogleFonts.plusJakartaSans(
-                            color: AppConstants.primaryDark,
-                            fontSize: 12,
+                          '3 free invoices • 7.5% VAT calculation • WhatsApp PDF sharing',
+                          style: GoogleFonts.figtree(
+                            color: AppColors.primaryDeep,
+                            fontSize: 13,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
@@ -172,177 +204,191 @@ class _SignupScreenState extends State<SignupScreen> {
                     ],
                   ),
                 ),
-                const SizedBox(height: 24),
+                const SizedBox(height: 20),
 
                 if (_errorMessage != null) ...[
                   Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: Colors.red.shade50,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: Colors.red.shade200),
+                      color: AppColors.dangerTint,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: AppColors.dangerBorder),
                     ),
-                    child: Text(
-                      _errorMessage!,
-                      style: GoogleFonts.plusJakartaSans(
-                        color: Colors.red.shade800,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                ],
-
-                Text(
-                  'Email Address',
-                  style: GoogleFonts.plusJakartaSans(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: AppConstants.slate800,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                TextField(
-                  controller: _emailController,
-                  keyboardType: TextInputType.emailAddress,
-                  style: GoogleFonts.plusJakartaSans(fontSize: 14),
-                  decoration: InputDecoration(
-                    hintText: 'name@business.ng',
-                    prefixIcon: const Icon(Icons.mail_outline, size: 20, color: AppConstants.slate500),
-                    filled: true,
-                    fillColor: Colors.white,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: AppConstants.slate200)),
-                    enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: AppConstants.slate200)),
-                    focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: AppConstants.primary, width: 2)),
-                  ),
-                ),
-                const SizedBox(height: 16),
-
-                Text(
-                  'Password',
-                  style: GoogleFonts.plusJakartaSans(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: AppConstants.slate800,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                TextField(
-                  controller: _passwordController,
-                  obscureText: true,
-                  style: GoogleFonts.plusJakartaSans(fontSize: 14),
-                  decoration: InputDecoration(
-                    hintText: 'Minimum 6 characters',
-                    prefixIcon: const Icon(Icons.lock_outline, size: 20, color: AppConstants.slate500),
-                    filled: true,
-                    fillColor: Colors.white,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: AppConstants.slate200)),
-                    enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: AppConstants.slate200)),
-                    focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: AppConstants.primary, width: 2)),
-                  ),
-                ),
-                const SizedBox(height: 16),
-
-                Text(
-                  'Confirm Password',
-                  style: GoogleFonts.plusJakartaSans(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: AppConstants.slate800,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                TextField(
-                  controller: _confirmController,
-                  obscureText: true,
-                  style: GoogleFonts.plusJakartaSans(fontSize: 14),
-                  decoration: InputDecoration(
-                    hintText: 'Repeat password',
-                    prefixIcon: const Icon(Icons.lock_outline, size: 20, color: AppConstants.slate500),
-                    filled: true,
-                    fillColor: Colors.white,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: AppConstants.slate200)),
-                    enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: AppConstants.slate200)),
-                    focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: AppConstants.primary, width: 2)),
-                  ),
-                ),
-                const SizedBox(height: 12),
-
-                InkWell(
-                  onTap: () => setState(() => _showInviteField = !_showInviteField),
-                  borderRadius: BorderRadius.circular(8),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 4),
                     child: Row(
                       children: [
-                        Icon(
-                          _showInviteField ? Icons.expand_less_rounded : Icons.groups_rounded,
-                          size: 16,
-                          color: AppConstants.primaryDark,
-                        ),
-                        const SizedBox(width: 6),
+                        const Icon(Icons.error_outline_rounded, color: AppColors.danger, size: 20),
+                        const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            _showInviteField
-                                ? 'Hide team invite link'
-                                : 'Joining a company team? Paste invite link (optional)',
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color: AppConstants.primaryDark,
+                            _errorMessage!,
+                            style: GoogleFonts.figtree(
+                              color: AppColors.dangerDark,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
                         ),
                       ],
                     ),
                   ),
-                ),
-                if (_showInviteField) ...[
-                  const SizedBox(height: 8),
-                  TextField(
-                    controller: _inviteLinkController,
-                    style: GoogleFonts.plusJakartaSans(fontSize: 13),
-                    decoration: InputDecoration(
-                      hintText: 'Paste invite link (invoicenaijaapp.com/invite/...)',
-                      prefixIcon: const Icon(Icons.link_rounded, size: 18, color: AppConstants.slate500),
-                      filled: true,
-                      fillColor: Colors.white,
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: AppConstants.slate200)),
-                      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: AppConstants.slate200)),
-                      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: AppConstants.primary, width: 2)),
-                    ),
-                  ),
+                  const SizedBox(height: 16),
                 ],
-                const SizedBox(height: 20),
 
-                ElevatedButton(
-                  onPressed: _isLoading ? null : _handleSignup,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppConstants.primary,
-                    disabledBackgroundColor: AppConstants.primary.withValues(alpha: 0.5),
-                    padding: const EdgeInsets.symmetric(vertical: 15),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                    elevation: 0,
-                  ),
-                  child: _isLoading
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
-                        )
-                      : Text(
-                          'Create Free Account',
-                          style: GoogleFonts.plusJakartaSans(
-                            fontSize: 15,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.white,
+                Container(
+                  padding: const EdgeInsets.all(AppTheme.cardPadding),
+                  decoration: AppTheme.flatCard(),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        'Email Address',
+                        style: GoogleFonts.figtree(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.ink,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      TextField(
+                        controller: _emailController,
+                        keyboardType: TextInputType.emailAddress,
+                        style: GoogleFonts.figtree(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w500,
+                          color: AppColors.ink,
+                        ),
+                        decoration: _inputDecoration(
+                          hint: 'name@business.ng',
+                          prefixIcon: Icons.mail_outline_rounded,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+
+                      Text(
+                        'Password',
+                        style: GoogleFonts.figtree(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.ink,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      TextField(
+                        controller: _passwordController,
+                        obscureText: true,
+                        style: GoogleFonts.figtree(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w500,
+                          color: AppColors.ink,
+                        ),
+                        decoration: _inputDecoration(
+                          hint: 'Minimum 6 characters',
+                          prefixIcon: Icons.lock_outline_rounded,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+
+                      Text(
+                        'Confirm Password',
+                        style: GoogleFonts.figtree(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.ink,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      TextField(
+                        controller: _confirmController,
+                        obscureText: true,
+                        style: GoogleFonts.figtree(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w500,
+                          color: AppColors.ink,
+                        ),
+                        decoration: _inputDecoration(
+                          hint: 'Repeat password',
+                          prefixIcon: Icons.lock_outline_rounded,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+
+                      InkWell(
+                        onTap: () => setState(() => _showInviteField = !_showInviteField),
+                        borderRadius: BorderRadius.circular(8),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 4),
+                          child: Row(
+                            children: [
+                              Icon(
+                                _showInviteField ? Icons.expand_less_rounded : Icons.groups_rounded,
+                                size: 17,
+                                color: AppColors.primaryDeep,
+                              ),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  _showInviteField
+                                      ? 'Hide team invite link'
+                                      : 'Joining a company team? Paste invite link',
+                                  style: GoogleFonts.figtree(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.primaryDeep,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
+                      ),
+                      if (_showInviteField) ...[
+                        const SizedBox(height: 8),
+                        TextField(
+                          controller: _inviteLinkController,
+                          style: GoogleFonts.figtree(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w500,
+                            color: AppColors.ink,
+                          ),
+                          decoration: _inputDecoration(
+                            hint: 'invoicenaijaapp.com/invite/...',
+                            prefixIcon: Icons.link_rounded,
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 20),
+
+                      SizedBox(
+                        height: AppTheme.buttonHeight,
+                        child: ElevatedButton(
+                          onPressed: _isLoading ? null : _handleSignup,
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppColors.primary,
+                            foregroundColor: AppColors.white,
+                            disabledBackgroundColor: AppColors.primary.withValues(alpha: 0.5),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(AppTheme.buttonRadius),
+                            ),
+                            elevation: 0,
+                          ),
+                          child: _isLoading
+                              ? const SizedBox(
+                                  width: 20,
+                                  height: 20,
+                                  child: CircularProgressIndicator(color: AppColors.white, strokeWidth: 2),
+                                )
+                              : Text(
+                                  'Create Account',
+                                  style: GoogleFonts.figtree(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.white,
+                                  ),
+                                ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),

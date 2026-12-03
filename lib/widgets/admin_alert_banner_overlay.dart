@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../core/constants.dart';
+import '../core/theme.dart';
 import '../models/admin_message.dart';
 import '../screens/messages_screen.dart';
 
@@ -123,31 +124,23 @@ class _AdminAlertBannerOverlayState extends State<AdminAlertBannerOverlay>
                 widget.onDismiss();
               },
               child: Material(
-                color: Colors.transparent,
+                color: AppColors.transparent,
                 child: InkWell(
                   onTap: () {
                     _autoDismissTimer?.cancel();
                     widget.onTapRead(msg);
                   },
-                  borderRadius: BorderRadius.circular(18),
+                  borderRadius: BorderRadius.circular(16),
                   child: Container(
-                    padding: const EdgeInsets.fromLTRB(12, 11, 8, 11),
+                    padding: const EdgeInsets.fromLTRB(12, 12, 8, 12),
                     decoration: BoxDecoration(
-                      color: const Color(0xFF0F172A),
-                      borderRadius: BorderRadius.circular(18),
+                      color: AppColors.ink,
+                      borderRadius: BorderRadius.circular(16),
                       border: Border.all(
-                        color: isUrgent
-                            ? const Color(0xFFEF4444)
-                            : const Color(0xFF334155),
-                        width: isUrgent ? 1.4 : 1,
+                        color: isUrgent ? AppColors.danger : AppColors.inkBorder,
+                        width: 1,
                       ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.28),
-                          blurRadius: 18,
-                          offset: const Offset(0, 8),
-                        ),
-                      ],
+                      boxShadow: AppTheme.softShadow,
                     ),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -156,19 +149,17 @@ class _AdminAlertBannerOverlayState extends State<AdminAlertBannerOverlay>
                           width: 38,
                           height: 38,
                           decoration: BoxDecoration(
-                            color: visual.fg.withValues(alpha: 0.18),
-                            borderRadius: BorderRadius.circular(11),
-                            border: Border.all(
-                              color: visual.fg.withValues(alpha: 0.45),
-                            ),
+                            color: AppColors.inkSoft,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: AppColors.inkBorder),
                           ),
                           child: Icon(
                             visual.icon,
                             size: 20,
-                            color: Colors.white,
+                            color: isUrgent ? AppColors.dangerBorder : AppColors.primaryLight,
                           ),
                         ),
-                        const SizedBox(width: 10),
+                        const SizedBox(width: 12),
                         Expanded(
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
@@ -179,11 +170,10 @@ class _AdminAlertBannerOverlayState extends State<AdminAlertBannerOverlay>
                                   Expanded(
                                     child: Text(
                                       '${AppConstants.appName} · ${msg.categoryLabel}',
-                                      style: GoogleFonts.plusJakartaSans(
-                                        fontSize: 10.5,
-                                        fontWeight: FontWeight.w800,
-                                        color: const Color(0xFF4ADE80),
-                                        letterSpacing: 0.2,
+                                      style: GoogleFonts.figtree(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                        color: AppColors.primaryLight,
                                       ),
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
@@ -192,21 +182,21 @@ class _AdminAlertBannerOverlayState extends State<AdminAlertBannerOverlay>
                                   const SizedBox(width: 6),
                                   Text(
                                     'now',
-                                    style: GoogleFonts.plusJakartaSans(
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.w600,
-                                      color: AppConstants.slate400,
+                                    style: GoogleFonts.figtree(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w500,
+                                      color: AppColors.inkMutedText,
                                     ),
                                   ),
                                 ],
                               ),
-                              const SizedBox(height: 3),
+                              const SizedBox(height: 2),
                               Text(
                                 msg.title,
-                                style: GoogleFonts.plusJakartaSans(
-                                  fontSize: 13.5,
-                                  fontWeight: FontWeight.w800,
-                                  color: Colors.white,
+                                style: GoogleFonts.figtree(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.white,
                                 ),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
@@ -214,21 +204,22 @@ class _AdminAlertBannerOverlayState extends State<AdminAlertBannerOverlay>
                               const SizedBox(height: 2),
                               Text(
                                 msg.body,
-                                style: GoogleFonts.plusJakartaSans(
-                                  fontSize: 12,
-                                  color: const Color(0xFFCBD5E1),
-                                  height: 1.3,
+                                style: GoogleFonts.figtree(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w500,
+                                  color: AppColors.inkMutedText,
+                                  height: 1.35,
                                 ),
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                               ),
-                              const SizedBox(height: 5),
+                              const SizedBox(height: 6),
                               Text(
                                 'Tap to read message',
-                                style: GoogleFonts.plusJakartaSans(
-                                  fontSize: 10.5,
+                                style: GoogleFonts.figtree(
+                                  fontSize: 12,
                                   fontWeight: FontWeight.w700,
-                                  color: const Color(0xFF86EFAC),
+                                  color: AppColors.primaryTintBorder,
                                 ),
                               ),
                             ],
@@ -236,14 +227,14 @@ class _AdminAlertBannerOverlayState extends State<AdminAlertBannerOverlay>
                         ),
                         IconButton(
                           constraints: const BoxConstraints(
-                            minWidth: 30,
-                            minHeight: 30,
+                            minWidth: 32,
+                            minHeight: 32,
                           ),
                           padding: EdgeInsets.zero,
                           icon: const Icon(
                             Icons.close_rounded,
                             size: 18,
-                            color: AppConstants.slate400,
+                            color: AppColors.inkMutedText,
                           ),
                           tooltip: 'Dismiss alert',
                           onPressed: _dismissWithAnimation,

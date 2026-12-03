@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../core/constants.dart';
+import '../core/theme.dart';
 import '../models/quotation.dart';
 import '../services/supabase_service.dart';
 import '../services/workspace_service.dart';
@@ -78,20 +79,20 @@ class _QuotationsScreenState extends State<QuotationsScreen> {
     return GestureDetector(
       onTap: () => setState(() => _currencyFilter = value),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
         decoration: BoxDecoration(
-          color: isSelected ? AppConstants.slate900 : Colors.white,
-          borderRadius: BorderRadius.circular(20),
+          color: isSelected ? AppColors.ink : AppColors.surface,
+          borderRadius: BorderRadius.circular(999),
           border: Border.all(
-            color: isSelected ? AppConstants.slate900 : AppConstants.slate200,
+            color: isSelected ? AppColors.ink : AppColors.border,
           ),
         ),
         child: Text(
           label,
-          style: GoogleFonts.plusJakartaSans(
-            fontSize: 11,
-            fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
-            color: isSelected ? Colors.white : AppConstants.slate700,
+          style: GoogleFonts.figtree(
+            fontSize: 12,
+            fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+            color: isSelected ? AppColors.white : AppColors.inkSoft,
           ),
         ),
       ),
@@ -133,53 +134,45 @@ class _QuotationsScreenState extends State<QuotationsScreen> {
     final primaryTotal = totalsByCurrency[primaryCurrency] ?? 0.0;
 
     return Scaffold(
-      backgroundColor: AppConstants.slate50,
+      backgroundColor: AppColors.background,
       appBar: AppBar(
+        backgroundColor: AppColors.surface,
+        elevation: 0,
+        surfaceTintColor: AppColors.transparent,
         title: Text(
-          'Quotations & Estimates',
-          style: GoogleFonts.plusJakartaSans(
+          'Quotations',
+          style: GoogleFonts.figtree(
             fontWeight: FontWeight.w800,
-            fontSize: 18,
-            color: AppConstants.slate900,
+            fontSize: 22,
+            letterSpacing: -0.4,
+            color: AppColors.ink,
           ),
         ),
         actions: [
           IconButton(
-            icon: const Icon(Icons.refresh, color: AppConstants.slate600),
+            icon: const Icon(Icons.refresh_rounded, color: AppColors.ink),
             tooltip: 'Refresh Quotations',
             onPressed: () => _loadData(forceRefresh: true),
           ),
         ],
       ),
       body: _isLoading
-          ? const Center(child: CircularProgressIndicator(color: AppConstants.primary))
+          ? const Center(child: CircularProgressIndicator(color: AppColors.primary))
           : RefreshIndicator(
               onRefresh: () => _loadData(forceRefresh: true),
-              color: AppConstants.primary,
+              color: AppColors.primary,
               child: CustomScrollView(
                 physics: const AlwaysScrollableScrollPhysics(),
                 slivers: [
                   SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
                     sliver: SliverToBoxAdapter(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          // Summary Banner (Multi-Currency Safe)
                           Container(
                             padding: const EdgeInsets.all(16),
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(16),
-                              border: Border.all(color: AppConstants.slate200),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Colors.black.withValues(alpha: 0.03),
-                                  blurRadius: 10,
-                                  offset: const Offset(0, 2),
-                                ),
-                              ],
-                            ),
+                            decoration: AppTheme.flatCard(withShadow: true),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
@@ -191,12 +184,12 @@ class _QuotationsScreenState extends State<QuotationsScreen> {
                                         children: [
                                           Text(
                                             effectiveCurrency == 'ALL' && currencyKeys.length > 1
-                                                ? 'TOTAL ESTIMATED ($primaryCurrency)'
-                                                : 'TOTAL ESTIMATED',
-                                            style: GoogleFonts.plusJakartaSans(
-                                              fontSize: 11,
-                                              fontWeight: FontWeight.bold,
-                                              color: AppConstants.slate500,
+                                                ? 'Total estimated ($primaryCurrency)'
+                                                : 'Total estimated',
+                                            style: GoogleFonts.figtree(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w500,
+                                              color: AppColors.muted,
                                             ),
                                           ),
                                           const SizedBox(height: 4),
@@ -205,10 +198,11 @@ class _QuotationsScreenState extends State<QuotationsScreen> {
                                             alignment: Alignment.centerLeft,
                                             child: Text(
                                               AppConstants.formatCurrency(primaryTotal, currency: primaryCurrency),
-                                              style: GoogleFonts.plusJakartaSans(
-                                                fontSize: 20,
-                                                fontWeight: FontWeight.w900,
-                                                color: AppConstants.slate900,
+                                              style: GoogleFonts.figtree(
+                                                fontSize: 22,
+                                                fontWeight: FontWeight.w800,
+                                                letterSpacing: -0.5,
+                                                color: AppColors.ink,
                                               ),
                                             ),
                                           ),
@@ -219,25 +213,26 @@ class _QuotationsScreenState extends State<QuotationsScreen> {
                                     Container(
                                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                                       decoration: BoxDecoration(
-                                        color: AppConstants.primaryLight,
+                                        color: AppColors.primaryTint,
                                         borderRadius: BorderRadius.circular(12),
+                                        border: Border.all(color: AppColors.primaryTintBorder),
                                       ),
                                       child: Column(
                                         children: [
                                           Text(
                                             '$convertedCount / ${filteredQuotations.length}',
-                                            style: GoogleFonts.plusJakartaSans(
+                                            style: GoogleFonts.figtree(
                                               fontSize: 14,
-                                              fontWeight: FontWeight.w900,
-                                              color: AppConstants.primaryDark,
+                                              fontWeight: FontWeight.w800,
+                                              color: AppColors.primaryDeep,
                                             ),
                                           ),
                                           Text(
                                             'Converted',
-                                            style: GoogleFonts.plusJakartaSans(
-                                              fontSize: 10,
-                                              fontWeight: FontWeight.bold,
-                                              color: AppConstants.primaryDark,
+                                            style: GoogleFonts.figtree(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w600,
+                                              color: AppColors.primaryDeep,
                                             ),
                                           ),
                                         ],
@@ -246,24 +241,24 @@ class _QuotationsScreenState extends State<QuotationsScreen> {
                                   ],
                                 ),
                                 if (currencyKeys.length > 1) ...[
-                                  const SizedBox(height: 10),
+                                  const SizedBox(height: 12),
                                   Wrap(
                                     spacing: 8,
                                     runSpacing: 6,
                                     children: currencyKeys.skip(1).map((curr) {
                                       return Container(
-                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                                         decoration: BoxDecoration(
-                                          color: AppConstants.slate100,
-                                          borderRadius: BorderRadius.circular(8),
-                                          border: Border.all(color: AppConstants.slate200),
+                                          color: AppColors.background,
+                                          borderRadius: BorderRadius.circular(10),
+                                          border: Border.all(color: AppColors.border),
                                         ),
                                         child: Text(
                                           '$curr: ${AppConstants.formatCurrency(totalsByCurrency[curr] ?? 0, currency: curr)}',
-                                          style: GoogleFonts.plusJakartaSans(
-                                            fontSize: 11,
+                                          style: GoogleFonts.figtree(
+                                            fontSize: 12,
                                             fontWeight: FontWeight.w700,
-                                            color: AppConstants.slate800,
+                                            color: AppColors.ink,
                                           ),
                                         ),
                                       );
@@ -274,7 +269,7 @@ class _QuotationsScreenState extends State<QuotationsScreen> {
                             ),
                           ),
                           if (availableCurrencies.length > 1) ...[
-                            const SizedBox(height: 14),
+                            const SizedBox(height: 12),
                             SingleChildScrollView(
                               scrollDirection: Axis.horizontal,
                               child: Row(
@@ -292,19 +287,19 @@ class _QuotationsScreenState extends State<QuotationsScreen> {
                               ),
                             ),
                           ],
-                          const SizedBox(height: 18),
+                          const SizedBox(height: 20),
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
                               Expanded(
                                 child: Text(
                                   effectiveCurrency == 'ALL'
-                                      ? 'All Quotations'
-                                      : '$effectiveCurrency Quotations',
-                                  style: GoogleFonts.plusJakartaSans(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w800,
-                                    color: AppConstants.slate900,
+                                      ? 'All quotations'
+                                      : '$effectiveCurrency quotations',
+                                  style: GoogleFonts.figtree(
+                                    fontSize: 17,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.ink,
                                   ),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
@@ -313,7 +308,11 @@ class _QuotationsScreenState extends State<QuotationsScreen> {
                               const SizedBox(width: 8),
                               Text(
                                 '${filteredQuotations.length} total',
-                                style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AppConstants.slate500),
+                                style: GoogleFonts.figtree(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w500,
+                                  color: AppColors.muted,
+                                ),
                               ),
                             ],
                           ),
@@ -324,30 +323,34 @@ class _QuotationsScreenState extends State<QuotationsScreen> {
                   ),
                   if (filteredQuotations.isEmpty)
                     SliverPadding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
                       sliver: SliverToBoxAdapter(
                         child: Container(
                           padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 20),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(color: AppConstants.slate200),
-                          ),
+                          decoration: AppTheme.flatCard(),
                           child: Column(
                             children: [
-                              Icon(Icons.request_quote_outlined, size: 48, color: AppConstants.slate500.withValues(alpha: 0.5)),
+                              Container(
+                                padding: const EdgeInsets.all(14),
+                                decoration: BoxDecoration(
+                                  color: AppColors.primaryTint,
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                                child: const Icon(Icons.request_quote_rounded, size: 32, color: AppColors.primary),
+                              ),
                               const SizedBox(height: 12),
                               Text(
                                 _quotations.isEmpty ? 'No quotations yet' : 'No quotations in $effectiveCurrency',
-                                style: GoogleFonts.plusJakartaSans(fontSize: 15, fontWeight: FontWeight.bold, color: AppConstants.slate800),
+                                textAlign: TextAlign.center,
+                                style: GoogleFonts.figtree(fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.ink),
                               ),
                               const SizedBox(height: 4),
                               Text(
                                 _quotations.isEmpty
-                                    ? 'Create professional price quotes and convert them to invoices with 1-tap.'
-                                    : 'Tap "All Currencies" above to view quotations in other currencies.',
+                                    ? 'No quotations yet. Create your first one.'
+                                    : 'Switch to All Currencies to view quotations in other currencies.',
                                 textAlign: TextAlign.center,
-                                style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AppConstants.slate500),
+                                style: GoogleFonts.figtree(fontSize: 13, fontWeight: FontWeight.w500, color: AppColors.muted),
                               ),
                             ],
                           ),
@@ -356,7 +359,7 @@ class _QuotationsScreenState extends State<QuotationsScreen> {
                     )
                   else
                     SliverPadding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
                       sliver: SliverList.builder(
                         itemCount: filteredQuotations.length,
                         itemBuilder: (context, index) => _buildQuotationCard(
@@ -376,11 +379,14 @@ class _QuotationsScreenState extends State<QuotationsScreen> {
           );
           if (res == true) _loadData(forceRefresh: true);
         },
-        backgroundColor: AppConstants.primary,
-        icon: const Icon(Icons.add, color: Colors.white),
+        backgroundColor: AppColors.primary,
+        foregroundColor: AppColors.white,
+        elevation: 2,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        icon: const Icon(Icons.add_rounded, color: AppColors.white),
         label: Text(
           'New Quotation',
-          style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold, color: Colors.white),
+          style: GoogleFonts.figtree(fontWeight: FontWeight.w700, fontSize: 15, color: AppColors.white),
         ),
       ),
     );
@@ -394,148 +400,141 @@ class _QuotationsScreenState extends State<QuotationsScreen> {
     String statusLabel;
 
     if (q.isConverted) {
-      badgeBg = const Color(0xFFDCFCE7);
-      badgeText = const Color(0xFF15803D);
-      statusLabel = 'Converted to Invoice';
+      badgeBg = AppColors.primaryTint;
+      badgeText = AppColors.primaryDeep;
+      statusLabel = 'Converted';
     } else if (q.isRejected) {
-      badgeBg = const Color(0xFFFFE4E6);
-      badgeText = const Color(0xFFBE123C);
+      badgeBg = AppColors.dangerTint;
+      badgeText = AppColors.dangerDark;
       statusLabel = 'Declined';
     } else if (q.isAccepted) {
-      badgeBg = const Color(0xFFE0E7FF);
-      badgeText = const Color(0xFF4338CA);
+      badgeBg = AppColors.primaryTint;
+      badgeText = AppColors.primaryDeep;
       statusLabel = 'Accepted';
     } else if (q.isExpired) {
-      badgeBg = AppConstants.slate200;
-      badgeText = AppConstants.slate700;
+      badgeBg = AppColors.surfaceMuted;
+      badgeText = AppColors.muted;
       statusLabel = 'Expired';
     } else {
-      badgeBg = const Color(0xFFFEF3C7);
-      badgeText = const Color(0xFFB45309);
-      statusLabel = 'Sent / Open';
+      badgeBg = AppColors.warningTint;
+      badgeText = AppColors.warningDark;
+      statusLabel = 'Open';
     }
 
-    return Card(
+    return Container(
       margin: const EdgeInsets.only(bottom: 12),
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: const BorderSide(color: AppConstants.slate200),
-      ),
-      color: Colors.white,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(14),
-        onTap: () async {
-          final res = await Navigator.of(context).push(
-            MaterialPageRoute(builder: (_) => QuotationDetailScreen(quotation: q)),
-          );
-          if (res == true) _loadData();
-        },
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Expanded(
-                    child: Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            q.quotationNumber,
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 13,
-                              fontWeight: FontWeight.bold,
-                              color: AppConstants.primary,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        if (isForeign || showCurrencyTag) ...[
-                          const SizedBox(width: 6),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: isForeign ? const Color(0xFFEFF6FF) : AppConstants.slate100,
-                              borderRadius: BorderRadius.circular(5),
-                            ),
+      decoration: AppTheme.flatCard(),
+      child: Material(
+        color: AppColors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: () async {
+            final res = await Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => QuotationDetailScreen(quotation: q)),
+            );
+            if (res == true) _loadData();
+          },
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Expanded(
+                      child: Row(
+                        children: [
+                          Flexible(
                             child: Text(
-                              curr,
-                              style: GoogleFonts.plusJakartaSans(
-                                fontSize: 9,
-                                fontWeight: FontWeight.w800,
-                                color: isForeign ? const Color(0xFF1D4ED8) : AppConstants.slate600,
+                              q.quotationNumber,
+                              style: GoogleFonts.figtree(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.primaryDeep,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          if (isForeign || showCurrencyTag) ...[
+                            const SizedBox(width: 6),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                              decoration: AppTheme.statusChip(background: AppColors.surfaceMuted),
+                              child: Text(
+                                curr,
+                                style: GoogleFonts.figtree(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.inkSoft,
+                                ),
                               ),
                             ),
-                          ),
+                          ],
                         ],
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Flexible(
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                      decoration: BoxDecoration(
-                        color: badgeBg,
-                        borderRadius: BorderRadius.circular(12),
                       ),
-                      child: Text(
-                        statusLabel,
-                        style: GoogleFonts.plusJakartaSans(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w700,
-                          color: badgeText,
+                    ),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                        decoration: AppTheme.statusChip(background: badgeBg),
+                        child: Text(
+                          statusLabel,
+                          style: GoogleFonts.figtree(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: badgeText,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
-                        maxLines: 1,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  q.customerName,
+                  style: GoogleFonts.figtree(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.ink,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '${q.items.length} ${q.items.length == 1 ? 'item' : 'items'} · ${AppConstants.formatDate(q.createdAt)}',
+                        style: GoogleFonts.figtree(fontSize: 12, fontWeight: FontWeight.w500, color: AppColors.muted),
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Text(
-                q.customerName,
-                style: GoogleFonts.plusJakartaSans(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w800,
-                  color: AppConstants.slate900,
-                ),
-              ),
-              const SizedBox(height: 10),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Expanded(
-                    child: Text(
-                      '${q.items.length} ${q.items.length == 1 ? 'item' : 'items'} • ${AppConstants.formatDate(q.createdAt)}',
-                      style: GoogleFonts.plusJakartaSans(fontSize: 11, color: AppConstants.slate500),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 130),
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerRight,
-                      child: Text(
-                        q.formatAmount(q.totalAmount),
-                        style: GoogleFonts.plusJakartaSans(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w900,
-                          color: AppConstants.slate900,
+                    const SizedBox(width: 8),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 130),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerRight,
+                        child: Text(
+                          q.formatAmount(q.totalAmount),
+                          style: GoogleFonts.figtree(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.3,
+                            color: AppColors.ink,
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                ],
-              ),
-            ],
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       ),

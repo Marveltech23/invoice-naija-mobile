@@ -1,27 +1,41 @@
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest_all.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 import '../core/constants.dart';
+import '../core/theme.dart';
 import '../models/invoice.dart';
 import 'local_cache_service.dart';
 import 'reconciliation_service.dart';
+
+class TestNotificationResult {
+  final bool sent;
+  final bool permissionDenied;
+  final String? errorMessage;
+
+  const TestNotificationResult({
+    required this.sent,
+    this.permissionDenied = false,
+    this.errorMessage,
+  });
+}
 
 /// Manages native local notifications for:
 /// 1. Pending invoices whose due date has arrived or passed.
 /// 2. Scheduled due-date alerts (9:00 AM on each invoice's due date).
 /// 3. Weekly mandatory record-check reminders to keep bookkeeping accurate.
+/// 4. High-priority Admin broadcast & direct alert notifications.
 class InvoiceNotificationService {
   static final FlutterLocalNotificationsPlugin _plugin =
       FlutterLocalNotificationsPlugin();
 
   static bool _initialized = false;
+  static String _activeAndroidIcon = '@drawable/ic_stat_invoice';
 
   /// Emits payload strings when a user taps a notification (foreground, background, or cold start).
   static final ValueNotifier<String?> tappedPayload = ValueNotifier<String?>(null);
 
-  static const String _dueChannelId = 'invoice_due_alerts';
+  static const String _dueChannelId = 'invoice_due_alerts_v2';
   static const String _dueChannelName = 'Due & Overdue Invoices';
   static const String _dueChannelDesc =
       'Alerts when pending invoices reach their payment due date.';
@@ -54,6 +68,38 @@ class InvoiceNotificationService {
     return id.isEmpty ? null : id;
   }
 
+  static Future<bool> _initializeWithAndroidIcon(String iconName) async {
+    final androidSettings = AndroidInitializationSettings(iconName);
+    const darwinSettings = DarwinInitializationSettings(
+      requestAlertPermission: false,
+      requestBadgePermission: false,
+      requestSoundPermission: false,
+      defaultPresentAlert: true,
+      defaultPresentBanner: true,
+      defaultPresentList: true,
+      defaultPresentBadge: true,
+      defaultPresentSound: true,
+    );
+
+    final initSettings = InitializationSettings(
+      android: androidSettings,
+      iOS: darwinSettings,
+      macOS: darwinSettings,
+    );
+
+    final ok = await _plugin.initialize(
+      settings: initSettings,
+      onDidReceiveNotificationResponse: (NotificationResponse response) {
+        if (response.payload != null && response.payload!.isNotEmpty) {
+          tappedPayload.value = response.payload;
+        } else {
+          tappedPayload.value = 'weekly_audit';
+        }
+      },
+    );
+    return ok != false;
+  }
+
   static Future<void> init() async {
     if (_initialized) return;
 
@@ -62,48 +108,67 @@ class InvoiceNotificationService {
       _configureLocalTimezone();
     } catch (_) {}
 
-    const androidSettings = AndroidInitializationSettings('@drawable/ic_stat_invoice');
-    const darwinSettings = DarwinInitializationSettings(
-      requestAlertPermission: false,
-      requestBadgePermission: false,
-      requestSoundPermission: false,
-    );
-
-    const initSettings = InitializationSettings(
-      android: androidSettings,
-      iOS: darwinSettings,
-      macOS: darwinSettings,
-    );
-
     try {
-      await _plugin.initialize(
-        settings: initSettings,
-        onDidReceiveNotificationResponse: (NotificationResponse response) {
-          if (response.payload != null && response.payload!.isNotEmpty) {
-            tappedPayload.value = response.payload;
-          } else {
-            tappedPayload.value = 'weekly_audit';
-          }
-        },
-      );
+      bool ok = false;
+      try {
+        ok = await _initializeWithAndroidIcon('@drawable/ic_stat_invoice');
+        if (ok) _activeAndroidIcon = '@drawable/ic_stat_invoice';
+      } catch (primaryErr) {
+        debugPrint(
+          'InvoiceNotificationService primary icon failed ($primaryErr), falling back to @mipmap/ic_launcher',
+        );
+        ok = await _initializeWithAndroidIcon('@mipmap/ic_launcher');
+        if (ok) _activeAndroidIcon = '@mipmap/ic_launcher';
+      }
 
-      // Ensure high-priority Android heads-up alert channel is registered upfront
+      if (!ok) {
+        ok = await _initializeWithAndroidIcon('@mipmap/ic_launcher');
+        if (ok) _activeAndroidIcon = '@mipmap/ic_launcher';
+      }
+
+      // Ensure all high-priority Android notification channels are registered upfront
       try {
         final android = _plugin.resolvePlatformSpecificImplementation<
             AndroidFlutterLocalNotificationsPlugin>();
-        await android?.createNotificationChannel(
-          const AndroidNotificationChannel(
-            _adminChannelId,
-            _adminChannelName,
-            description: _adminChannelDesc,
-            importance: Importance.max,
-            playSound: true,
-            enableVibration: true,
-            enableLights: true,
-            ledColor: AppConstants.primary,
-            showBadge: true,
-          ),
-        );
+        if (android != null) {
+          await android.createNotificationChannel(
+            const AndroidNotificationChannel(
+              _dueChannelId,
+              _dueChannelName,
+              description: _dueChannelDesc,
+              importance: Importance.max,
+              playSound: true,
+              enableVibration: true,
+              enableLights: true,
+              ledColor: AppColors.primary,
+              showBadge: true,
+            ),
+          );
+          await android.createNotificationChannel(
+            const AndroidNotificationChannel(
+              _weeklyChannelId,
+              _weeklyChannelName,
+              description: _weeklyChannelDesc,
+              importance: Importance.high,
+              playSound: true,
+              enableVibration: true,
+              showBadge: true,
+            ),
+          );
+          await android.createNotificationChannel(
+            const AndroidNotificationChannel(
+              _adminChannelId,
+              _adminChannelName,
+              description: _adminChannelDesc,
+              importance: Importance.max,
+              playSound: true,
+              enableVibration: true,
+              enableLights: true,
+              ledColor: AppColors.primary,
+              showBadge: true,
+            ),
+          );
+        }
       } catch (_) {}
 
       // Check if the app was launched cold by tapping a notification
@@ -168,28 +233,55 @@ class InvoiceNotificationService {
     return false;
   }
 
-  static NotificationDetails _dueNotificationDetails({String? bigText}) {
+  static NotificationDetails _dueNotificationDetails({
+    String? bigText,
+    String? title,
+    String? iconOverride,
+  }) {
     return NotificationDetails(
       android: AndroidNotificationDetails(
         _dueChannelId,
         _dueChannelName,
         channelDescription: _dueChannelDesc,
         importance: Importance.max,
-        priority: Priority.high,
-        icon: '@drawable/ic_stat_invoice',
-        color: AppConstants.primary,
+        priority: Priority.max,
+        playSound: true,
+        enableVibration: true,
+        enableLights: true,
+        ledColor: AppColors.primary,
+        ledOnMs: 700,
+        ledOffMs: 500,
+        autoCancel: true,
+        channelShowBadge: true,
+        visibility: NotificationVisibility.public,
+        category: AndroidNotificationCategory.reminder,
+        ticker: title ?? AppConstants.appName,
+        icon: iconOverride ?? _activeAndroidIcon,
+        color: AppColors.primary,
         styleInformation:
-            bigText != null ? BigTextStyleInformation(bigText) : null,
+            bigText != null
+                ? BigTextStyleInformation(
+                    bigText,
+                    contentTitle: title,
+                    summaryText: AppConstants.appName,
+                  )
+                : null,
       ),
       iOS: const DarwinNotificationDetails(
         presentAlert: true,
+        presentBanner: true,
+        presentList: true,
         presentBadge: true,
         presentSound: true,
       ),
     );
   }
 
-  static NotificationDetails _weeklyNotificationDetails({String? bigText}) {
+  static NotificationDetails _weeklyNotificationDetails({
+    String? bigText,
+    String? title,
+    String? iconOverride,
+  }) {
     return NotificationDetails(
       android: AndroidNotificationDetails(
         _weeklyChannelId,
@@ -197,13 +289,28 @@ class InvoiceNotificationService {
         channelDescription: _weeklyChannelDesc,
         importance: Importance.high,
         priority: Priority.high,
-        icon: '@drawable/ic_stat_invoice',
-        color: AppConstants.primary,
+        playSound: true,
+        enableVibration: true,
+        autoCancel: true,
+        channelShowBadge: true,
+        visibility: NotificationVisibility.public,
+        category: AndroidNotificationCategory.reminder,
+        ticker: title ?? AppConstants.appName,
+        icon: iconOverride ?? _activeAndroidIcon,
+        color: AppColors.primary,
         styleInformation:
-            bigText != null ? BigTextStyleInformation(bigText) : null,
+            bigText != null
+                ? BigTextStyleInformation(
+                    bigText,
+                    contentTitle: title,
+                    summaryText: AppConstants.appName,
+                  )
+                : null,
       ),
       iOS: const DarwinNotificationDetails(
         presentAlert: true,
+        presentBanner: true,
+        presentList: true,
         presentBadge: true,
         presentSound: true,
       ),
@@ -215,6 +322,7 @@ class InvoiceNotificationService {
     String? title,
     String? categoryLabel,
     bool isUrgent = false,
+    String? iconOverride,
   }) {
     return NotificationDetails(
       android: AndroidNotificationDetails(
@@ -226,7 +334,7 @@ class InvoiceNotificationService {
         playSound: true,
         enableVibration: true,
         enableLights: true,
-        ledColor: isUrgent ? const Color(0xFFDC2626) : AppConstants.primary,
+        ledColor: isUrgent ? AppColors.danger : AppColors.primary,
         ledOnMs: 700,
         ledOffMs: 500,
         autoCancel: true,
@@ -235,8 +343,8 @@ class InvoiceNotificationService {
         category: AndroidNotificationCategory.message,
         ticker: title ?? AppConstants.appName,
         subText: categoryLabel ?? 'Alert',
-        icon: '@drawable/ic_stat_invoice',
-        color: isUrgent ? const Color(0xFFDC2626) : AppConstants.primary,
+        icon: iconOverride ?? _activeAndroidIcon,
+        color: isUrgent ? AppColors.danger : AppColors.primary,
         styleInformation: BigTextStyleInformation(
           bigText,
           contentTitle: title,
@@ -295,8 +403,27 @@ class InvoiceNotificationService {
       );
       return true;
     } catch (e) {
-      debugPrint('Failed showing admin message notification: $e');
-      return false;
+      debugPrint('Failed showing admin message notification ($e), retrying with launcher icon');
+      try {
+        _activeAndroidIcon = '@mipmap/ic_launcher';
+        await _plugin.show(
+          id: notifId,
+          title: displayTitle,
+          body: body,
+          notificationDetails: _adminMessageNotificationDetails(
+            bigText: body,
+            title: displayTitle,
+            categoryLabel: categoryLabel,
+            isUrgent: isUrgent,
+            iconOverride: '@mipmap/ic_launcher',
+          ),
+          payload: '$adminMessagePayloadPrefix$messageId',
+        );
+        return true;
+      } catch (retryErr) {
+        debugPrint('Admin message notification retry failed: $retryErr');
+        return false;
+      }
     }
   }
 
@@ -443,35 +570,85 @@ class InvoiceNotificationService {
   }
 
   /// Sends an immediate test notification so the user can verify phone alerts anytime from Settings.
-  static Future<bool> sendTestNotification({
+  static Future<TestNotificationResult> sendTestNotification({
     required int dueCount,
     required int totalPendingCount,
   }) async {
+    if (!_initialized) await init();
+    if (!_initialized) {
+      return const TestNotificationResult(
+        sent: false,
+        errorMessage: 'Could not initialize phone notification service on this device.',
+      );
+    }
+
     final permitted = await requestPermissions();
-    if (!_initialized) return false;
+
+    // Double-check Android OS-level notification toggle (e.g., if user denied earlier on Android 13+)
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      try {
+        final android = _plugin.resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin>();
+        final osEnabled = await android?.areNotificationsEnabled();
+        if (osEnabled == false || !permitted) {
+          return const TestNotificationResult(
+            sent: false,
+            permissionDenied: true,
+          );
+        }
+      } catch (_) {}
+    } else if (!permitted) {
+      return const TestNotificationResult(
+        sent: false,
+        permissionDenied: true,
+      );
+    }
 
     final title = dueCount > 0
         ? '$dueCount Pending Invoice${dueCount == 1 ? '' : 's'} Due — Confirm Now'
-        : 'Weekly Invoice Record Check Reminder';
+        : 'InvoiceNaija Alert Test';
 
     final body = dueCount > 0
         ? 'You have $dueCount invoice${dueCount == 1 ? '' : 's'} past/at due date ($totalPendingCount total pending). Tap to confirm Paid or Still Pending.'
         : totalPendingCount > 0
             ? 'Weekly bookkeeping check: Review your $totalPendingCount pending invoice${totalPendingCount == 1 ? '' : 's'} to keep records accurate.'
-            : 'Notifications are active! You will be alerted whenever a pending invoice hits its due date and for your weekly record check.';
+            : 'Phone alerts are active! You will receive heads-up notifications for due invoices, weekly record checks, and admin updates.';
 
     try {
       await _plugin.show(
         id: _testNotifId,
         title: title,
         body: body,
-        notificationDetails: _dueNotificationDetails(bigText: body),
+        notificationDetails: _dueNotificationDetails(
+          bigText: body,
+          title: title,
+        ),
         payload: 'weekly_audit',
       );
-      return permitted;
+      return const TestNotificationResult(sent: true);
     } catch (e) {
-      debugPrint('Test notification error: $e');
-      return false;
+      debugPrint('Test notification primary icon error: $e — retrying with launcher icon');
+      try {
+        _activeAndroidIcon = '@mipmap/ic_launcher';
+        await _plugin.show(
+          id: _testNotifId,
+          title: title,
+          body: body,
+          notificationDetails: _dueNotificationDetails(
+            bigText: body,
+            title: title,
+            iconOverride: '@mipmap/ic_launcher',
+          ),
+          payload: 'weekly_audit',
+        );
+        return const TestNotificationResult(sent: true);
+      } catch (retryErr) {
+        debugPrint('Test notification error: $retryErr');
+        return TestNotificationResult(
+          sent: false,
+          errorMessage: 'Notification failed: $retryErr',
+        );
+      }
     }
   }
 

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../core/constants.dart';
+import '../core/theme.dart';
 import '../models/customer.dart';
 import '../models/invoice.dart';
 import '../services/supabase_service.dart';
@@ -58,31 +59,35 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppConstants.slate50,
+      backgroundColor: AppColors.background,
       appBar: AppBar(
+        backgroundColor: AppColors.surface,
+        elevation: 0,
+        surfaceTintColor: AppColors.transparent,
         title: Text(
           _customer.name,
-          style: GoogleFonts.plusJakartaSans(
+          style: GoogleFonts.figtree(
             fontWeight: FontWeight.w800,
-            fontSize: 18,
-            color: AppConstants.slate900,
+            fontSize: 20,
+            letterSpacing: -0.3,
+            color: AppColors.ink,
           ),
         ),
         actions: [
           IconButton(
-            icon: const Icon(Icons.delete_outline, color: Colors.red),
+            icon: const Icon(Icons.delete_rounded, color: AppColors.danger),
             onPressed: () async {
               final nav = Navigator.of(context);
               final confirm = await showDialog<bool>(
                 context: context,
                 builder: (ctx) => AlertDialog(
-                  title: const Text('Delete Customer'),
-                  content: const Text('Are you sure you want to delete this customer record?'),
+                  title: Text('Delete client', style: GoogleFonts.figtree(fontWeight: FontWeight.w700, color: AppColors.ink)),
+                  content: Text('Are you sure you want to delete this client record?', style: GoogleFonts.figtree(color: AppColors.muted)),
                   actions: [
                     TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
                     TextButton(
                       onPressed: () => Navigator.of(ctx).pop(true),
-                      child: const Text('Delete', style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold)),
+                      child: Text('Delete', style: GoogleFonts.figtree(color: AppColors.danger, fontWeight: FontWeight.w700)),
                     ),
                   ],
                 ),
@@ -96,29 +101,24 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
         ],
       ),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(20),
         children: [
-          // Customer Card
           Container(
             padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: AppConstants.slate200),
-            ),
+            decoration: AppTheme.flatCard(),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
                   children: [
                     CircleAvatar(
-                      backgroundColor: AppConstants.primaryLight,
+                      backgroundColor: AppColors.primaryTint,
                       radius: 24,
                       child: Text(
                         _customer.name.isNotEmpty ? _customer.name[0].toUpperCase() : 'C',
-                        style: GoogleFonts.plusJakartaSans(
-                          fontWeight: FontWeight.w900,
-                          color: AppConstants.primaryDark,
+                        style: GoogleFonts.figtree(
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.primaryDeep,
                           fontSize: 20,
                         ),
                       ),
@@ -130,18 +130,18 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
                         children: [
                           Text(
                             _customer.name,
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 17,
-                              fontWeight: FontWeight.w800,
-                              color: AppConstants.slate900,
+                            style: GoogleFonts.figtree(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.ink,
                             ),
                           ),
                           if (_customer.companyName != null && _customer.companyName!.isNotEmpty)
                             Text(
                               _customer.companyName!,
-                              style: GoogleFonts.plusJakartaSans(
+                              style: GoogleFonts.figtree(
                                 fontSize: 13,
-                                color: AppConstants.slate500,
+                                color: AppColors.muted,
                                 fontWeight: FontWeight.w500,
                               ),
                             ),
@@ -154,10 +154,10 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
                 if (_customer.phone != null && _customer.phone!.isNotEmpty) ...[
                   Row(
                     children: [
-                      const Icon(Icons.call_outlined, size: 16, color: AppConstants.slate500),
+                      const Icon(Icons.call_rounded, size: 16, color: AppColors.muted),
                       const SizedBox(width: 8),
                       Expanded(
-                        child: Text(_customer.phone!, style: GoogleFonts.plusJakartaSans(fontSize: 13, color: AppConstants.slate800), maxLines: 1, overflow: TextOverflow.ellipsis),
+                        child: Text(_customer.phone!, style: GoogleFonts.figtree(fontSize: 14, fontWeight: FontWeight.w500, color: AppColors.ink), maxLines: 1, overflow: TextOverflow.ellipsis),
                       ),
                     ],
                   ),
@@ -166,10 +166,10 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
                 if (_customer.email != null && _customer.email!.isNotEmpty) ...[
                   Row(
                     children: [
-                      const Icon(Icons.email_outlined, size: 16, color: AppConstants.slate500),
+                      const Icon(Icons.email_rounded, size: 16, color: AppColors.muted),
                       const SizedBox(width: 8),
                       Expanded(
-                        child: Text(_customer.email!, style: GoogleFonts.plusJakartaSans(fontSize: 13, color: AppConstants.slate800), maxLines: 1, overflow: TextOverflow.ellipsis),
+                        child: Text(_customer.email!, style: GoogleFonts.figtree(fontSize: 14, fontWeight: FontWeight.w500, color: AppColors.ink), maxLines: 1, overflow: TextOverflow.ellipsis),
                       ),
                     ],
                   ),
@@ -178,62 +178,69 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
                 if (_customer.address != null && _customer.address!.isNotEmpty) ...[
                   Row(
                     children: [
-                      const Icon(Icons.location_on_outlined, size: 16, color: AppConstants.slate500),
+                      const Icon(Icons.location_on_rounded, size: 16, color: AppColors.muted),
                       const SizedBox(width: 8),
                       Expanded(
-                        child: Text(_customer.address!, style: GoogleFonts.plusJakartaSans(fontSize: 13, color: AppConstants.slate800)),
+                        child: Text(_customer.address!, style: GoogleFonts.figtree(fontSize: 14, fontWeight: FontWeight.w500, color: AppColors.ink)),
                       ),
                     ],
                   ),
                   const SizedBox(height: 8),
                 ],
 
-                const Divider(height: 20),
-
-                // Quick Communication Actions
-                Row(
-                  children: [
-                    if (_customer.phone != null && _customer.phone!.isNotEmpty) ...[
+                if (_customer.phone != null && _customer.phone!.isNotEmpty) ...[
+                  const Divider(height: 20, color: AppColors.border),
+                  Row(
+                    children: [
                       Expanded(
                         child: OutlinedButton.icon(
                           onPressed: () {
                             final uri = Uri.parse('tel:${_customer.phone}');
                             launchUrl(uri);
                           },
-                          icon: const Icon(Icons.phone, size: 16, color: AppConstants.primary),
-                          label: const Text('Call Phone', style: TextStyle(color: AppConstants.primary, fontSize: 12)),
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size(0, 46),
+                            side: const BorderSide(color: AppColors.border),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                          ),
+                          icon: const Icon(Icons.phone_rounded, size: 16, color: AppColors.ink),
+                          label: Text('Call', style: GoogleFonts.figtree(color: AppColors.ink, fontSize: 13, fontWeight: FontWeight.w700)),
                         ),
                       ),
-                      const SizedBox(width: 10),
+                      const SizedBox(width: 8),
                       Expanded(
-                        child: ElevatedButton.icon(
+                        child: OutlinedButton.icon(
                           onPressed: () {
                             final cleanPhone = _customer.phone!.replaceAll(RegExp(r'[^0-9]'), '');
                             final uri = Uri.parse('https://wa.me/$cleanPhone');
                             launchUrl(uri, mode: LaunchMode.externalApplication);
                           },
-                          style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF25D366)),
-                          icon: const Icon(Icons.chat, size: 16, color: Colors.white),
-                          label: const Text('WhatsApp', style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size(0, 46),
+                            side: const BorderSide(color: AppColors.primaryTintBorder),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                          ),
+                          icon: const Icon(Icons.chat_rounded, size: 16, color: AppColors.primaryDeep),
+                          label: Text('WhatsApp', style: GoogleFonts.figtree(color: AppColors.primaryDeep, fontSize: 13, fontWeight: FontWeight.w700)),
                         ),
                       ),
                     ],
-                  ],
-                ),
+                  ),
+                ],
               ],
             ),
           ),
 
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
 
           if (_writtenOffInvoices.isNotEmpty || _overdueInvoices.isNotEmpty) ...[
             Container(
-              padding: const EdgeInsets.all(14),
+              padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: _writtenOffInvoices.isNotEmpty ? const Color(0xFFFFF1F2) : const Color(0xFFFFFBEB),
-                borderRadius: BorderRadius.circular(14),
+                color: _writtenOffInvoices.isNotEmpty ? AppColors.dangerTint : AppColors.warningTint,
+                borderRadius: BorderRadius.circular(16),
                 border: Border.all(
-                  color: _writtenOffInvoices.isNotEmpty ? const Color(0xFFFECDD3) : const Color(0xFFFDE68A),
+                  color: _writtenOffInvoices.isNotEmpty ? AppColors.dangerBorder : AppColors.warningBorder,
                 ),
               ),
               child: Row(
@@ -242,7 +249,7 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
                   Icon(
                     Icons.warning_amber_rounded,
                     size: 20,
-                    color: _writtenOffInvoices.isNotEmpty ? const Color(0xFFBE123C) : const Color(0xFFB45309),
+                    color: _writtenOffInvoices.isNotEmpty ? AppColors.danger : AppColors.warning,
                   ),
                   const SizedBox(width: 10),
                   Expanded(
@@ -251,22 +258,23 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
                       children: [
                         Text(
                           _writtenOffInvoices.isNotEmpty
-                              ? 'Payment Risk Alert: ${_writtenOffInvoices.length} Bad Debt Invoice${_writtenOffInvoices.length > 1 ? 's' : ''} (${AppConstants.formatNaira(_writtenOffTotal)})'
-                              : 'Overdue Notice: ${_overdueInvoices.length} Overdue Invoice${_overdueInvoices.length > 1 ? 's' : ''}',
-                          style: GoogleFonts.plusJakartaSans(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w800,
-                            color: _writtenOffInvoices.isNotEmpty ? const Color(0xFF9F1239) : const Color(0xFF92400E),
+                              ? 'Payment risk: ${_writtenOffInvoices.length} bad debt invoice${_writtenOffInvoices.length > 1 ? 's' : ''} (${AppConstants.formatNaira(_writtenOffTotal)})'
+                              : 'Overdue: ${_overdueInvoices.length} overdue invoice${_overdueInvoices.length > 1 ? 's' : ''}',
+                          style: GoogleFonts.figtree(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: _writtenOffInvoices.isNotEmpty ? AppColors.dangerDark : AppColors.warningDark,
                           ),
                         ),
                         const SizedBox(height: 2),
                         Text(
                           _writtenOffInvoices.isNotEmpty
-                              ? 'Consider requiring upfront deposit or full payment before delivering new work.'
+                              ? 'Consider requiring upfront payment before delivering new work.'
                               : 'Follow up on overdue invoices before extending further credit.',
-                          style: GoogleFonts.plusJakartaSans(
-                            fontSize: 11,
-                            color: _writtenOffInvoices.isNotEmpty ? const Color(0xFFBE123C) : const Color(0xFFB45309),
+                          style: GoogleFonts.figtree(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
+                            color: _writtenOffInvoices.isNotEmpty ? AppColors.dangerDark : AppColors.warningDark,
                           ),
                         ),
                       ],
@@ -275,57 +283,49 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
                 ],
               ),
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 12),
           ],
 
-          // Billing Metrics
           Row(
             children: [
               Expanded(
                 child: Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: AppConstants.slate200),
-                  ),
+                  padding: const EdgeInsets.all(16),
+                  decoration: AppTheme.flatCard(),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('TOTAL BILLED', style: GoogleFonts.plusJakartaSans(fontSize: 10, fontWeight: FontWeight.bold, color: AppConstants.slate500)),
+                      Text('Total billed', style: GoogleFonts.figtree(fontSize: 12, fontWeight: FontWeight.w500, color: AppColors.muted)),
                       const SizedBox(height: 4),
                       FittedBox(
                         fit: BoxFit.scaleDown,
                         alignment: Alignment.centerLeft,
-                        child: Text(AppConstants.formatNaira(_totalBilled), style: GoogleFonts.plusJakartaSans(fontSize: 16, fontWeight: FontWeight.w900, color: AppConstants.slate900)),
+                        child: Text(AppConstants.formatNaira(_totalBilled), style: GoogleFonts.figtree(fontSize: 18, fontWeight: FontWeight.w800, letterSpacing: -0.5, color: AppColors.ink)),
                       ),
                     ],
                   ),
                 ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 12),
               Expanded(
                 child: Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: AppConstants.slate200),
-                  ),
+                  padding: const EdgeInsets.all(16),
+                  decoration: AppTheme.flatCard(),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('BALANCE DUE', style: GoogleFonts.plusJakartaSans(fontSize: 10, fontWeight: FontWeight.bold, color: AppConstants.slate500)),
+                      Text('Balance due', style: GoogleFonts.figtree(fontSize: 12, fontWeight: FontWeight.w500, color: AppColors.muted)),
                       const SizedBox(height: 4),
                       FittedBox(
                         fit: BoxFit.scaleDown,
                         alignment: Alignment.centerLeft,
                         child: Text(
                           AppConstants.formatNaira(_balanceDue),
-                          style: GoogleFonts.plusJakartaSans(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w900,
-                            color: _balanceDue > 0 ? const Color(0xFFB45309) : AppConstants.primaryDark,
+                          style: GoogleFonts.figtree(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.5,
+                            color: _balanceDue > 0 ? AppColors.warningDark : AppColors.primaryDeep,
                           ),
                         ),
                       ),
@@ -336,9 +336,8 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
             ],
           ),
 
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
 
-          // Quick Create Actions
           Row(
             children: [
               Expanded(
@@ -350,15 +349,18 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
                     );
                     if (res == true) _loadInvoices();
                   },
-                  icon: const Icon(Icons.add, size: 16, color: Colors.white),
-                  label: const Text('New Invoice', style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
+                  icon: const Icon(Icons.add_rounded, size: 18, color: AppColors.white),
+                  label: Text('New invoice', style: GoogleFonts.figtree(color: AppColors.white, fontSize: 14, fontWeight: FontWeight.w700)),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: AppConstants.primary,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: AppColors.white,
+                    elevation: 0,
+                    minimumSize: const Size(0, 52),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                   ),
                 ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 12),
               Expanded(
                 child: OutlinedButton.icon(
                   onPressed: () async {
@@ -368,11 +370,12 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
                     );
                     if (res == true) _loadInvoices();
                   },
-                  icon: const Icon(Icons.request_quote, size: 16, color: AppConstants.primary),
-                  label: const Text('New Quote', style: TextStyle(color: AppConstants.primary, fontSize: 12, fontWeight: FontWeight.bold)),
+                  icon: const Icon(Icons.request_quote_rounded, size: 18, color: AppColors.ink),
+                  label: Text('New quote', style: GoogleFonts.figtree(color: AppColors.ink, fontSize: 14, fontWeight: FontWeight.w700)),
                   style: OutlinedButton.styleFrom(
-                    side: const BorderSide(color: AppConstants.primary),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    minimumSize: const Size(0, 52),
+                    side: const BorderSide(color: AppColors.border),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                   ),
                 ),
               ),
@@ -386,16 +389,16 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
             children: [
               Expanded(
                 child: Text(
-                  'Customer Invoices',
-                  style: GoogleFonts.plusJakartaSans(fontSize: 16, fontWeight: FontWeight.w800, color: AppConstants.slate900),
+                  'Invoices',
+                  style: GoogleFonts.figtree(fontSize: 17, fontWeight: FontWeight.w700, color: AppColors.ink),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
               const SizedBox(width: 8),
               Text(
-                '${_customerInvoices.length} invoices',
-                style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AppConstants.slate500),
+                '${_customerInvoices.length} total',
+                style: GoogleFonts.figtree(fontSize: 12, fontWeight: FontWeight.w500, color: AppColors.muted),
               ),
             ],
           ),
@@ -403,79 +406,92 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
           const SizedBox(height: 12),
 
           if (_isLoading) ...[
-            const Center(child: Padding(padding: EdgeInsets.all(20), child: CircularProgressIndicator(color: AppConstants.primary))),
+            const Center(child: Padding(padding: EdgeInsets.all(20), child: CircularProgressIndicator(color: AppColors.primary))),
           ] else if (_customerInvoices.isEmpty) ...[
             Container(
               padding: const EdgeInsets.all(24),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: AppConstants.slate200),
-              ),
+              decoration: AppTheme.flatCard(),
               child: Column(
                 children: [
-                  Text('No invoices for this customer yet', style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold, fontSize: 14)),
+                  Text('No invoices for this client yet.', textAlign: TextAlign.center, style: GoogleFonts.figtree(fontWeight: FontWeight.w700, fontSize: 15, color: AppColors.ink)),
                   const SizedBox(height: 12),
                   ElevatedButton.icon(
                     onPressed: () {
                       Navigator.of(context).push(
-                        MaterialPageRoute(builder: (_) => const CreateInvoiceScreen()),
+                        MaterialPageRoute(builder: (_) => CreateInvoiceScreen(preselectedCustomer: _customer)),
                       );
                     },
-                    style: ElevatedButton.styleFrom(backgroundColor: AppConstants.primary),
-                    icon: const Icon(Icons.add, color: Colors.white, size: 16),
-                    label: const Text('Create First Invoice', style: TextStyle(color: Colors.white)),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primary,
+                      foregroundColor: AppColors.white,
+                      minimumSize: const Size(0, 48),
+                    ),
+                    icon: const Icon(Icons.add_rounded, color: AppColors.white, size: 18),
+                    label: Text('Create first invoice', style: GoogleFonts.figtree(color: AppColors.white, fontWeight: FontWeight.w700)),
                   ),
                 ],
               ),
             ),
           ] else ...[
-            ..._customerInvoices.map((inv) => Card(
-                  margin: const EdgeInsets.only(bottom: 10),
-                  color: Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    side: const BorderSide(color: AppConstants.slate200),
-                  ),
-                  child: ListTile(
-                    title: Text(inv.invoiceNumber, style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold, fontSize: 14)),
-                    subtitle: Text('${AppConstants.formatDate(inv.createdAt)} • ${inv.items.length} items', style: GoogleFonts.plusJakartaSans(fontSize: 11)),
-                    trailing: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Text(inv.formatAmount(inv.totalAmount), style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w900, fontSize: 14)),
-                        Text(
-                          inv.isPaid
-                              ? 'PAID'
-                              : inv.isCancelled
-                                  ? 'CANCELLED'
-                                  : inv.isWrittenOff
-                                      ? 'BAD DEBT'
-                                      : inv.isOverdue
-                                          ? 'OVERDUE'
-                                          : 'PENDING',
-                          style: TextStyle(
+            ..._customerInvoices.map((inv) {
+              final statusBg = inv.isPaid
+                  ? AppColors.primaryTint
+                  : inv.isCancelled
+                      ? AppColors.surfaceMuted
+                      : inv.isWrittenOff || inv.isOverdue
+                          ? AppColors.dangerTint
+                          : AppColors.warningTint;
+              final statusFg = inv.isPaid
+                  ? AppColors.primaryDeep
+                  : inv.isCancelled
+                      ? AppColors.muted
+                      : inv.isWrittenOff || inv.isOverdue
+                          ? AppColors.dangerDark
+                          : AppColors.warningDark;
+              final statusText = inv.isPaid
+                  ? 'PAID'
+                  : inv.isCancelled
+                      ? 'CANCELLED'
+                      : inv.isWrittenOff
+                          ? 'BAD DEBT'
+                          : inv.isOverdue
+                              ? 'OVERDUE'
+                              : 'PENDING';
+              return Container(
+                margin: const EdgeInsets.only(bottom: 12),
+                decoration: AppTheme.flatCard(),
+                child: ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                  title: Text(inv.invoiceNumber, style: GoogleFonts.figtree(fontWeight: FontWeight.w700, fontSize: 15, color: AppColors.ink)),
+                  subtitle: Text('${AppConstants.formatDate(inv.createdAt)} · ${inv.items.length} items', style: GoogleFonts.figtree(fontSize: 12, fontWeight: FontWeight.w500, color: AppColors.muted)),
+                  trailing: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text(inv.formatAmount(inv.totalAmount), style: GoogleFonts.figtree(fontWeight: FontWeight.w800, fontSize: 14, color: AppColors.ink)),
+                      const SizedBox(height: 4),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                        decoration: AppTheme.statusChip(background: statusBg),
+                        child: Text(
+                          statusText,
+                          style: GoogleFonts.figtree(
                             fontSize: 10,
-                            fontWeight: FontWeight.bold,
-                            color: inv.isPaid
-                                ? AppConstants.primaryDark
-                                : inv.isCancelled
-                                    ? AppConstants.slate600
-                                    : inv.isWrittenOff || inv.isOverdue
-                                        ? const Color(0xFFBE123C)
-                                        : const Color(0xFFB45309),
+                            fontWeight: FontWeight.w700,
+                            color: statusFg,
                           ),
                         ),
-                      ],
-                    ),
-                    onTap: () {
-                      Navigator.of(context).push(
-                        MaterialPageRoute(builder: (_) => InvoiceDetailScreen(invoice: inv)),
-                      );
-                    },
+                      ),
+                    ],
                   ),
-                )),
+                  onTap: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => InvoiceDetailScreen(invoice: inv)),
+                    );
+                  },
+                ),
+              );
+            }),
           ],
 
           const SizedBox(height: 40),

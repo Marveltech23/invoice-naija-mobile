@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../core/constants.dart';
+import '../core/theme.dart';
 
 class PlanUpgradeDialog extends StatelessWidget {
   final String title;
@@ -32,50 +33,44 @@ class PlanUpgradeDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Dialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-      backgroundColor: Colors.white,
-      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppTheme.cardRadius),
+        side: const BorderSide(color: AppColors.border),
+      ),
+      backgroundColor: AppColors.surface,
+      surfaceTintColor: AppColors.transparent,
       insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(22),
+        padding: const EdgeInsets.all(20),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            // Crown / Star Badge
+            // Flat Brand Badge (no gradient, no heavy drop shadow)
             Container(
-              width: 56,
-              height: 56,
+              width: 52,
+              height: 52,
               decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [Color(0xFF10B981), Color(0xFF059669)],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-                shape: BoxShape.circle,
-                boxShadow: [
-                  BoxShadow(
-                    color: AppConstants.primary.withValues(alpha: 0.3),
-                    blurRadius: 16,
-                    offset: const Offset(0, 6),
-                  ),
-                ],
+                color: AppColors.primaryTint,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: AppColors.primaryTintBorder),
               ),
               child: const Icon(
-                Icons.stars_rounded,
-                color: Colors.white,
-                size: 32,
+                Icons.workspace_premium_rounded,
+                color: AppColors.primary,
+                size: 28,
               ),
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: 16),
 
             // Title
             Text(
               title,
               textAlign: TextAlign.center,
-              style: GoogleFonts.plusJakartaSans(
+              style: GoogleFonts.figtree(
                 fontWeight: FontWeight.w800,
                 fontSize: 20,
-                color: AppConstants.slate900,
+                letterSpacing: -0.3,
+                color: AppColors.ink,
               ),
             ),
             const SizedBox(height: 8),
@@ -84,21 +79,22 @@ class PlanUpgradeDialog extends StatelessWidget {
             Text(
               message,
               textAlign: TextAlign.center,
-              style: GoogleFonts.plusJakartaSans(
-                fontSize: 13,
-                color: AppConstants.slate600,
+              style: GoogleFonts.figtree(
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
+                color: AppColors.muted,
                 height: 1.45,
               ),
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: 16),
 
             // Benefit Bullets
             Container(
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: AppConstants.slate50,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: AppConstants.slate200),
+                color: AppColors.background,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: AppColors.border),
               ),
               child: Column(
                 children: [
@@ -108,35 +104,36 @@ class PlanUpgradeDialog extends StatelessWidget {
                   const SizedBox(height: 8),
                   _buildBenefitRow('Multi-currency billing (NGN, USD, GBP, EUR)'),
                   const SizedBox(height: 8),
-                  _buildBenefitRow('Secure online payment checkout via Paystack'),
+                  _buildBenefitRow('Online payment checkout via Paystack'),
                 ],
               ),
             ),
-            const SizedBox(height: 22),
+            const SizedBox(height: 20),
 
             // Primary CTA: Upgrade on Web App
             SizedBox(
               width: double.infinity,
-              height: 48,
+              height: AppTheme.buttonHeight,
               child: ElevatedButton.icon(
                 onPressed: () async {
                   Navigator.of(context).pop();
                   await AppConstants.launchWebPricing();
                 },
-                icon: const Icon(Icons.open_in_new_rounded, size: 18, color: Colors.white),
+                icon: const Icon(Icons.open_in_new_rounded, size: 18, color: AppColors.white),
                 label: Text(
                   'Upgrade on Web App',
-                  style: GoogleFonts.plusJakartaSans(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 14,
-                    color: Colors.white,
+                  style: GoogleFonts.figtree(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 15,
+                    color: AppColors.white,
                   ),
                 ),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppConstants.primary,
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: AppColors.white,
                   elevation: 0,
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(AppTheme.buttonRadius),
                   ),
                 ),
               ),
@@ -148,10 +145,10 @@ class PlanUpgradeDialog extends StatelessWidget {
               onPressed: () => Navigator.of(context).pop(),
               child: Text(
                 'Maybe Later',
-                style: GoogleFonts.plusJakartaSans(
+                style: GoogleFonts.figtree(
                   fontWeight: FontWeight.w600,
-                  fontSize: 13,
-                  color: AppConstants.slate400,
+                  fontSize: 14,
+                  color: AppColors.muted,
                 ),
               ),
             ),
@@ -164,15 +161,15 @@ class PlanUpgradeDialog extends StatelessWidget {
   Widget _buildBenefitRow(String text) {
     return Row(
       children: [
-        const Icon(Icons.check_circle_rounded, color: AppConstants.primary, size: 16),
+        const Icon(Icons.check_circle_rounded, color: AppColors.primary, size: 16),
         const SizedBox(width: 10),
         Expanded(
           child: Text(
             text,
-            style: GoogleFonts.plusJakartaSans(
-              fontSize: 12,
+            style: GoogleFonts.figtree(
+              fontSize: 13,
               fontWeight: FontWeight.w600,
-              color: AppConstants.slate800,
+              color: AppColors.ink,
             ),
           ),
         ),

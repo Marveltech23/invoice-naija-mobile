@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../core/constants.dart';
+import '../core/theme.dart';
 import '../services/supabase_service.dart';
 import '../services/workspace_service.dart';
 import '../widgets/network_error_dialog.dart';
@@ -65,7 +66,7 @@ class _LoginScreenState extends State<LoginScreen> {
       if (mounted) {
         if (joinedNotice != null && joinedNotice.isNotEmpty) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(joinedNotice), backgroundColor: AppConstants.primary),
+            SnackBar(content: Text(joinedNotice), backgroundColor: AppColors.primary),
           );
         }
         Navigator.of(context).pushReplacement(
@@ -90,14 +91,46 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
+  InputDecoration _inputDecoration({
+    required String hint,
+    required IconData prefixIcon,
+    Widget? suffixIcon,
+  }) {
+    return InputDecoration(
+      hintText: hint,
+      hintStyle: GoogleFonts.figtree(
+        fontSize: 15,
+        fontWeight: FontWeight.w500,
+        color: AppColors.mutedLight,
+      ),
+      prefixIcon: Icon(prefixIcon, size: 20, color: AppColors.muted),
+      suffixIcon: suffixIcon,
+      filled: true,
+      fillColor: AppColors.surface,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(AppTheme.buttonRadius),
+        borderSide: const BorderSide(color: AppColors.border),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(AppTheme.buttonRadius),
+        borderSide: const BorderSide(color: AppColors.border),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(AppTheme.buttonRadius),
+        borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppConstants.slate50,
+      backgroundColor: AppColors.background,
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+            padding: const EdgeInsets.symmetric(horizontal: AppTheme.screenPadding, vertical: 32),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -108,60 +141,55 @@ class _LoginScreenState extends State<LoginScreen> {
                     width: 56,
                     height: 56,
                     decoration: BoxDecoration(
-                      color: AppConstants.primary,
+                      color: AppColors.primary,
                       borderRadius: BorderRadius.circular(16),
-                      boxShadow: [
-                        BoxShadow(
-                          color: AppConstants.primary.withValues(alpha: 0.3),
-                          blurRadius: 12,
-                          offset: const Offset(0, 4),
-                        ),
-                      ],
                     ),
-                    child: const Icon(Icons.receipt_long, color: Colors.white, size: 30),
+                    child: const Icon(Icons.receipt_long_rounded, color: AppColors.white, size: 28),
                   ),
                 ),
                 const SizedBox(height: 16),
                 Text(
                   AppConstants.appName,
                   textAlign: TextAlign.center,
-                  style: GoogleFonts.plusJakartaSans(
+                  style: GoogleFonts.figtree(
                     fontSize: 28,
                     fontWeight: FontWeight.w800,
-                    color: AppConstants.slate900,
+                    letterSpacing: -0.5,
+                    color: AppColors.ink,
                   ),
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  'Log in to manage your invoices & cashflow',
+                  'Log in to manage your invoices and cashflow.',
                   textAlign: TextAlign.center,
-                  style: GoogleFonts.plusJakartaSans(
-                    fontSize: 13,
-                    color: AppConstants.slate500,
+                  style: GoogleFonts.figtree(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w500,
+                    color: AppColors.muted,
                   ),
                 ),
-                const SizedBox(height: 32),
+                const SizedBox(height: 28),
 
                 // Error Card
                 if (_errorMessage != null) ...[
                   Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: Colors.red.shade50,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: Colors.red.shade200),
+                      color: AppColors.dangerTint,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: AppColors.dangerBorder),
                     ),
                     child: Row(
                       children: [
-                        Icon(Icons.error_outline, color: Colors.red.shade700, size: 20),
+                        const Icon(Icons.error_outline_rounded, color: AppColors.danger, size: 20),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
                             _errorMessage!,
-                            style: GoogleFonts.plusJakartaSans(
-                              color: Colors.red.shade800,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w500,
+                            style: GoogleFonts.figtree(
+                              color: AppColors.dangerDark,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
                         ),
@@ -171,167 +199,148 @@ class _LoginScreenState extends State<LoginScreen> {
                   const SizedBox(height: 16),
                 ],
 
-                // Form Fields
-                Text(
-                  'Email Address',
-                  style: GoogleFonts.plusJakartaSans(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: AppConstants.slate800,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                TextField(
-                  controller: _emailController,
-                  keyboardType: TextInputType.emailAddress,
-                  style: GoogleFonts.plusJakartaSans(fontSize: 14),
-                  decoration: InputDecoration(
-                    hintText: 'name@business.ng',
-                    prefixIcon: const Icon(Icons.mail_outline, size: 20, color: AppConstants.slate500),
-                    filled: true,
-                    fillColor: Colors.white,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(color: AppConstants.slate200),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(color: AppConstants.slate200),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(color: AppConstants.primary, width: 2),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-
-                Text(
-                  'Password',
-                  style: GoogleFonts.plusJakartaSans(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: AppConstants.slate800,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                TextField(
-                  controller: _passwordController,
-                  obscureText: _obscurePassword,
-                  style: GoogleFonts.plusJakartaSans(fontSize: 14),
-                  decoration: InputDecoration(
-                    hintText: '••••••••',
-                    prefixIcon: const Icon(Icons.lock_outline, size: 20, color: AppConstants.slate500),
-                    suffixIcon: IconButton(
-                      icon: Icon(
-                        _obscurePassword ? Icons.visibility_off : Icons.visibility,
-                        color: AppConstants.slate500,
-                        size: 20,
-                      ),
-                      onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
-                    ),
-                    filled: true,
-                    fillColor: Colors.white,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(color: AppConstants.slate200),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(color: AppConstants.slate200),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(color: AppConstants.primary, width: 2),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-
-                // Optional Team Invite Link toggle (for invited staff logging in on Mobile)
-                InkWell(
-                  onTap: () => setState(() => _showInviteField = !_showInviteField),
-                  borderRadius: BorderRadius.circular(8),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 4),
-                    child: Row(
-                      children: [
-                        Icon(
-                          _showInviteField ? Icons.expand_less_rounded : Icons.groups_rounded,
-                          size: 16,
-                          color: AppConstants.primaryDark,
+                // Form Card
+                Container(
+                  padding: const EdgeInsets.all(AppTheme.cardPadding),
+                  decoration: AppTheme.flatCard(),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        'Email Address',
+                        style: GoogleFonts.figtree(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.ink,
                         ),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: Text(
-                            _showInviteField
-                                ? 'Hide team invite link'
-                                : 'Invited to a team? Paste your invite link (optional)',
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color: AppConstants.primaryDark,
+                      ),
+                      const SizedBox(height: 6),
+                      TextField(
+                        controller: _emailController,
+                        keyboardType: TextInputType.emailAddress,
+                        style: GoogleFonts.figtree(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w500,
+                          color: AppColors.ink,
+                        ),
+                        decoration: _inputDecoration(
+                          hint: 'name@business.ng',
+                          prefixIcon: Icons.mail_outline_rounded,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+
+                      Text(
+                        'Password',
+                        style: GoogleFonts.figtree(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.ink,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      TextField(
+                        controller: _passwordController,
+                        obscureText: _obscurePassword,
+                        style: GoogleFonts.figtree(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w500,
+                          color: AppColors.ink,
+                        ),
+                        decoration: _inputDecoration(
+                          hint: 'Enter your password',
+                          prefixIcon: Icons.lock_outline_rounded,
+                          suffixIcon: IconButton(
+                            icon: Icon(
+                              _obscurePassword ? Icons.visibility_off_rounded : Icons.visibility_rounded,
+                              color: AppColors.muted,
+                              size: 20,
                             ),
+                            onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+
+                      // Optional Team Invite Link toggle (for invited staff logging in on Mobile)
+                      InkWell(
+                        onTap: () => setState(() => _showInviteField = !_showInviteField),
+                        borderRadius: BorderRadius.circular(8),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 4),
+                          child: Row(
+                            children: [
+                              Icon(
+                                _showInviteField ? Icons.expand_less_rounded : Icons.groups_rounded,
+                                size: 17,
+                                color: AppColors.primaryDeep,
+                              ),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  _showInviteField
+                                      ? 'Hide team invite link'
+                                      : 'Invited to a team? Paste your invite link',
+                                  style: GoogleFonts.figtree(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.primaryDeep,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      if (_showInviteField) ...[
+                        const SizedBox(height: 8),
+                        TextField(
+                          controller: _inviteLinkController,
+                          style: GoogleFonts.figtree(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w500,
+                            color: AppColors.ink,
+                          ),
+                          decoration: _inputDecoration(
+                            hint: 'invoicenaijaapp.com/invite/...',
+                            prefixIcon: Icons.link_rounded,
                           ),
                         ),
                       ],
-                    ),
-                  ),
-                ),
-                if (_showInviteField) ...[
-                  const SizedBox(height: 8),
-                  TextField(
-                    controller: _inviteLinkController,
-                    style: GoogleFonts.plusJakartaSans(fontSize: 13),
-                    decoration: InputDecoration(
-                      hintText: 'Paste invite link (invoicenaijaapp.com/invite/...)',
-                      prefixIcon: const Icon(Icons.link_rounded, size: 18, color: AppConstants.slate500),
-                      filled: true,
-                      fillColor: Colors.white,
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: const BorderSide(color: AppConstants.slate200),
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: const BorderSide(color: AppConstants.slate200),
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: const BorderSide(color: AppConstants.primary, width: 2),
-                      ),
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 20),
+                      const SizedBox(height: 20),
 
-                // Submit Button
-                ElevatedButton(
-                  onPressed: _isLoading ? null : _handleLogin,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppConstants.primary,
-                    disabledBackgroundColor: AppConstants.primary.withValues(alpha: 0.5),
-                    padding: const EdgeInsets.symmetric(vertical: 15),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                    elevation: 0,
-                  ),
-                  child: _isLoading
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
-                        )
-                      : Text(
-                          'Log In',
-                          style: GoogleFonts.plusJakartaSans(
-                            fontSize: 15,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.white,
+                      // Submit Button
+                      SizedBox(
+                        height: AppTheme.buttonHeight,
+                        child: ElevatedButton(
+                          onPressed: _isLoading ? null : _handleLogin,
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppColors.primary,
+                            foregroundColor: AppColors.white,
+                            disabledBackgroundColor: AppColors.primary.withValues(alpha: 0.5),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(AppTheme.buttonRadius),
+                            ),
+                            elevation: 0,
                           ),
+                          child: _isLoading
+                              ? const SizedBox(
+                                  width: 20,
+                                  height: 20,
+                                  child: CircularProgressIndicator(color: AppColors.white, strokeWidth: 2),
+                                )
+                              : Text(
+                                  'Log In',
+                                  style: GoogleFonts.figtree(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.white,
+                                  ),
+                                ),
                         ),
+                      ),
+                    ],
+                  ),
                 ),
                 const SizedBox(height: 24),
 
@@ -342,7 +351,11 @@ class _LoginScreenState extends State<LoginScreen> {
                   children: [
                     Text(
                       "Don't have an account? ",
-                      style: GoogleFonts.plusJakartaSans(fontSize: 13, color: AppConstants.slate500),
+                      style: GoogleFonts.figtree(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w500,
+                        color: AppColors.muted,
+                      ),
                     ),
                     GestureDetector(
                       onTap: () {
@@ -351,11 +364,11 @@ class _LoginScreenState extends State<LoginScreen> {
                         );
                       },
                       child: Text(
-                        'Start Free (3 Invoices)',
-                        style: GoogleFonts.plusJakartaSans(
-                          fontSize: 13,
-                          fontWeight: FontWeight.bold,
-                          color: AppConstants.primary,
+                        'Create an account',
+                        style: GoogleFonts.figtree(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.primaryDeep,
                         ),
                       ),
                     ),

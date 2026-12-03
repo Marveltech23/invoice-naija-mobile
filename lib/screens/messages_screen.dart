@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../core/constants.dart';
+import '../core/theme.dart';
 import '../models/admin_message.dart';
 import '../models/user_profile.dart';
 import '../services/admin_messages_service.dart';
@@ -25,38 +26,38 @@ AdminMessageCategoryVisual adminMessageVisualFor(String category) {
   switch (category.toLowerCase()) {
     case 'feature':
       return const AdminMessageCategoryVisual(
-        fg: Color(0xFF047857),
-        bg: Color(0xFFECFDF5),
-        border: Color(0xFFA7F3D0),
-        icon: Icons.auto_awesome_rounded,
+        fg: AppColors.primaryDeep,
+        bg: AppColors.primaryTint,
+        border: AppColors.primaryTintBorder,
+        icon: Icons.new_releases_rounded,
       );
     case 'promo':
       return const AdminMessageCategoryVisual(
-        fg: Color(0xFF7E22CE),
-        bg: Color(0xFFFAF5FF),
-        border: Color(0xFFE9D5FF),
+        fg: AppColors.primaryDeep,
+        bg: AppColors.primaryTint,
+        border: AppColors.primaryTintBorder,
         icon: Icons.local_offer_rounded,
       );
     case 'maintenance':
       return const AdminMessageCategoryVisual(
-        fg: Color(0xFFB45309),
-        bg: Color(0xFFFFFBEB),
-        border: Color(0xFFFDE68A),
+        fg: AppColors.warningDark,
+        bg: AppColors.warningTint,
+        border: AppColors.warningBorder,
         icon: Icons.build_rounded,
       );
     case 'urgent':
       return const AdminMessageCategoryVisual(
-        fg: Color(0xFFB91C1C),
-        bg: Color(0xFFFEF2F2),
-        border: Color(0xFFFECACA),
+        fg: AppColors.dangerDark,
+        bg: AppColors.dangerTint,
+        border: AppColors.dangerBorder,
         icon: Icons.warning_amber_rounded,
       );
     case 'announcement':
     default:
       return const AdminMessageCategoryVisual(
-        fg: Color(0xFF1D4ED8),
-        bg: Color(0xFFEFF6FF),
-        border: Color(0xFFBFDBFE),
+        fg: AppColors.infoDark,
+        bg: AppColors.infoTint,
+        border: AppColors.infoBorder,
         icon: Icons.campaign_rounded,
       );
   }
@@ -121,9 +122,9 @@ Future<void> showAdminMessageReaderSheet(
   await showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
-    backgroundColor: Colors.white,
+    backgroundColor: AppColors.surface,
     shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
     ),
     builder: (sheetCtx) {
       final maxHeight = MediaQuery.of(sheetCtx).size.height * 0.85;
@@ -142,7 +143,7 @@ Future<void> showAdminMessageReaderSheet(
                     width: 40,
                     height: 4,
                     decoration: BoxDecoration(
-                      color: AppConstants.slate300,
+                      color: AppColors.border,
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),
@@ -172,19 +173,18 @@ Future<void> showAdminMessageReaderSheet(
                             children: [
                               Container(
                                 padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
+                                  horizontal: 10,
                                   vertical: 3,
                                 ),
-                                decoration: BoxDecoration(
-                                  color: visual.bg,
-                                  borderRadius: BorderRadius.circular(20),
-                                  border: Border.all(color: visual.border),
+                                decoration: AppTheme.statusChip(
+                                  background: visual.bg,
+                                  borderColor: visual.border,
                                 ),
                                 child: Text(
                                   message.categoryLabel,
-                                  style: GoogleFonts.plusJakartaSans(
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w800,
+                                  style: GoogleFonts.figtree(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
                                     color: visual.fg,
                                   ),
                                 ),
@@ -192,39 +192,38 @@ Future<void> showAdminMessageReaderSheet(
                               if (message.isDirectMessage)
                                 Container(
                                   padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
+                                    horizontal: 10,
                                     vertical: 3,
                                   ),
-                                  decoration: BoxDecoration(
-                                    color: AppConstants.slate100,
-                                    borderRadius: BorderRadius.circular(20),
+                                  decoration: AppTheme.statusChip(
+                                    background: AppColors.surfaceMuted,
                                   ),
                                   child: Text(
                                     'Direct to you',
-                                    style: GoogleFonts.plusJakartaSans(
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.w700,
-                                      color: AppConstants.slate700,
+                                    style: GoogleFonts.figtree(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppColors.inkSoft,
                                     ),
                                   ),
                                 ),
                               Text(
                                 formatAdminMessageTime(message.createdAt),
-                                style: GoogleFonts.plusJakartaSans(
-                                  fontSize: 11,
-                                  color: AppConstants.slate500,
+                                style: GoogleFonts.figtree(
+                                  fontSize: 12,
+                                  color: AppColors.muted,
                                   fontWeight: FontWeight.w500,
                                 ),
                               ),
                             ],
                           ),
-                          const SizedBox(height: 6),
+                          const SizedBox(height: 8),
                           Text(
                             message.title,
-                            style: GoogleFonts.plusJakartaSans(
-                              fontSize: 17,
-                              fontWeight: FontWeight.w800,
-                              color: AppConstants.slate900,
+                            style: GoogleFonts.figtree(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.ink,
                               height: 1.25,
                             ),
                           ),
@@ -232,15 +231,15 @@ Future<void> showAdminMessageReaderSheet(
                       ),
                     ),
                     IconButton(
-                      icon: const Icon(Icons.close_rounded, color: AppConstants.slate500),
+                      icon: const Icon(Icons.close_rounded, color: AppColors.muted),
                       visualDensity: VisualDensity.compact,
                       onPressed: () => Navigator.of(sheetCtx).pop(),
                     ),
                   ],
                 ),
-                const SizedBox(height: 14),
-                const Divider(height: 1, color: AppConstants.slate200),
-                const SizedBox(height: 14),
+                const SizedBox(height: 16),
+                const Divider(height: 1, color: AppColors.border),
+                const SizedBox(height: 16),
                 Flexible(
                   child: SingleChildScrollView(
                     child: Column(
@@ -248,27 +247,27 @@ Future<void> showAdminMessageReaderSheet(
                       children: [
                         SelectableText(
                           message.body,
-                          style: GoogleFonts.plusJakartaSans(
-                            fontSize: 14,
-                            color: AppConstants.slate700,
-                            height: 1.6,
+                          style: GoogleFonts.figtree(
+                            fontSize: 15,
+                            color: AppColors.inkSoft,
+                            height: 1.55,
                             fontWeight: FontWeight.w500,
                           ),
                         ),
                         const SizedBox(height: 16),
                         Text(
-                          'From InvoiceNaija Team · ${AppConstants.formatDate(message.createdAt)}',
-                          style: GoogleFonts.plusJakartaSans(
-                            fontSize: 11,
-                            color: AppConstants.slate400,
-                            fontWeight: FontWeight.w600,
+                          'From InvoiceNaija · ${AppConstants.formatDate(message.createdAt)}',
+                          style: GoogleFonts.figtree(
+                            fontSize: 12,
+                            color: AppColors.muted,
+                            fontWeight: FontWeight.w500,
                           ),
                         ),
                       ],
                     ),
                   ),
                 ),
-                const SizedBox(height: 18),
+                const SizedBox(height: 20),
                 Row(
                   children: [
                     if (message.ctaLabel != null &&
@@ -279,49 +278,21 @@ Future<void> showAdminMessageReaderSheet(
                             Navigator.of(sheetCtx).pop();
                             await _launchMessageCta(context, message.ctaUrl!);
                           },
-                          icon: const Icon(Icons.open_in_new_rounded, size: 16),
+                          icon: const Icon(Icons.open_in_new_rounded, size: 18),
                           label: Text(
                             message.ctaLabel!,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppConstants.primary,
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 13,
-                            ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
                         ),
                       ),
-                      const SizedBox(width: 10),
+                      const SizedBox(width: 12),
                     ],
                     Expanded(
                       flex: message.ctaLabel != null && message.ctaUrl != null ? 0 : 1,
                       child: OutlinedButton(
                         onPressed: () => Navigator.of(sheetCtx).pop(),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: AppConstants.slate700,
-                          side: const BorderSide(color: AppConstants.slate300),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 18,
-                            vertical: 13,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                        child: Text(
-                          'Close',
-                          style: GoogleFonts.plusJakartaSans(
-                            fontWeight: FontWeight.w700,
-                            fontSize: 13,
-                          ),
-                        ),
+                        child: const Text('Close'),
                       ),
                     ),
                   ],
@@ -352,7 +323,7 @@ class MessagesScreen extends StatefulWidget {
 class _MessagesScreenState extends State<MessagesScreen> {
   List<AdminMessage> _messages = [];
   bool _isLoading = true;
-  String _filter = 'all'; // 'all' | 'unread'
+  String _filter = 'all';
   bool _didAutoOpenInitial = false;
 
   @override
@@ -444,17 +415,18 @@ class _MessagesScreenState extends State<MessagesScreen> {
     final visible = _filteredMessages;
 
     return Scaffold(
-      backgroundColor: AppConstants.slate50,
+      backgroundColor: AppColors.background,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: AppColors.surface,
         elevation: 0,
-        surfaceTintColor: Colors.transparent,
+        surfaceTintColor: AppColors.transparent,
         title: Text(
-          'Messages & Updates',
-          style: GoogleFonts.plusJakartaSans(
+          'Messages',
+          style: GoogleFonts.figtree(
             fontWeight: FontWeight.w800,
-            fontSize: 17,
-            color: AppConstants.slate900,
+            fontSize: 20,
+            letterSpacing: -0.3,
+            color: AppColors.ink,
           ),
         ),
         actions: [
@@ -464,18 +436,18 @@ class _MessagesScreenState extends State<MessagesScreen> {
               icon: const Icon(Icons.done_all_rounded, size: 16),
               label: Text(
                 'Mark read',
-                style: GoogleFonts.plusJakartaSans(
-                  fontSize: 12,
+                style: GoogleFonts.figtree(
+                  fontSize: 13,
                   fontWeight: FontWeight.w700,
                 ),
               ),
               style: TextButton.styleFrom(
-                foregroundColor: AppConstants.primaryDark,
+                foregroundColor: AppColors.primaryDeep,
                 padding: const EdgeInsets.symmetric(horizontal: 10),
               ),
             ),
           IconButton(
-            icon: const Icon(Icons.refresh_rounded, color: AppConstants.slate700),
+            icon: const Icon(Icons.refresh_rounded, color: AppColors.ink),
             tooltip: 'Refresh messages',
             onPressed: () => _loadMessages(forceRefresh: true),
           ),
@@ -483,19 +455,19 @@ class _MessagesScreenState extends State<MessagesScreen> {
       ),
       body: Column(
         children: [
-          // Filter Strip
           Container(
             width: double.infinity,
-            color: Colors.white,
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-            child: Row(
+            color: AppColors.surface,
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
               children: [
                 _buildFilterPill(
                   label: 'All (${_messages.length})',
                   active: _filter == 'all',
                   onTap: () => setState(() => _filter = 'all'),
                 ),
-                const SizedBox(width: 8),
                 _buildFilterPill(
                   label: 'Unread ($_unreadCount)',
                   active: _filter == 'unread',
@@ -504,14 +476,14 @@ class _MessagesScreenState extends State<MessagesScreen> {
               ],
             ),
           ),
-          const Divider(height: 1, color: AppConstants.slate200),
+          const Divider(height: 1, color: AppColors.border),
           Expanded(
             child: RefreshIndicator(
               onRefresh: () => _loadMessages(forceRefresh: true),
-              color: AppConstants.primary,
+              color: AppColors.primary,
               child: _isLoading
                   ? const Center(
-                      child: CircularProgressIndicator(color: AppConstants.primary),
+                      child: CircularProgressIndicator(color: AppColors.primary),
                     )
                   : visible.isEmpty
                       ? ListView(
@@ -524,13 +496,13 @@ class _MessagesScreenState extends State<MessagesScreen> {
                                 width: 64,
                                 height: 64,
                                 decoration: BoxDecoration(
-                                  color: AppConstants.primaryLight,
-                                  borderRadius: BorderRadius.circular(20),
+                                  color: AppColors.primaryTint,
+                                  borderRadius: BorderRadius.circular(16),
                                 ),
                                 child: const Icon(
-                                  Icons.mark_email_read_outlined,
+                                  Icons.mark_email_read_rounded,
                                   size: 32,
-                                  color: AppConstants.primaryDark,
+                                  color: AppColors.primary,
                                 ),
                               ),
                             ),
@@ -538,23 +510,24 @@ class _MessagesScreenState extends State<MessagesScreen> {
                             Text(
                               _filter == 'unread'
                                   ? 'No unread messages'
-                                  : 'No announcements yet',
+                                  : 'No messages yet',
                               textAlign: TextAlign.center,
-                              style: GoogleFonts.plusJakartaSans(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w800,
-                                color: AppConstants.slate900,
+                              style: GoogleFonts.figtree(
+                                fontSize: 17,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.ink,
                               ),
                             ),
                             const SizedBox(height: 6),
                             Text(
                               _filter == 'unread'
-                                  ? 'You have read all updates from InvoiceNaija.'
-                                  : 'Product updates, offers, and important alerts from the InvoiceNaija team will appear here.',
+                                  ? 'You have read all messages.'
+                                  : 'Updates and account alerts from InvoiceNaija will appear here.',
                               textAlign: TextAlign.center,
-                              style: GoogleFonts.plusJakartaSans(
-                                fontSize: 13,
-                                color: AppConstants.slate500,
+                              style: GoogleFonts.figtree(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w500,
+                                color: AppColors.muted,
                                 height: 1.45,
                               ),
                             ),
@@ -562,9 +535,9 @@ class _MessagesScreenState extends State<MessagesScreen> {
                         )
                       : ListView.separated(
                           physics: const AlwaysScrollableScrollPhysics(),
-                          padding: const EdgeInsets.all(16),
+                          padding: const EdgeInsets.all(20),
                           itemCount: visible.length,
-                          separatorBuilder: (_, _) => const SizedBox(height: 10),
+                          separatorBuilder: (_, _) => const SizedBox(height: 12),
                           itemBuilder: (_, index) => _buildMessageCard(visible[index]),
                         ),
             ),
@@ -582,17 +555,17 @@ class _MessagesScreenState extends State<MessagesScreen> {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
         decoration: BoxDecoration(
-          color: active ? AppConstants.slate900 : AppConstants.slate100,
-          borderRadius: BorderRadius.circular(20),
+          color: active ? AppColors.ink : AppColors.surfaceMuted,
+          borderRadius: BorderRadius.circular(999),
         ),
         child: Text(
           label,
-          style: GoogleFonts.plusJakartaSans(
-            fontSize: 12,
+          style: GoogleFonts.figtree(
+            fontSize: 13,
             fontWeight: FontWeight.w700,
-            color: active ? Colors.white : AppConstants.slate600,
+            color: active ? AppColors.white : AppColors.muted,
           ),
         ),
       ),
@@ -604,18 +577,18 @@ class _MessagesScreenState extends State<MessagesScreen> {
     final isUnread = !msg.isRead;
 
     return Material(
-      color: isUnread ? const Color(0xFFF0FDF4) : Colors.white,
+      color: isUnread ? AppColors.primaryTint : AppColors.surface,
       borderRadius: BorderRadius.circular(16),
       child: InkWell(
         onTap: () => _openMessage(msg),
         borderRadius: BorderRadius.circular(16),
         child: Container(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
-              color: isUnread ? const Color(0xFF86EFAC) : AppConstants.slate200,
-              width: isUnread ? 1.2 : 1,
+              color: isUnread ? AppColors.primaryTintBorder : AppColors.border,
+              width: 1,
             ),
           ),
           child: Row(
@@ -647,19 +620,18 @@ class _MessagesScreenState extends State<MessagesScreen> {
                             children: [
                               Container(
                                 padding: const EdgeInsets.symmetric(
-                                  horizontal: 7,
+                                  horizontal: 8,
                                   vertical: 2,
                                 ),
-                                decoration: BoxDecoration(
-                                  color: visual.bg,
-                                  borderRadius: BorderRadius.circular(6),
-                                  border: Border.all(color: visual.border),
+                                decoration: AppTheme.statusChip(
+                                  background: visual.bg,
+                                  borderColor: visual.border,
                                 ),
                                 child: Text(
                                   msg.categoryLabel,
-                                  style: GoogleFonts.plusJakartaSans(
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w800,
+                                  style: GoogleFonts.figtree(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
                                     color: visual.fg,
                                   ),
                                 ),
@@ -667,10 +639,10 @@ class _MessagesScreenState extends State<MessagesScreen> {
                               if (msg.isDirectMessage)
                                 Text(
                                   'Direct',
-                                  style: GoogleFonts.plusJakartaSans(
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w700,
-                                    color: AppConstants.slate500,
+                                  style: GoogleFonts.figtree(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.muted,
                                   ),
                                 ),
                             ],
@@ -679,10 +651,10 @@ class _MessagesScreenState extends State<MessagesScreen> {
                         const SizedBox(width: 6),
                         Text(
                           formatAdminMessageTime(msg.createdAt),
-                          style: GoogleFonts.plusJakartaSans(
-                            fontSize: 11,
-                            color: AppConstants.slate400,
-                            fontWeight: FontWeight.w600,
+                          style: GoogleFonts.figtree(
+                            fontSize: 12,
+                            color: AppColors.muted,
+                            fontWeight: FontWeight.w500,
                           ),
                         ),
                         if (isUnread) ...[
@@ -691,20 +663,20 @@ class _MessagesScreenState extends State<MessagesScreen> {
                             width: 8,
                             height: 8,
                             decoration: const BoxDecoration(
-                              color: AppConstants.primary,
+                              color: AppColors.primary,
                               shape: BoxShape.circle,
                             ),
                           ),
                         ],
                       ],
                     ),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 8),
                     Text(
                       msg.title,
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 14,
-                        fontWeight: isUnread ? FontWeight.w800 : FontWeight.w700,
-                        color: AppConstants.slate900,
+                      style: GoogleFonts.figtree(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.ink,
                       ),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
@@ -712,9 +684,10 @@ class _MessagesScreenState extends State<MessagesScreen> {
                     const SizedBox(height: 4),
                     Text(
                       msg.body,
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 12.5,
-                        color: AppConstants.slate600,
+                      style: GoogleFonts.figtree(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
+                        color: AppColors.muted,
                         height: 1.4,
                       ),
                       maxLines: 2,
@@ -727,10 +700,10 @@ class _MessagesScreenState extends State<MessagesScreen> {
                           Flexible(
                             child: Text(
                               msg.ctaLabel!,
-                              style: GoogleFonts.plusJakartaSans(
-                                fontSize: 11.5,
+                              style: GoogleFonts.figtree(
+                                fontSize: 13,
                                 fontWeight: FontWeight.w700,
-                                color: AppConstants.primaryDark,
+                                color: AppColors.primaryDeep,
                               ),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
@@ -739,8 +712,8 @@ class _MessagesScreenState extends State<MessagesScreen> {
                           const SizedBox(width: 4),
                           const Icon(
                             Icons.arrow_forward_rounded,
-                            size: 13,
-                            color: AppConstants.primaryDark,
+                            size: 14,
+                            color: AppColors.primaryDeep,
                           ),
                         ],
                       ),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../core/constants.dart';
+import '../core/theme.dart';
 import '../models/customer.dart';
 import '../models/invoice.dart';
 import '../models/workspace_team.dart';
@@ -167,7 +168,7 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
@@ -185,8 +186,8 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
             return Container(
               padding: EdgeInsets.only(
                 top: 20,
-                left: 16,
-                right: 16,
+                left: 20,
+                right: 20,
                 bottom: MediaQuery.of(ctx).viewInsets.bottom + 20,
               ),
               constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.75),
@@ -199,15 +200,23 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
                       Expanded(
                         child: Row(
                           children: [
-                            const Icon(Icons.people, color: AppConstants.primary, size: 22),
-                            const SizedBox(width: 8),
+                            Container(
+                              width: 34,
+                              height: 34,
+                              decoration: BoxDecoration(
+                                color: AppColors.primaryTint,
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: const Icon(Icons.people_outline_rounded, color: AppColors.primary, size: 18),
+                            ),
+                            const SizedBox(width: 10),
                             Expanded(
                               child: Text(
-                                'Select Customer from CRM',
-                                style: GoogleFonts.plusJakartaSans(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.bold,
-                                  color: AppConstants.slate900,
+                                'Select Customer',
+                                style: GoogleFonts.figtree(
+                                  fontSize: 17,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.ink,
                                 ),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
@@ -217,22 +226,33 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
                         ),
                       ),
                       IconButton(
-                        icon: const Icon(Icons.close, color: AppConstants.slate500),
+                        icon: const Icon(Icons.close_rounded, color: AppColors.muted),
                         onPressed: () => Navigator.pop(ctx),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 12),
                   TextField(
                     onChanged: (val) => setSheetState(() => query = val),
-                    style: GoogleFonts.plusJakartaSans(fontSize: 13),
+                    style: GoogleFonts.figtree(fontSize: 15, fontWeight: FontWeight.w500, color: AppColors.ink),
                     decoration: InputDecoration(
-                      hintText: 'Search customer name, phone, or company...',
-                      prefixIcon: const Icon(Icons.search, size: 18, color: AppConstants.slate400),
+                      hintText: 'Search by name, phone, or company...',
+                      prefixIcon: const Icon(Icons.search_rounded, size: 18, color: AppColors.muted),
                       filled: true,
-                      fillColor: AppConstants.slate50,
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: const BorderSide(color: AppConstants.slate200)),
+                      fillColor: AppColors.background,
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: const BorderSide(color: AppColors.border),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: const BorderSide(color: AppColors.border),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
+                      ),
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -242,35 +262,54 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
                             child: Column(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                const Icon(Icons.person_off_outlined, size: 40, color: AppConstants.slate400),
+                                const Icon(Icons.person_off_rounded, size: 36, color: AppColors.mutedLight),
                                 const SizedBox(height: 8),
                                 Text(
-                                  customers.isEmpty ? 'No customers in CRM yet.' : 'No customer matches "$query"',
-                                  style: GoogleFonts.plusJakartaSans(color: AppConstants.slate500, fontSize: 13),
+                                  customers.isEmpty ? 'No customers saved yet.' : 'No customer matches "$query"',
+                                  textAlign: TextAlign.center,
+                                  style: GoogleFonts.figtree(
+                                    color: AppColors.muted,
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w500,
+                                  ),
                                 ),
                               ],
                             ),
                           )
                         : ListView.separated(
                             itemCount: filtered.length,
-                            separatorBuilder: (context, index) => const Divider(height: 1, color: AppConstants.slate100),
+                            separatorBuilder: (context, index) => const Divider(height: 1, color: AppColors.border),
                             itemBuilder: (ctx, i) {
                               final cust = filtered[i];
                               return ListTile(
-                                contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                                contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
                                 leading: CircleAvatar(
-                                  backgroundColor: AppConstants.primaryLight,
+                                  backgroundColor: AppColors.primaryTint,
                                   child: Text(
                                     cust.name.isNotEmpty ? cust.name[0].toUpperCase() : '?',
-                                    style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold, color: AppConstants.primary),
+                                    style: GoogleFonts.figtree(
+                                      fontWeight: FontWeight.w700,
+                                      color: AppColors.primaryDeep,
+                                    ),
                                   ),
                                 ),
-                                title: Text(cust.name, style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.w700, fontSize: 14)),
+                                title: Text(
+                                  cust.name,
+                                  style: GoogleFonts.figtree(
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 15,
+                                    color: AppColors.ink,
+                                  ),
+                                ),
                                 subtitle: Text(
                                   [cust.phone, cust.companyName].where((s) => s != null && s.isNotEmpty).join(' • '),
-                                  style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AppConstants.slate500),
+                                  style: GoogleFonts.figtree(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w500,
+                                    color: AppColors.muted,
+                                  ),
                                 ),
-                                trailing: const Icon(Icons.chevron_right, size: 18, color: AppConstants.slate400),
+                                trailing: const Icon(Icons.chevron_right_rounded, size: 18, color: AppColors.mutedLight),
                                 onTap: () {
                                   _applyCustomer(cust);
                                   Navigator.pop(ctx);
@@ -347,8 +386,8 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text('✅ Invoice ${updated.invoiceNumber} updated successfully!'),
-              backgroundColor: AppConstants.primary,
+              content: Text('Invoice ${updated.invoiceNumber} updated.'),
+              backgroundColor: AppColors.primary,
             ),
           );
           Navigator.of(context).pop(updated);
@@ -402,12 +441,21 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
               context: context,
               builder: (ctx) => AlertDialog(
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                title: Text('Invoice Notice', style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold)),
-                content: Text(errStr),
+                title: Text(
+                  'Invoice Notice',
+                  style: GoogleFonts.figtree(fontWeight: FontWeight.w700, color: AppColors.ink),
+                ),
+                content: Text(
+                  errStr,
+                  style: GoogleFonts.figtree(fontSize: 15, fontWeight: FontWeight.w500, color: AppColors.ink),
+                ),
                 actions: [
                   TextButton(
                     onPressed: () => Navigator.of(ctx).pop(),
-                    child: const Text('OK', style: TextStyle(color: AppConstants.primary, fontWeight: FontWeight.bold)),
+                    child: Text(
+                      'OK',
+                      style: GoogleFonts.figtree(color: AppColors.primaryDeep, fontWeight: FontWeight.w700),
+                    ),
                   ),
                 ],
               ),
@@ -423,41 +471,53 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppConstants.slate50,
+      backgroundColor: AppColors.background,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: AppColors.surface,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.close, color: AppConstants.slate900),
+          icon: const Icon(Icons.close_rounded, color: AppColors.ink),
           onPressed: () => Navigator.of(context).pop(),
         ),
         title: Text(
           widget.invoiceToEdit != null ? 'Edit ${widget.invoiceToEdit!.invoiceNumber}' : 'New Invoice',
-          style: GoogleFonts.plusJakartaSans(
-            color: AppConstants.slate900,
+          style: GoogleFonts.figtree(
+            color: AppColors.ink,
             fontWeight: FontWeight.w800,
-            fontSize: 18,
+            letterSpacing: -0.3,
+            fontSize: 20,
           ),
+        ),
+        bottom: const PreferredSize(
+          preferredSize: Size.fromHeight(1),
+          child: Divider(height: 1, color: AppColors.border),
         ),
       ),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(AppTheme.screenPadding),
         children: [
           // 1. Client Card with CRM Integration
           _buildCard(
             title: 'Customer Details',
-            icon: Icons.person_outline,
+            icon: Icons.person_outline_rounded,
             trailing: TextButton.icon(
               onPressed: _openCustomerPicker,
-              icon: const Icon(Icons.contacts, size: 16, color: AppConstants.primary),
+              icon: const Icon(Icons.contacts_rounded, size: 15, color: AppColors.primaryDeep),
               label: Text(
                 'Pick from CRM',
-                style: GoogleFonts.plusJakartaSans(fontSize: 12, fontWeight: FontWeight.bold, color: AppConstants.primary),
+                style: GoogleFonts.figtree(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.primaryDeep,
+                ),
               ),
               style: TextButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                backgroundColor: AppConstants.primaryLight.withValues(alpha: 0.5),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                backgroundColor: AppColors.primaryTint,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  side: const BorderSide(color: AppColors.primaryTintBorder),
+                ),
               ),
             ),
             child: Column(
@@ -474,11 +534,20 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
                   },
                 ),
                 const SizedBox(height: 12),
-                _buildField('Customer Phone (for WhatsApp)', _customerPhoneCtrl, hint: 'e.g. 08012345678', keyboardType: TextInputType.phone),
+                _buildField(
+                  'Customer Phone (for WhatsApp)',
+                  _customerPhoneCtrl,
+                  hint: 'e.g. 08012345678',
+                  keyboardType: TextInputType.phone,
+                ),
                 const SizedBox(height: 12),
-                _buildField('Customer Address', _customerAddressCtrl, hint: 'e.g. Victoria Island, Lagos'),
+                _buildField(
+                  'Customer Address',
+                  _customerAddressCtrl,
+                  hint: 'e.g. Victoria Island, Lagos',
+                ),
                 if (_selectedCustomerId == null) ...[
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 12),
                   Row(
                     children: [
                       SizedBox(
@@ -486,7 +555,9 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
                         width: 24,
                         child: Checkbox(
                           value: _saveNewCustomerToCrm,
-                          activeColor: AppConstants.primary,
+                          activeColor: AppColors.primary,
+                          side: const BorderSide(color: AppColors.border, width: 1.5),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
                           onChanged: (v) => setState(() => _saveNewCustomerToCrm = v ?? true),
                         ),
                       ),
@@ -494,7 +565,11 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
                       Expanded(
                         child: Text(
                           'Save new customer to CRM directory',
-                          style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AppConstants.slate600),
+                          style: GoogleFonts.figtree(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w500,
+                            color: AppColors.muted,
+                          ),
                         ),
                       ),
                     ],
@@ -504,32 +579,37 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
             ),
           ),
 
-          const SizedBox(height: 16),
+          const SizedBox(height: AppTheme.cardGap),
 
           // 2. Invoice Currency Selector
           _buildCard(
             title: 'Invoice Currency',
-            icon: Icons.currency_exchange,
+            icon: Icons.currency_exchange_rounded,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Select Billing Currency',
-                  style: GoogleFonts.plusJakartaSans(fontSize: 12, fontWeight: FontWeight.bold, color: AppConstants.slate700),
+                  'Billing Currency',
+                  style: GoogleFonts.figtree(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.ink,
+                  ),
                 ),
                 const SizedBox(height: 8),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
                   decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: AppConstants.slate300),
+                    color: AppColors.background,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: AppColors.border),
                   ),
                   child: DropdownButtonHideUnderline(
                     child: DropdownButton<String>(
                       value: _selectedCurrency,
                       isExpanded: true,
-                      icon: const Icon(Icons.arrow_drop_down, color: AppConstants.primary),
+                      dropdownColor: AppColors.surface,
+                      icon: const Icon(Icons.keyboard_arrow_down_rounded, color: AppColors.ink),
                       items: AppConstants.supportedCurrencies.map((curr) {
                         return DropdownMenuItem<String>(
                           value: curr['code'],
@@ -540,15 +620,15 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
                                 height: 28,
                                 alignment: Alignment.center,
                                 decoration: BoxDecoration(
-                                  color: AppConstants.primaryLight,
-                                  borderRadius: BorderRadius.circular(6),
+                                  color: AppColors.primaryTint,
+                                  borderRadius: BorderRadius.circular(8),
                                 ),
                                 child: Text(
                                   curr['symbol']!,
-                                  style: GoogleFonts.plusJakartaSans(
-                                    fontWeight: FontWeight.bold,
+                                  style: GoogleFonts.figtree(
+                                    fontWeight: FontWeight.w700,
                                     fontSize: 13,
-                                    color: AppConstants.primary,
+                                    color: AppColors.primaryDeep,
                                   ),
                                 ),
                               ),
@@ -556,10 +636,10 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
                               Expanded(
                                 child: Text(
                                   curr['name']!,
-                                  style: GoogleFonts.plusJakartaSans(
-                                    fontSize: 13,
+                                  style: GoogleFonts.figtree(
+                                    fontSize: 14,
                                     fontWeight: FontWeight.w600,
-                                    color: AppConstants.slate800,
+                                    color: AppColors.ink,
                                   ),
                                   overflow: TextOverflow.ellipsis,
                                 ),
@@ -585,12 +665,12 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
             ),
           ),
 
-          const SizedBox(height: 16),
+          const SizedBox(height: AppTheme.cardGap),
 
           // 3. Line Items Card with Owner Profit Tracking
           _buildCard(
             title: 'Line Items & Pricing',
-            icon: Icons.format_list_bulleted,
+            icon: Icons.format_list_bulleted_rounded,
             child: Column(
               children: [
                 ..._items.asMap().entries.map((entry) {
@@ -601,9 +681,9 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
                     margin: const EdgeInsets.only(bottom: 12),
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: AppConstants.slate50,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: AppConstants.slate200),
+                      color: AppColors.background,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: AppColors.border),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -611,44 +691,52 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
                         Row(
                           children: [
                             Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                               decoration: BoxDecoration(
-                                color: AppConstants.primary,
-                                borderRadius: BorderRadius.circular(4),
+                                color: AppColors.primaryTint,
+                                borderRadius: BorderRadius.circular(6),
+                                border: Border.all(color: AppColors.primaryTintBorder),
                               ),
                               child: Text(
                                 '#${idx + 1}',
-                                style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold, fontSize: 11, color: Colors.white),
+                                style: GoogleFonts.figtree(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 12,
+                                  color: AppColors.primaryDeep,
+                                ),
                               ),
                             ),
                             const SizedBox(width: 8),
-                            Text(
-                              item.description.isEmpty ? 'New Item' : item.description,
-                              style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold, fontSize: 13, color: AppConstants.slate800),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
+                            Expanded(
+                              child: Text(
+                                item.description.isEmpty ? 'New Item' : item.description,
+                                style: GoogleFonts.figtree(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 14,
+                                  color: AppColors.ink,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ),
-                            const Spacer(),
-                            if (_items.length > 1)
+                            if (_items.length > 1) ...[
+                              const SizedBox(width: 8),
                               IconButton(
-                                icon: const Icon(Icons.delete_outline, size: 18, color: Colors.red),
+                                icon: const Icon(Icons.delete_outline_rounded, size: 18, color: AppColors.danger),
                                 padding: EdgeInsets.zero,
                                 constraints: const BoxConstraints(),
                                 onPressed: () => _removeItem(idx),
                               ),
+                            ],
                           ],
                         ),
-                        const SizedBox(height: 8),
+                        const SizedBox(height: 10),
                         TextFormField(
                           initialValue: item.description,
-                          style: GoogleFonts.plusJakartaSans(fontSize: 13),
-                          decoration: InputDecoration(
-                            labelText: 'Item Description',
-                            hintText: 'e.g. Web Design, Consultation, Goods Supply',
-                            filled: true,
-                            fillColor: Colors.white,
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: AppConstants.slate200)),
+                          style: GoogleFonts.figtree(fontSize: 14, fontWeight: FontWeight.w500, color: AppColors.ink),
+                          decoration: _nestedInputDecoration(
+                            label: 'Item Description',
+                            hint: 'e.g. Web Design, Consultation, Goods Supply',
                           ),
                           onChanged: (val) => setState(() => item.description = val),
                         ),
@@ -660,14 +748,8 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
                               child: TextFormField(
                                 initialValue: '${item.quantity}',
                                 keyboardType: TextInputType.number,
-                                style: GoogleFonts.plusJakartaSans(fontSize: 13),
-                                decoration: InputDecoration(
-                                  labelText: 'Qty',
-                                  filled: true,
-                                  fillColor: Colors.white,
-                                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: AppConstants.slate200)),
-                                ),
+                                style: GoogleFonts.figtree(fontSize: 14, fontWeight: FontWeight.w500, color: AppColors.ink),
+                                decoration: _nestedInputDecoration(label: 'Qty'),
                                 onChanged: (val) {
                                   final q = int.tryParse(val) ?? 1;
                                   setState(() => item.quantity = q > 0 ? q : 1);
@@ -680,14 +762,10 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
                               child: TextFormField(
                                 initialValue: item.unitPrice == 0.0 ? '' : '${item.unitPrice}',
                                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                                style: GoogleFonts.plusJakartaSans(fontSize: 13, fontWeight: FontWeight.w600),
-                                decoration: InputDecoration(
-                                  labelText: 'Client Price ($_currencySymbol)',
-                                  hintText: '0.00',
-                                  filled: true,
-                                  fillColor: Colors.white,
-                                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: AppConstants.slate200)),
+                                style: GoogleFonts.figtree(fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.ink),
+                                decoration: _nestedInputDecoration(
+                                  label: 'Client Price ($_currencySymbol)',
+                                  hint: '0.00',
                                 ),
                                 onChanged: (val) {
                                   final p = double.tryParse(val) ?? 0.0;
@@ -702,46 +780,50 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
                         // Private Unit Cost (Privileged Roles Only — Synced with Web `invoice_item_costs`)
                         if (_canViewCosts)
                           Container(
-                            padding: const EdgeInsets.all(8),
+                            padding: const EdgeInsets.all(10),
                             decoration: BoxDecoration(
-                              color: const Color(0xFFF1F5F9),
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(color: const Color(0xFFCBD5E1)),
+                              color: AppColors.surfaceMuted,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: AppColors.border),
                             ),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Row(
                                   children: [
-                                    const Icon(Icons.lock, size: 12, color: AppConstants.slate600),
-                                    const SizedBox(width: 4),
+                                    const Icon(Icons.lock_outline_rounded, size: 13, color: AppColors.muted),
+                                    const SizedBox(width: 5),
                                     Expanded(
                                       child: Text(
                                         'Private Unit Cost ($_currencySymbol)',
-                                        style: GoogleFonts.plusJakartaSans(fontSize: 11, fontWeight: FontWeight.bold, color: AppConstants.slate700),
+                                        style: GoogleFonts.figtree(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w700,
+                                          color: AppColors.ink,
+                                        ),
                                         overflow: TextOverflow.ellipsis,
                                       ),
                                     ),
-                                    const SizedBox(width: 4),
+                                    const SizedBox(width: 6),
                                     Text(
                                       'Hidden from client',
-                                      style: GoogleFonts.plusJakartaSans(fontSize: 10, color: AppConstants.slate500, fontStyle: FontStyle.italic),
+                                      style: GoogleFonts.figtree(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w500,
+                                        color: AppColors.muted,
+                                      ),
                                     ),
                                   ],
                                 ),
-                                const SizedBox(height: 6),
+                                const SizedBox(height: 8),
                                 TextFormField(
                                   key: ValueKey('inv_cost_${idx}_$_costsVersion'),
                                   initialValue: (item.costPrice != null && item.costPrice! > 0) ? '${item.costPrice}' : '',
                                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                                  style: GoogleFonts.plusJakartaSans(fontSize: 13),
-                                  decoration: InputDecoration(
-                                    hintText: '0.00 (Optional — your cost/buy price per unit)',
-                                    filled: true,
-                                    fillColor: Colors.white,
+                                  style: GoogleFonts.figtree(fontSize: 14, fontWeight: FontWeight.w500, color: AppColors.ink),
+                                  decoration: _nestedInputDecoration(
+                                    hint: '0.00 (Optional — your cost per unit)',
                                     isDense: true,
-                                    contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(6), borderSide: const BorderSide(color: AppConstants.slate200)),
                                   ),
                                   onChanged: (val) {
                                     final c = double.tryParse(val) ?? 0.0;
@@ -749,7 +831,7 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
                                   },
                                 ),
                                 if (item.unitPrice > 0 && item.costPrice != null && item.costPrice! > 0) ...[
-                                  const SizedBox(height: 6),
+                                  const SizedBox(height: 8),
                                   Row(
                                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                     children: [
@@ -759,7 +841,11 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
                                           alignment: Alignment.centerLeft,
                                           child: Text(
                                             'Item Cost: ${_fmt(item.totalCost)}',
-                                            style: GoogleFonts.plusJakartaSans(fontSize: 11, color: AppConstants.slate600),
+                                            style: GoogleFonts.figtree(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w500,
+                                              color: AppColors.muted,
+                                            ),
                                           ),
                                         ),
                                       ),
@@ -770,10 +856,10 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
                                           alignment: Alignment.centerRight,
                                           child: Text(
                                             'Est. Profit: ${_fmt(item.profit)} (${item.profitMarginPercent.toStringAsFixed(1)}%)',
-                                            style: GoogleFonts.plusJakartaSans(
-                                              fontSize: 11,
-                                              fontWeight: FontWeight.bold,
-                                              color: item.profit >= 0 ? AppConstants.primaryDark : Colors.red,
+                                            style: GoogleFonts.figtree(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w700,
+                                              color: item.profit >= 0 ? AppColors.primaryDeep : AppColors.danger,
                                             ),
                                           ),
                                         ),
@@ -790,89 +876,123 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
                           alignment: Alignment.centerRight,
                           child: Text(
                             'Client Total: ${_fmt(item.total)}',
-                            style: GoogleFonts.plusJakartaSans(fontSize: 12, fontWeight: FontWeight.bold, color: AppConstants.slate900),
+                            style: GoogleFonts.figtree(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.ink,
+                            ),
                           ),
                         ),
                       ],
                     ),
                   );
                 }),
-                OutlinedButton.icon(
-                  onPressed: _addItem,
-                  icon: const Icon(Icons.add, size: 18, color: AppConstants.primary),
-                  label: Text('Add Another Item', style: GoogleFonts.plusJakartaSans(fontSize: 12, fontWeight: FontWeight.bold, color: AppConstants.primary)),
-                  style: OutlinedButton.styleFrom(
-                    side: const BorderSide(color: AppConstants.primary),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: _addItem,
+                    icon: const Icon(Icons.add_rounded, size: 18, color: AppColors.primaryDeep),
+                    label: Text(
+                      'Add Another Item',
+                      style: GoogleFonts.figtree(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.primaryDeep,
+                      ),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, 46),
+                      side: const BorderSide(color: AppColors.primaryTintBorder),
+                      backgroundColor: AppColors.primaryTint,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppTheme.buttonRadius)),
+                    ),
                   ),
                 ),
               ],
             ),
           ),
 
-          const SizedBox(height: 16),
+          const SizedBox(height: AppTheme.cardGap),
 
-          // 3. Nigerian VAT (7.5%)
+          // 4. Nigerian VAT (7.5%)
           Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: AppConstants.slate200),
-            ),
+            padding: const EdgeInsets.all(AppTheme.cardPadding),
+            decoration: AppTheme.flatCard(),
             child: Row(
               children: [
-                const Icon(Icons.account_balance, color: AppConstants.primary, size: 22),
+                Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: AppColors.primaryTint,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: const Icon(Icons.account_balance_rounded, color: AppColors.primary, size: 18),
+                ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Nigerian Statutory VAT (7.5%)',
-                          style: GoogleFonts.plusJakartaSans(fontWeight: FontWeight.bold, fontSize: 13, color: AppConstants.slate900)),
-                      Text('Calculates FIRS 7.5% Value Added Tax',
-                          style: GoogleFonts.plusJakartaSans(fontSize: 11, color: AppConstants.slate500)),
+                      Text(
+                        'Nigerian Statutory VAT (7.5%)',
+                        style: GoogleFonts.figtree(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 14,
+                          color: AppColors.ink,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'Calculates FIRS 7.5% Value Added Tax',
+                        style: GoogleFonts.figtree(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                          color: AppColors.muted,
+                        ),
+                      ),
                     ],
                   ),
                 ),
                 Switch(
                   value: _vatEnabled,
-                  activeThumbColor: AppConstants.primary,
+                  activeThumbColor: AppColors.white,
+                  activeTrackColor: AppColors.primary,
+                  inactiveThumbColor: AppColors.muted,
+                  inactiveTrackColor: AppColors.surfaceMuted,
                   onChanged: (val) => setState(() => _vatEnabled = val),
                 ),
               ],
             ),
           ),
 
-          const SizedBox(height: 16),
+          const SizedBox(height: AppTheme.cardGap),
 
-          // 4. Payment & Bank Account
+          // 5. Payment & Bank Account
           _buildCard(
             title: 'Bank Payment Details',
-            icon: Icons.payment,
+            icon: Icons.payment_rounded,
             child: Column(
               children: [
                 _buildField('Bank Name', _bankNameCtrl, hint: 'e.g. Zenith Bank, GTBank, OPay'),
-                const SizedBox(height: 10),
+                const SizedBox(height: 12),
                 _buildField('Account Number', _accountNumberCtrl, hint: 'e.g. 1023456789', keyboardType: TextInputType.number),
-                const SizedBox(height: 10),
+                const SizedBox(height: 12),
                 _buildField('Account Name', _accountNameCtrl, hint: 'e.g. Marvab Technologies Limited'),
-                const SizedBox(height: 10),
+                const SizedBox(height: 12),
                 _buildField('Additional Notes / Terms', _notesCtrl, hint: 'e.g. Payment due within 14 days'),
               ],
             ),
           ),
 
-          const SizedBox(height: 140), // padding for bottom bar
+          const SizedBox(height: 160), // padding for bottom bar
         ],
       ),
       bottomSheet: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          boxShadow: [
-            BoxShadow(color: Colors.black.withValues(alpha: 0.08), blurRadius: 10, offset: const Offset(0, -4)),
-          ],
+        padding: const EdgeInsets.fromLTRB(20, 14, 20, 16),
+        decoration: const BoxDecoration(
+          color: AppColors.surface,
+          border: Border(top: BorderSide(color: AppColors.border)),
         ),
         child: SafeArea(
           child: Column(
@@ -884,17 +1004,21 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
                   margin: const EdgeInsets.only(bottom: 10),
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF0FDF4),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: const Color(0xFFBBF7D0)),
+                    color: AppColors.primaryTint,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: AppColors.primaryTintBorder),
                   ),
                   child: Row(
                     children: [
-                      const Icon(Icons.lock, size: 14, color: AppConstants.primary),
+                      const Icon(Icons.lock_outline_rounded, size: 14, color: AppColors.primaryDeep),
                       const SizedBox(width: 6),
                       Text(
-                        'Your Private Profit: ',
-                        style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AppConstants.slate700),
+                        'Private profit: ',
+                        style: GoogleFonts.figtree(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.ink,
+                        ),
                       ),
                       Expanded(
                         child: FittedBox(
@@ -902,18 +1026,22 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
                           alignment: Alignment.centerLeft,
                           child: Text(
                             '${_fmt(_totalProfit)} (${_profitMargin.toStringAsFixed(1)}%)',
-                            style: GoogleFonts.plusJakartaSans(
+                            style: GoogleFonts.figtree(
                               fontSize: 12,
-                              fontWeight: FontWeight.bold,
-                              color: AppConstants.primaryDark,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.primaryDeep,
                             ),
                           ),
                         ),
                       ),
                       const SizedBox(width: 4),
                       Text(
-                        '(Hidden from Client)',
-                        style: GoogleFonts.plusJakartaSans(fontSize: 10, color: AppConstants.slate500, fontStyle: FontStyle.italic),
+                        'Hidden',
+                        style: GoogleFonts.figtree(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w500,
+                          color: AppColors.muted,
+                        ),
                       ),
                     ],
                   ),
@@ -930,7 +1058,11 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
                           alignment: Alignment.centerLeft,
                           child: Text(
                             'Subtotal: ${_fmt(_subTotal)}',
-                            style: GoogleFonts.plusJakartaSans(fontSize: 11, color: AppConstants.slate500),
+                            style: GoogleFonts.figtree(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w500,
+                              color: AppColors.muted,
+                            ),
                           ),
                         ),
                         if (_vatEnabled)
@@ -939,7 +1071,11 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
                             alignment: Alignment.centerLeft,
                             child: Text(
                               '+ VAT: ${_fmt(_vatAmount)}',
-                              style: GoogleFonts.plusJakartaSans(fontSize: 11, color: AppConstants.primaryDark, fontWeight: FontWeight.bold),
+                              style: GoogleFonts.figtree(
+                                fontSize: 12,
+                                color: AppColors.primaryDeep,
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
                           ),
                       ],
@@ -950,14 +1086,26 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
-                        Text('CLIENT TOTAL DUE',
-                            style: GoogleFonts.plusJakartaSans(fontSize: 10, fontWeight: FontWeight.bold, color: AppConstants.slate500)),
+                        Text(
+                          'CLIENT TOTAL DUE',
+                          style: GoogleFonts.figtree(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.3,
+                            color: AppColors.muted,
+                          ),
+                        ),
                         FittedBox(
                           fit: BoxFit.scaleDown,
                           alignment: Alignment.centerRight,
                           child: Text(
                             _fmt(_totalAmount),
-                            style: GoogleFonts.plusJakartaSans(fontSize: 18, fontWeight: FontWeight.w900, color: AppConstants.slate900),
+                            style: GoogleFonts.figtree(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: -0.5,
+                              color: AppColors.ink,
+                            ),
                           ),
                         ),
                       ],
@@ -968,18 +1116,32 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
               const SizedBox(height: 12),
               SizedBox(
                 width: double.infinity,
+                height: AppTheme.buttonHeight,
                 child: ElevatedButton(
                   onPressed: _isSaving ? null : _handleSave,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: AppConstants.primary,
-                    disabledBackgroundColor: AppConstants.primary.withValues(alpha: 0.5),
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: AppColors.white,
+                    disabledBackgroundColor: AppColors.primary.withValues(alpha: 0.5),
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(AppTheme.buttonRadius),
+                    ),
                   ),
                   child: _isSaving
-                      ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                      : Text(widget.invoiceToEdit != null ? 'Save Changes' : 'Generate & Save Invoice',
-                          style: GoogleFonts.plusJakartaSans(fontSize: 15, fontWeight: FontWeight.bold, color: Colors.white)),
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(color: AppColors.white, strokeWidth: 2),
+                        )
+                      : Text(
+                          widget.invoiceToEdit != null ? 'Save Changes' : 'Generate & Save Invoice',
+                          style: GoogleFonts.figtree(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.white,
+                          ),
+                        ),
                 ),
               ),
             ],
@@ -989,25 +1151,62 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
     );
   }
 
+  InputDecoration _nestedInputDecoration({
+    String? label,
+    String? hint,
+    bool isDense = false,
+  }) {
+    return InputDecoration(
+      labelText: label,
+      hintText: hint,
+      labelStyle: GoogleFonts.figtree(fontSize: 13, fontWeight: FontWeight.w500, color: AppColors.muted),
+      hintStyle: GoogleFonts.figtree(fontSize: 13, fontWeight: FontWeight.w500, color: AppColors.mutedLight),
+      filled: true,
+      fillColor: AppColors.surface,
+      isDense: isDense,
+      contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: isDense ? 10 : 12),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(10),
+        borderSide: const BorderSide(color: AppColors.border),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(10),
+        borderSide: const BorderSide(color: AppColors.border),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(10),
+        borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
+      ),
+    );
+  }
+
   Widget _buildCard({required String title, required IconData icon, required Widget child, Widget? trailing}) {
     return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppConstants.slate200),
-      ),
+      padding: const EdgeInsets.all(AppTheme.cardPadding),
+      decoration: AppTheme.flatCard(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Icon(icon, size: 18, color: AppConstants.primary),
-              const SizedBox(width: 8),
+              Container(
+                width: 32,
+                height: 32,
+                decoration: BoxDecoration(
+                  color: AppColors.primaryTint,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Icon(icon, size: 17, color: AppColors.primary),
+              ),
+              const SizedBox(width: 10),
               Expanded(
                 child: Text(
                   title,
-                  style: GoogleFonts.plusJakartaSans(fontSize: 14, fontWeight: FontWeight.bold, color: AppConstants.slate900),
+                  style: GoogleFonts.figtree(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.ink,
+                  ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -1018,7 +1217,7 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
               ],
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 16),
           child,
         ],
       ),
@@ -1035,21 +1234,38 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: GoogleFonts.plusJakartaSans(fontSize: 11, fontWeight: FontWeight.w700, color: AppConstants.slate700)),
-        const SizedBox(height: 5),
+        Text(
+          label,
+          style: GoogleFonts.figtree(
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+            color: AppColors.ink,
+          ),
+        ),
+        const SizedBox(height: 6),
         TextField(
           controller: ctrl,
           keyboardType: keyboardType,
           onChanged: onChanged,
-          style: GoogleFonts.plusJakartaSans(fontSize: 13),
+          style: GoogleFonts.figtree(fontSize: 15, fontWeight: FontWeight.w500, color: AppColors.ink),
           decoration: InputDecoration(
             hintText: hint,
+            hintStyle: GoogleFonts.figtree(fontSize: 14, fontWeight: FontWeight.w500, color: AppColors.mutedLight),
             filled: true,
-            fillColor: AppConstants.slate50,
-            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: AppConstants.slate200)),
-            enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: AppConstants.slate200)),
-            focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: const BorderSide(color: AppConstants.primary)),
+            fillColor: AppColors.background,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: const BorderSide(color: AppColors.border),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: const BorderSide(color: AppColors.border),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
+            ),
           ),
         ),
       ],

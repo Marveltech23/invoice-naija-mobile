@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../core/constants.dart';
+import '../core/theme.dart';
 import '../models/customer.dart';
 import '../models/expense.dart';
 import '../models/invoice.dart';
@@ -382,8 +383,8 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
       if (!forceOverride && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('✅ All caught up! You have no pending invoices to confirm.'),
-            backgroundColor: AppConstants.primary,
+            content: Text('All caught up. You have no pending invoices to confirm.'),
+            backgroundColor: AppColors.primary,
           ),
         );
       }
@@ -511,11 +512,11 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
     final profile = _profile;
 
     return Scaffold(
-      backgroundColor: AppConstants.slate50,
+      backgroundColor: AppColors.background,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: AppColors.surface,
         elevation: 0,
-        surfaceTintColor: Colors.transparent,
+        surfaceTintColor: AppColors.transparent,
         title: Row(
           children: [
             if (profile?.logoUrl != null && profile!.logoUrl!.isNotEmpty)
@@ -523,7 +524,7 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
                 url: profile.logoUrl!,
                 width: 36,
                 height: 36,
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(10),
                 fallback: _buildLogoFallback(profile),
               )
             else
@@ -538,25 +539,24 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      _activeWorkspace?.businessName ?? profile?.businessName ?? 'Executive Dashboard',
-                      style: GoogleFonts.plusJakartaSans(
+                      _activeWorkspace?.businessName ?? profile?.businessName ?? 'Dashboard',
+                      style: GoogleFonts.figtree(
                         fontWeight: FontWeight.w800,
-                        fontSize: 16,
-                        color: AppConstants.slate900,
+                        fontSize: 17,
+                        letterSpacing: -0.3,
+                        color: AppColors.ink,
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
                     Text(
                       _dashboardSubtitle(profile),
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 11,
+                      style: GoogleFonts.figtree(
+                        fontSize: 12,
                         color: profile?.hasActiveBusinessWorkspace == true
-                            ? AppConstants.primaryDark
-                            : AppConstants.slate500,
-                        fontWeight: profile?.hasActiveBusinessWorkspace == true
-                            ? FontWeight.w600
-                            : FontWeight.w500,
+                            ? AppColors.primaryDeep
+                            : AppColors.muted,
+                        fontWeight: FontWeight.w500,
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -579,12 +579,10 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
                     constraints: const BoxConstraints(minWidth: 38, minHeight: 38),
                     padding: EdgeInsets.zero,
                     icon: Icon(
-                      unreadCount > 0
-                          ? Icons.campaign_rounded
-                          : Icons.campaign_outlined,
+                      Icons.campaign_rounded,
                       color: unreadCount > 0
-                          ? AppConstants.primaryDark
-                          : AppConstants.slate700,
+                          ? AppColors.primaryDeep
+                          : AppColors.ink,
                     ),
                     tooltip: 'Alerts & Messages',
                     onPressed: () => _openMessagesScreen(),
@@ -598,17 +596,17 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
                           padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
                           constraints: const BoxConstraints(minWidth: 17, minHeight: 17),
                           decoration: BoxDecoration(
-                            color: AppConstants.primary,
+                            color: AppColors.primary,
                             borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: Colors.white, width: 1.5),
+                            border: Border.all(color: AppColors.white, width: 1.5),
                           ),
                           child: Center(
                             child: Text(
                               unreadCount > 99 ? '99+' : '$unreadCount',
-                              style: GoogleFonts.plusJakartaSans(
-                                fontSize: 9,
+                              style: GoogleFonts.figtree(
+                                fontSize: 10,
                                 fontWeight: FontWeight.w800,
-                                color: Colors.white,
+                                color: AppColors.white,
                               ),
                             ),
                           ),
@@ -628,10 +626,10 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
                 icon: Icon(
                   _overdueInvoices.isNotEmpty
                       ? Icons.notifications_active_rounded
-                      : Icons.notifications_none_rounded,
+                      : Icons.notifications_rounded,
                   color: _overdueInvoices.isNotEmpty
-                      ? const Color(0xFFDC2626)
-                      : AppConstants.slate700,
+                      ? AppColors.danger
+                      : AppColors.ink,
                 ),
                 tooltip: 'Pending Invoice Checks',
                 onPressed: () => _openReconciliationFlow(forceOverride: false),
@@ -646,18 +644,18 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
                       constraints: const BoxConstraints(minWidth: 17, minHeight: 17),
                       decoration: BoxDecoration(
                         color: _overdueInvoices.isNotEmpty
-                            ? const Color(0xFFDC2626)
-                            : const Color(0xFFD97706),
+                            ? AppColors.danger
+                            : AppColors.warning,
                         borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: Colors.white, width: 1.5),
+                        border: Border.all(color: AppColors.white, width: 1.5),
                       ),
                       child: Center(
                         child: Text(
                           '${_overdueInvoices.isNotEmpty ? _overdueInvoices.length : _unpaidInvoices.length}',
-                          style: GoogleFonts.plusJakartaSans(
-                            fontSize: 9,
+                          style: GoogleFonts.figtree(
+                            fontSize: 10,
                             fontWeight: FontWeight.w800,
-                            color: Colors.white,
+                            color: AppColors.white,
                           ),
                         ),
                       ),
@@ -673,49 +671,44 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
                 ? const SizedBox(
                     width: 18,
                     height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2, color: AppConstants.primary),
+                    child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.primary),
                   )
-                : const Icon(Icons.refresh_rounded, color: AppConstants.slate700),
+                : const Icon(Icons.refresh_rounded, color: AppColors.ink),
             tooltip: 'Refresh Dashboard',
             onPressed: _isLoading ? null : () => _loadAllDashboardData(forceRefresh: true),
           ),
-          const SizedBox(width: 6),
+          const SizedBox(width: 8),
         ],
       ),
       body: RefreshIndicator(
         onRefresh: () => _loadAllDashboardData(forceRefresh: true),
-        color: AppConstants.primary,
+        color: AppColors.primary,
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // 1. Upgrade / Renewal Banner: ONLY shown for Free Starter or when a paid plan has finished/expired.
-              //    Completely hidden for active paid users (Business Workspace, Solo Pro, PAYG with units > 0, Admin).
               if (profile != null && profile.shouldShowUpgradeBanner) ...[
                 _buildTierBanner(profile),
                 const SizedBox(height: 16),
               ],
 
-              // 2. Quick Action Shortcut Pills
               _buildQuickActions(),
               const SizedBox(height: 20),
 
-              // 3. Financial KPI Overview Section Header
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Expanded(
                     child: Text(
                       _availableCurrencies.length > 1
-                          ? 'FINANCIAL OVERVIEW ($_displayCurrency)'
-                          : 'FINANCIAL OVERVIEW',
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 0.8,
-                        color: AppConstants.slate500,
+                          ? 'Financial overview ($_displayCurrency)'
+                          : 'Financial overview',
+                      style: GoogleFonts.figtree(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.ink,
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -723,63 +716,56 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
                   ),
                   const SizedBox(width: 8),
                   Text(
-                    'Real-Time',
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 11,
+                    'Live',
+                    style: GoogleFonts.figtree(
+                      fontSize: 12,
                       fontWeight: FontWeight.w600,
-                      color: AppConstants.primary,
+                      color: AppColors.primaryDeep,
                     ),
                   ),
                 ],
               ),
               if (_availableCurrencies.length > 1) ...[
-                const SizedBox(height: 10),
+                const SizedBox(height: 12),
                 _buildCurrencySwitcher(),
               ],
-              const SizedBox(height: 10),
+              const SizedBox(height: 12),
 
-              // 4. 2x2 Financial KPI Grid
               _buildFinancialGrid(),
               if (_availableCurrencies.length > 1 && _effectiveCurrencyFilter == 'ALL') ...[
                 const SizedBox(height: 12),
                 _buildOtherCurrenciesStrip(),
               ],
-              const SizedBox(height: 16),
+              const SizedBox(height: 12),
 
-              // 5. Cashflow Health / Collection Rate Bar
               _buildCashflowCard(),
-              const SizedBox(height: 14),
+              const SizedBox(height: 12),
 
-              // 6. Weekly Record Verification Health Strip
               if (_unpaidInvoices.isNotEmpty || _reconciliationStatus?.lastAuditAt != null) ...[
                 _buildWeeklyAuditStrip(),
-                const SizedBox(height: 14),
+                const SizedBox(height: 12),
               ],
 
-              // 7. Due / Overdue Pending Alert (Conditional)
               if (_overdueInvoices.isNotEmpty) ...[
                 _buildOverdueBanner(),
-                const SizedBox(height: 16),
+                const SizedBox(height: 12),
               ],
 
-              // 7. Operational Snapshot (Quotes & Customers)
               _buildOperationsRow(),
               const SizedBox(height: 24),
 
-              // 8. Recent Invoices Feed
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Expanded(
                     child: Text(
                       _effectiveCurrencyFilter == 'ALL'
-                          ? 'RECENT INVOICES'
-                          : 'RECENT $_effectiveCurrencyFilter INVOICES',
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 0.8,
-                        color: AppConstants.slate500,
+                          ? 'Recent invoices'
+                          : 'Recent $_effectiveCurrencyFilter invoices',
+                      style: GoogleFonts.figtree(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.ink,
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -797,21 +783,21 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(
-                          'View All (${_effectiveCurrencyFilter == 'ALL' ? _invoices.length : _activeSummary.invoiceCount})',
-                          style: GoogleFonts.plusJakartaSans(
+                          'View all (${_effectiveCurrencyFilter == 'ALL' ? _invoices.length : _activeSummary.invoiceCount})',
+                          style: GoogleFonts.figtree(
                             fontSize: 13,
                             fontWeight: FontWeight.w700,
-                            color: AppConstants.primary,
+                            color: AppColors.primaryDeep,
                           ),
                         ),
                         const SizedBox(width: 4),
-                        const Icon(Icons.arrow_forward_ios, size: 12, color: AppConstants.primary),
+                        const Icon(Icons.chevron_right_rounded, size: 16, color: AppColors.primaryDeep),
                       ],
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 12),
               _buildRecentInvoicesList(),
               const SizedBox(height: 32),
             ],
@@ -831,16 +817,16 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
       width: 36,
       height: 36,
       decoration: BoxDecoration(
-        color: AppConstants.primary,
-        borderRadius: BorderRadius.circular(8),
+        color: AppColors.ink,
+        borderRadius: BorderRadius.circular(10),
       ),
       alignment: Alignment.center,
       child: Text(
         initial,
-        style: GoogleFonts.plusJakartaSans(
-          color: Colors.white,
+        style: GoogleFonts.figtree(
+          color: AppColors.white,
           fontWeight: FontWeight.w800,
-          fontSize: 18,
+          fontSize: 17,
         ),
       ),
     );
@@ -855,57 +841,51 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
         : profile.paymentUnits.clamp(0, 9999);
 
     final String titleText = isPaygFinished
-        ? 'Pay-As-You-Go Units Finished'
-        : (isExpiredSub ? 'Your Paid Plan Has Expired' : 'Free Starter Plan');
+        ? 'Pay-As-You-Go units finished'
+        : (isExpiredSub ? 'Your paid plan has expired' : 'Free Starter plan');
     final String subtitleText = isPaygFinished
-        ? '0 paid units remaining · Top up on web to continue invoicing'
+        ? '0 paid units remaining · Top up on web to continue'
         : (isExpiredSub
-            ? 'Renew on web to restore unlimited invoicing & team access'
+            ? 'Renew on web to restore invoicing and team access'
             : '$remaining of 3 starter invoices remaining');
     final String ctaText = isPaygFinished
-        ? 'Top Up ↗'
-        : (isExpiredSub ? 'Renew ↗' : 'Upgrade ↗');
+        ? 'Top up'
+        : (isExpiredSub ? 'Renew' : 'Upgrade');
 
-    final Color accentColor = isRenewalAlert ? const Color(0xFFD97706) : AppConstants.primary;
-    final List<Color> bgGradient = isRenewalAlert
-        ? [const Color(0xFFFFFBEB), const Color(0xFFFEF3C7)]
-        : [const Color(0xFFECFDF5), const Color(0xFFD1FAE5)];
+    final Color accentColor = isRenewalAlert ? AppColors.warning : AppColors.primary;
+    final Color bgTint = isRenewalAlert ? AppColors.warningTint : AppColors.primaryTint;
+    final Color borderColor = isRenewalAlert ? AppColors.warningBorder : AppColors.primaryTintBorder;
 
     return Material(
-      color: Colors.transparent,
+      color: bgTint,
+      borderRadius: BorderRadius.circular(16),
       child: InkWell(
         onTap: () => PlanUpgradeDialog.show(
           context,
-          title: isRenewalAlert ? titleText : 'Upgrade Your Plan',
+          title: isRenewalAlert ? titleText : 'Upgrade your plan',
           message: isRenewalAlert
               ? subtitleText
-              : 'Unlock unlimited invoicing, watermark-free branding, and multi-user Team Workspaces on the web portal.',
+              : 'Manage billing, unlimited invoices, and team seats on the web portal.',
         ),
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(16),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            gradient: LinearGradient(
-              colors: bgGradient,
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: accentColor.withValues(alpha: 0.25),
-            ),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: borderColor),
           ),
           child: Row(
             children: [
               Container(
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
-                  color: accentColor,
-                  shape: BoxShape.circle,
+                  color: AppColors.surface,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: borderColor),
                 ),
                 child: Icon(
                   isRenewalAlert ? Icons.warning_amber_rounded : Icons.bolt_rounded,
-                  color: Colors.white,
+                  color: accentColor,
                   size: 20,
                 ),
               ),
@@ -916,41 +896,37 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
                   children: [
                     Text(
                       titleText,
-                      style: GoogleFonts.plusJakartaSans(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 13,
-                        color: AppConstants.slate900,
+                      style: GoogleFonts.figtree(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 14,
+                        color: AppColors.ink,
                       ),
                     ),
+                    const SizedBox(height: 2),
                     Text(
                       subtitleText,
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 11,
-                        color: AppConstants.slate600,
+                      style: GoogleFonts.figtree(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: AppColors.muted,
                       ),
                     ),
                   ],
                 ),
               ),
+              const SizedBox(width: 8),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                 decoration: BoxDecoration(
                   color: accentColor,
-                  borderRadius: BorderRadius.circular(20),
-                  boxShadow: [
-                    BoxShadow(
-                      color: accentColor.withValues(alpha: 0.3),
-                      blurRadius: 6,
-                      offset: const Offset(0, 2),
-                    ),
-                  ],
+                  borderRadius: BorderRadius.circular(999),
                 ),
                 child: Text(
                   ctaText,
-                  style: GoogleFonts.plusJakartaSans(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 11,
-                    color: Colors.white,
+                  style: GoogleFonts.figtree(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 12,
+                    color: AppColors.white,
                   ),
                 ),
               ),
@@ -978,8 +954,8 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
           if (canCreateInvoice) ...[
             _buildActionButton(
               label: 'New Invoice',
-              icon: Icons.add_circle_outline_rounded,
-              color: AppConstants.primary,
+              icon: Icons.add_rounded,
+              isPrimary: true,
               onTap: () async {
                 final res = await Navigator.of(context).push(
                   MaterialPageRoute(builder: (_) => const CreateInvoiceScreen()),
@@ -987,13 +963,12 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
                 if (res == true) _loadAllDashboardData();
               },
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: 8),
           ],
           if (canCreateQuote) ...[
             _buildActionButton(
               label: 'New Quote',
-              icon: Icons.request_quote_outlined,
-              color: const Color(0xFF2563EB),
+              icon: Icons.request_quote_rounded,
               onTap: () async {
                 final res = await Navigator.of(context).push(
                   MaterialPageRoute(builder: (_) => const CreateQuotationScreen()),
@@ -1001,7 +976,7 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
                 if (res == true) _loadAllDashboardData();
               },
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: 8),
           ],
           if (showTeamAction) ...[
             _buildActionButton(
@@ -1009,23 +984,20 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
                   ? 'Team (${_profile!.activeTeamMemberCount})'
                   : 'Team',
               icon: Icons.groups_rounded,
-              color: const Color(0xFF0F766E),
               onTap: _navigateToTeamWorkspace,
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: 8),
           ],
           _buildActionButton(
-            label: 'Clients CRM',
-            icon: Icons.people_alt_outlined,
-            color: const Color(0xFF7C3AED),
+            label: 'Clients',
+            icon: Icons.people_rounded,
             onTap: _navigateToCustomers,
           ),
           if (canViewExpenses) ...[
-            const SizedBox(width: 10),
+            const SizedBox(width: 8),
             _buildActionButton(
               label: 'Log Expense',
-              icon: Icons.account_balance_wallet_outlined,
-              color: const Color(0xFFEA580C),
+              icon: Icons.account_balance_wallet_rounded,
               onTap: _navigateToExpenses,
             ),
           ],
@@ -1037,33 +1009,37 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
   Widget _buildActionButton({
     required String label,
     required IconData icon,
-    required Color color,
     required VoidCallback onTap,
+    bool isPrimary = false,
   }) {
     return Material(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(12),
+      color: isPrimary ? AppColors.primary : AppColors.surface,
+      borderRadius: BorderRadius.circular(14),
       elevation: 0,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(14),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: color.withValues(alpha: 0.2)),
+            borderRadius: BorderRadius.circular(14),
+            border: isPrimary ? null : Border.all(color: AppColors.border),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, size: 18, color: color),
+              Icon(
+                icon,
+                size: 18,
+                color: isPrimary ? AppColors.white : AppColors.ink,
+              ),
               const SizedBox(width: 8),
               Text(
                 label,
-                style: GoogleFonts.plusJakartaSans(
+                style: GoogleFonts.figtree(
                   fontWeight: FontWeight.w700,
-                  fontSize: 12,
-                  color: AppConstants.slate900,
+                  fontSize: 13,
+                  color: isPrimary ? AppColors.white : AppColors.ink,
                 ),
               ),
             ],
@@ -1110,20 +1086,20 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
     return GestureDetector(
       onTap: () => setState(() => _selectedCurrency = code),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
         decoration: BoxDecoration(
-          color: isSelected ? AppConstants.slate900 : Colors.white,
-          borderRadius: BorderRadius.circular(20),
+          color: isSelected ? AppColors.ink : AppColors.surface,
+          borderRadius: BorderRadius.circular(999),
           border: Border.all(
-            color: isSelected ? AppConstants.slate900 : AppConstants.slate200,
+            color: isSelected ? AppColors.ink : AppColors.border,
           ),
         ),
         child: Text(
           label,
-          style: GoogleFonts.plusJakartaSans(
-            fontSize: 11,
-            fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
-            color: isSelected ? Colors.white : AppConstants.slate700,
+          style: GoogleFonts.figtree(
+            fontSize: 12,
+            fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+            color: isSelected ? AppColors.white : AppColors.inkSoft,
           ),
         ),
       ),
@@ -1135,27 +1111,22 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
     if (otherCurrencies.isEmpty) return const SizedBox.shrink();
 
     return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFBFDBFE)),
-      ),
+      padding: const EdgeInsets.all(16),
+      decoration: AppTheme.flatCard(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              const Icon(Icons.currency_exchange_rounded, size: 14, color: Color(0xFF1D4ED8)),
-              const SizedBox(width: 6),
+              const Icon(Icons.currency_exchange_rounded, size: 16, color: AppColors.primary),
+              const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  'OTHER CURRENCIES (TAP TO VIEW)',
-                  style: GoogleFonts.plusJakartaSans(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 0.6,
-                    color: const Color(0xFF1D4ED8),
+                  'Other currencies',
+                  style: GoogleFonts.figtree(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.ink,
                   ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -1163,7 +1134,7 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
               ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(
@@ -1183,13 +1154,13 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
                   padding: const EdgeInsets.only(right: 8),
                   child: InkWell(
                     onTap: () => setState(() => _selectedCurrency = curr),
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(12),
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFEFF6FF),
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: const Color(0xFFBFDBFE)),
+                        color: AppColors.background,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: AppColors.border),
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1199,19 +1170,20 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
                             children: [
                               Text(
                                 curr,
-                                style: GoogleFonts.plusJakartaSans(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w800,
-                                  color: const Color(0xFF1E40AF),
+                                style: GoogleFonts.figtree(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.primaryDeep,
                                 ),
                               ),
                               const SizedBox(width: 6),
                               Text(
                                 primaryAmt,
-                                style: GoogleFonts.plusJakartaSans(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w900,
-                                  color: AppConstants.slate900,
+                                style: GoogleFonts.figtree(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: -0.3,
+                                  color: AppColors.ink,
                                 ),
                               ),
                             ],
@@ -1220,10 +1192,10 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
                             const SizedBox(height: 2),
                             Text(
                               parts.join(' · '),
-                              style: GoogleFonts.plusJakartaSans(
-                                fontSize: 10,
-                                color: AppConstants.slate600,
-                                fontWeight: FontWeight.w600,
+                              style: GoogleFonts.figtree(
+                                fontSize: 12,
+                                color: AppColors.muted,
+                                fontWeight: FontWeight.w500,
                               ),
                             ),
                           ],
@@ -1248,23 +1220,25 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
           children: [
             Expanded(
               child: _buildMetricCard(
-                title: 'Total Invoiced',
+                title: 'Total invoiced',
                 amount: _totalBilled,
                 currency: _displayCurrency,
-                subtitle: '${s.invoiceCount} invoices generated',
+                subtitle: '${s.invoiceCount} invoices',
                 icon: Icons.receipt_long_rounded,
-                color: const Color(0xFF0284C7),
+                iconBg: AppColors.surfaceMuted,
+                iconColor: AppColors.ink,
               ),
             ),
             const SizedBox(width: 12),
             Expanded(
               child: _buildMetricCard(
-                title: 'Cash Collected',
+                title: 'Cash collected',
                 amount: _totalCollected,
                 currency: _displayCurrency,
                 subtitle: '${s.paidCount} paid in full',
                 icon: Icons.check_circle_rounded,
-                color: AppConstants.primary,
+                iconBg: AppColors.primaryTint,
+                iconColor: AppColors.primary,
               ),
             ),
           ],
@@ -1274,32 +1248,35 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
           children: [
             Expanded(
               child: _buildMetricCard(
-                title: 'Outstanding Due',
+                title: 'Outstanding due',
                 amount: _totalOutstanding,
                 currency: _displayCurrency,
                 subtitle: '${s.awaitingCount} awaiting payment',
-                icon: Icons.pending_actions_rounded,
-                color: const Color(0xFFD97706),
+                icon: Icons.schedule_rounded,
+                iconBg: _totalOutstanding > 0 ? AppColors.warningTint : AppColors.surfaceMuted,
+                iconColor: _totalOutstanding > 0 ? AppColors.warning : AppColors.ink,
               ),
             ),
             const SizedBox(width: 12),
             Expanded(
               child: (_activeWorkspace == null || _activeWorkspace!.canViewCostsAndProfit)
                   ? _buildMetricCard(
-                      title: 'Realized Profit',
+                      title: 'Net profit',
                       amount: _netProfit,
                       currency: _displayCurrency,
                       subtitle: 'After costs & expenses',
                       icon: Icons.trending_up_rounded,
-                      color: const Color(0xFF7C3AED),
+                      iconBg: AppColors.primaryTint,
+                      iconColor: AppColors.primary,
                     )
                   : _buildMetricCard(
-                      title: 'Quotes Pipeline',
+                      title: 'Quotes total',
                       amount: s.quoteTotal,
                       currency: _displayCurrency,
-                      subtitle: '${s.quoteCount} quotations sent',
+                      subtitle: '${s.quoteCount} quotations',
                       icon: Icons.request_quote_rounded,
-                      color: const Color(0xFF7C3AED),
+                      iconBg: AppColors.surfaceMuted,
+                      iconColor: AppColors.ink,
                     ),
             ),
           ],
@@ -1314,22 +1291,12 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
     required String currency,
     required String subtitle,
     required IconData icon,
-    required Color color,
+    required Color iconBg,
+    required Color iconColor,
   }) {
     return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppConstants.slate200),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.02),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
+      padding: const EdgeInsets.all(16),
+      decoration: AppTheme.flatCard(withShadow: true),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1339,46 +1306,47 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
               Expanded(
                 child: Text(
                   title,
-                  style: GoogleFonts.plusJakartaSans(
-                    fontWeight: FontWeight.w600,
-                    fontSize: 11,
-                    color: AppConstants.slate500,
+                  style: GoogleFonts.figtree(
+                    fontWeight: FontWeight.w500,
+                    fontSize: 12,
+                    color: AppColors.muted,
                   ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
-              const SizedBox(width: 4),
+              const SizedBox(width: 6),
               Container(
                 padding: const EdgeInsets.all(6),
                 decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.1),
+                  color: iconBg,
                   borderRadius: BorderRadius.circular(8),
                 ),
-                child: Icon(icon, size: 16, color: color),
+                child: Icon(icon, size: 16, color: iconColor),
               ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
             child: Text(
               AppConstants.formatCurrency(amount, currency: currency),
-              style: GoogleFonts.plusJakartaSans(
+              style: GoogleFonts.figtree(
                 fontWeight: FontWeight.w800,
-                fontSize: 18,
-                color: AppConstants.slate900,
+                fontSize: 19,
+                letterSpacing: -0.5,
+                color: AppColors.ink,
               ),
             ),
           ),
           const SizedBox(height: 4),
           Text(
             subtitle,
-            style: GoogleFonts.plusJakartaSans(
-              fontSize: 10,
+            style: GoogleFonts.figtree(
+              fontSize: 12,
               fontWeight: FontWeight.w500,
-              color: AppConstants.slate400,
+              color: AppColors.muted,
             ),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
@@ -1392,12 +1360,8 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
     final pct = (_collectionRate * 100).toStringAsFixed(1);
 
     return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppConstants.slate200),
-      ),
+      padding: const EdgeInsets.all(16),
+      decoration: AppTheme.flatCard(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1406,11 +1370,11 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
             children: [
               Expanded(
                 child: Text(
-                  'Collection Rate & Cashflow Health',
-                  style: GoogleFonts.plusJakartaSans(
+                  'Collection rate',
+                  style: GoogleFonts.figtree(
                     fontWeight: FontWeight.w700,
-                    fontSize: 12,
-                    color: AppConstants.slate800,
+                    fontSize: 14,
+                    color: AppColors.ink,
                   ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -1419,25 +1383,26 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
               const SizedBox(width: 8),
               Text(
                 '$pct%',
-                style: GoogleFonts.plusJakartaSans(
+                style: GoogleFonts.figtree(
                   fontWeight: FontWeight.w800,
-                  fontSize: 13,
-                  color: AppConstants.primary,
+                  fontSize: 15,
+                  letterSpacing: -0.3,
+                  color: AppColors.primaryDeep,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
           ClipRRect(
             borderRadius: BorderRadius.circular(6),
             child: LinearProgressIndicator(
               value: _collectionRate,
               minHeight: 8,
-              backgroundColor: AppConstants.slate100,
-              valueColor: const AlwaysStoppedAnimation<Color>(AppConstants.primary),
+              backgroundColor: AppColors.surfaceMuted,
+              valueColor: const AlwaysStoppedAnimation<Color>(AppColors.primary),
             ),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 8),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
@@ -1447,9 +1412,9 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
                   alignment: Alignment.centerLeft,
                   child: Text(
                     'Collected: ${AppConstants.formatCurrency(_totalCollected, currency: _displayCurrency)}',
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 10,
-                      color: AppConstants.slate500,
+                    style: GoogleFonts.figtree(
+                      fontSize: 12,
+                      color: AppColors.muted,
                       fontWeight: FontWeight.w500,
                     ),
                   ),
@@ -1462,9 +1427,9 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
                   alignment: Alignment.centerRight,
                   child: Text(
                     'Due: ${AppConstants.formatCurrency(_totalOutstanding, currency: _displayCurrency)}',
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 10,
-                      color: AppConstants.slate500,
+                    style: GoogleFonts.figtree(
+                      fontSize: 12,
+                      color: AppColors.muted,
                       fontWeight: FontWeight.w500,
                     ),
                   ),
@@ -1482,67 +1447,64 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
     final needsAction = status?.isRequired == true;
     final nextCheckDate = status?.nextAuditDueAt;
     final subtitle = needsAction
-        ? '${status?.mandatoryCount ?? _unpaidInvoices.length} pending invoice(s) awaiting Paid / Pending confirmation'
+        ? '${status?.mandatoryCount ?? _unpaidInvoices.length} pending invoice(s) need confirmation'
         : nextCheckDate != null
-            ? 'Next mandatory weekly check: ${AppConstants.formatDate(nextCheckDate)}'
+            ? 'Next weekly check: ${AppConstants.formatDate(nextCheckDate)}'
             : 'All records verified this week';
 
     return InkWell(
       onTap: () => _openReconciliationFlow(forceOverride: needsAction),
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(16),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+        padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: needsAction ? const Color(0xFFFFFBEB) : const Color(0xFFF0FDF4),
-          borderRadius: BorderRadius.circular(14),
+          color: needsAction ? AppColors.warningTint : AppColors.primaryTint,
+          borderRadius: BorderRadius.circular(16),
           border: Border.all(
-            color: needsAction ? const Color(0xFFFDE68A) : const Color(0xFFBBF7D0),
+            color: needsAction ? AppColors.warningBorder : AppColors.primaryTintBorder,
           ),
         ),
         child: Row(
           children: [
             Icon(
-              needsAction
-                  ? Icons.fact_check_outlined
-                  : Icons.verified_rounded,
-              color: needsAction ? const Color(0xFFD97706) : AppConstants.primary,
+              needsAction ? Icons.fact_check_rounded : Icons.verified_rounded,
+              color: needsAction ? AppColors.warning : AppColors.primary,
               size: 20,
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     needsAction
-                        ? 'Weekly Record Check Needed'
-                        : 'Weekly Records Up to Date',
-                    style: GoogleFonts.plusJakartaSans(
-                      fontWeight: FontWeight.w800,
-                      fontSize: 12,
-                      color: needsAction
-                          ? const Color(0xFF92400E)
-                          : const Color(0xFF166534),
+                        ? 'Weekly record check due'
+                        : 'Weekly records up to date',
+                    style: GoogleFonts.figtree(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 14,
+                      color: needsAction ? AppColors.warningDark : AppColors.primaryDeep,
                     ),
                   ),
+                  const SizedBox(height: 2),
                   Text(
                     subtitle,
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 11,
-                      color: needsAction
-                          ? const Color(0xFFB45309)
-                          : const Color(0xFF15803D),
+                    style: GoogleFonts.figtree(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                      color: needsAction ? AppColors.warningDark : AppColors.primaryDeep,
                     ),
                   ),
                 ],
               ),
             ),
+            const SizedBox(width: 8),
             Text(
-              needsAction ? 'Check Now' : 'Review',
-              style: GoogleFonts.plusJakartaSans(
-                fontWeight: FontWeight.w800,
-                fontSize: 12,
-                color: needsAction ? const Color(0xFFD97706) : AppConstants.primary,
+              needsAction ? 'Check' : 'Review',
+              style: GoogleFonts.figtree(
+                fontWeight: FontWeight.w700,
+                fontSize: 13,
+                color: needsAction ? AppColors.warningDark : AppColors.primaryDeep,
               ),
             ),
           ],
@@ -1564,18 +1526,18 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
 
     return InkWell(
       onTap: () => _openReconciliationFlow(forceOverride: false),
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(16),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: const Color(0xFFFEF2F2),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: const Color(0xFFFCA5A5)),
+          color: AppColors.dangerTint,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: AppColors.dangerBorder),
         ),
         child: Row(
           children: [
-            const Icon(Icons.warning_amber_rounded, color: Color(0xFFDC2626), size: 22),
-            const SizedBox(width: 10),
+            const Icon(Icons.warning_amber_rounded, color: AppColors.danger, size: 22),
+            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1584,37 +1546,39 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
                     fit: BoxFit.scaleDown,
                     alignment: Alignment.centerLeft,
                     child: Text(
-                      '${_overdueInvoices.length} Due / Overdue ($formattedBreakdown)',
-                      style: GoogleFonts.plusJakartaSans(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 12,
-                        color: const Color(0xFF991B1B),
+                      '${_overdueInvoices.length} overdue ($formattedBreakdown)',
+                      style: GoogleFonts.figtree(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 14,
+                        color: AppColors.dangerDark,
                       ),
                     ),
                   ),
+                  const SizedBox(height: 2),
                   Text(
-                    'Due date has arrived. Tap to confirm Paid or Still Pending.',
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 11,
-                      color: const Color(0xFFB91C1C),
+                    'Tap to confirm Paid or Still Pending.',
+                    style: GoogleFonts.figtree(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                      color: AppColors.dangerDark,
                     ),
                   ),
                 ],
               ),
             ),
-            const SizedBox(width: 6),
+            const SizedBox(width: 8),
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
               decoration: BoxDecoration(
-                color: const Color(0xFFDC2626),
-                borderRadius: BorderRadius.circular(8),
+                color: AppColors.danger,
+                borderRadius: BorderRadius.circular(999),
               ),
               child: Text(
                 'Confirm',
-                style: GoogleFonts.plusJakartaSans(
-                  fontWeight: FontWeight.w800,
-                  fontSize: 11,
-                  color: Colors.white,
+                style: GoogleFonts.figtree(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 12,
+                  color: AppColors.white,
                 ),
               ),
             ),
@@ -1656,46 +1620,46 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
                 title: 'Quotations',
                 subtitle: quoteSubtitle,
                 icon: Icons.request_quote_rounded,
-                iconColor: const Color(0xFF2563EB),
-                iconBg: const Color(0xFFEFF6FF),
+                iconColor: AppColors.ink,
+                iconBg: AppColors.surfaceMuted,
                 onTap: _navigateToQuotes,
               ),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: 12),
             Expanded(
               child: _buildOperationShortcutCard(
                 title: 'Receipts',
                 subtitle: '$scopedReceiptsCount issued',
                 icon: Icons.verified_rounded,
-                iconColor: AppConstants.primary,
-                iconBg: AppConstants.primaryLight,
+                iconColor: AppColors.primary,
+                iconBg: AppColors.primaryTint,
                 onTap: _navigateToReceipts,
               ),
             ),
           ],
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 12),
         Row(
           children: [
             Expanded(
               child: _buildOperationShortcutCard(
-                title: 'Client CRM',
-                subtitle: '${_customers.length} total clients',
-                icon: Icons.people_alt_rounded,
-                iconColor: const Color(0xFF7C3AED),
-                iconBg: const Color(0xFFF5F3FF),
+                title: 'Clients',
+                subtitle: '${_customers.length} saved',
+                icon: Icons.people_rounded,
+                iconColor: AppColors.ink,
+                iconBg: AppColors.surfaceMuted,
                 onTap: _navigateToCustomers,
               ),
             ),
             if (canSeeExpenses) ...[
-              const SizedBox(width: 10),
+              const SizedBox(width: 12),
               Expanded(
                 child: _buildOperationShortcutCard(
                   title: 'Expenses',
-                  subtitle: '${_expenses.length} recorded',
+                  subtitle: '${_expenses.length} logged',
                   icon: Icons.account_balance_wallet_rounded,
-                  iconColor: const Color(0xFFD97706),
-                  iconBg: const Color(0xFFFEF3C7),
+                  iconColor: AppColors.ink,
+                  iconBg: AppColors.surfaceMuted,
                   onTap: _navigateToExpenses,
                 ),
               ),
@@ -1716,21 +1680,17 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
   }) {
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(16),
       child: Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: AppConstants.slate200),
-        ),
+        padding: const EdgeInsets.all(14),
+        decoration: AppTheme.flatCard(),
         child: Row(
           children: [
             Container(
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
                 color: iconBg,
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(10),
               ),
               child: Icon(icon, color: iconColor, size: 18),
             ),
@@ -1741,19 +1701,20 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
                 children: [
                   Text(
                     title,
-                    style: GoogleFonts.plusJakartaSans(
+                    style: GoogleFonts.figtree(
                       fontWeight: FontWeight.w700,
-                      fontSize: 12,
-                      color: AppConstants.slate900,
+                      fontSize: 14,
+                      color: AppColors.ink,
                     ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
                   Text(
                     subtitle,
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 10,
-                      color: AppConstants.slate500,
+                    style: GoogleFonts.figtree(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                      color: AppColors.muted,
                     ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -1761,7 +1722,7 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
                 ],
               ),
             ),
-            const Icon(Icons.chevron_right, size: 16, color: AppConstants.slate400),
+            const Icon(Icons.chevron_right_rounded, size: 18, color: AppColors.mutedLight),
           ],
         ),
       ),
@@ -1779,34 +1740,32 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
       return Container(
         padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 20),
         alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: AppConstants.slate200),
-        ),
+        decoration: AppTheme.flatCard(),
         child: Column(
           children: [
-            Icon(Icons.receipt_long_outlined, size: 40, color: AppConstants.slate300),
-            const SizedBox(height: 10),
+            const Icon(Icons.receipt_long_rounded, size: 36, color: AppColors.mutedLight),
+            const SizedBox(height: 12),
             Text(
               _invoices.isEmpty
-                  ? 'No Invoices Yet'
-                  : 'No $_effectiveCurrencyFilter Invoices Yet',
-              style: GoogleFonts.plusJakartaSans(
+                  ? 'No invoices yet'
+                  : 'No $_effectiveCurrencyFilter invoices yet',
+              textAlign: TextAlign.center,
+              style: GoogleFonts.figtree(
                 fontWeight: FontWeight.w700,
-                fontSize: 14,
-                color: AppConstants.slate700,
+                fontSize: 16,
+                color: AppColors.ink,
               ),
             ),
             const SizedBox(height: 4),
             Text(
               _invoices.isEmpty
-                  ? 'Tap "+ New Invoice" to issue your first professional invoice.'
-                  : 'Switch currency filter above or create a new $_effectiveCurrencyFilter invoice.',
+                  ? 'No invoices yet. Create your first one.'
+                  : 'Switch currency filter above or create a $_effectiveCurrencyFilter invoice.',
               textAlign: TextAlign.center,
-              style: GoogleFonts.plusJakartaSans(
-                fontSize: 11,
-                color: AppConstants.slate500,
+              style: GoogleFonts.figtree(
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+                color: AppColors.muted,
               ),
             ),
           ],
@@ -1827,28 +1786,24 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
     String statusText;
 
     if (invoice.isPaid) {
-      statusColor = AppConstants.primaryDark;
-      statusBg = const Color(0xFFD1FAE5);
+      statusColor = AppColors.primaryDeep;
+      statusBg = AppColors.primaryTint;
       statusText = 'PAID';
     } else if (invoice.isOverdue) {
-      statusColor = const Color(0xFFDC2626);
-      statusBg = const Color(0xFFFEE2E2);
+      statusColor = AppColors.dangerDark;
+      statusBg = AppColors.dangerTint;
       statusText = 'OVERDUE';
     } else {
-      statusColor = const Color(0xFFD97706);
-      statusBg = const Color(0xFFFEF3C7);
+      statusColor = AppColors.warningDark;
+      statusBg = AppColors.warningTint;
       statusText = 'PENDING';
     }
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppConstants.slate200),
-      ),
+      margin: const EdgeInsets.only(bottom: 12),
+      decoration: AppTheme.flatCard(),
       child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
         onTap: () async {
           await Navigator.of(context).push(
             MaterialPageRoute(
@@ -1862,10 +1817,10 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
             Expanded(
               child: Text(
                 invoice.customerName,
-                style: GoogleFonts.plusJakartaSans(
+                style: GoogleFonts.figtree(
                   fontWeight: FontWeight.w700,
-                  fontSize: 14,
-                  color: AppConstants.slate900,
+                  fontSize: 15,
+                  color: AppColors.ink,
                 ),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -1874,32 +1829,26 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
             if (invoice.currency.trim().toUpperCase() != 'NGN') ...[
               const SizedBox(width: 6),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFEFF6FF),
-                  borderRadius: BorderRadius.circular(5),
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                decoration: AppTheme.statusChip(background: AppColors.surfaceMuted),
                 child: Text(
                   invoice.currency.trim().toUpperCase(),
-                  style: GoogleFonts.plusJakartaSans(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 9,
-                    color: const Color(0xFF1D4ED8),
+                  style: GoogleFonts.figtree(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 10,
+                    color: AppColors.inkSoft,
                   ),
                 ),
               ),
             ],
             const SizedBox(width: 6),
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-              decoration: BoxDecoration(
-                color: statusBg,
-                borderRadius: BorderRadius.circular(6),
-              ),
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+              decoration: AppTheme.statusChip(background: statusBg),
               child: Text(
                 statusText,
-                style: GoogleFonts.plusJakartaSans(
-                  fontWeight: FontWeight.w800,
+                style: GoogleFonts.figtree(
+                  fontWeight: FontWeight.w700,
                   fontSize: 10,
                   color: statusColor,
                 ),
@@ -1908,17 +1857,17 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
           ],
         ),
         subtitle: Padding(
-          padding: const EdgeInsets.only(top: 4),
+          padding: const EdgeInsets.only(top: 6),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Expanded(
                 child: Text(
                   invoice.invoiceNumber,
-                  style: GoogleFonts.plusJakartaSans(
-                    fontWeight: FontWeight.w600,
-                    fontSize: 11,
-                    color: AppConstants.slate500,
+                  style: GoogleFonts.figtree(
+                    fontWeight: FontWeight.w500,
+                    fontSize: 12,
+                    color: AppColors.muted,
                   ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -1931,10 +1880,11 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
                   alignment: Alignment.centerRight,
                   child: Text(
                     invoice.formatAmount(invoice.totalAmount),
-                    style: GoogleFonts.plusJakartaSans(
+                    style: GoogleFonts.figtree(
                       fontWeight: FontWeight.w800,
-                      fontSize: 13,
-                      color: AppConstants.slate900,
+                      fontSize: 14,
+                      letterSpacing: -0.3,
+                      color: AppColors.ink,
                     ),
                   ),
                 ),
@@ -1942,7 +1892,7 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
             ],
           ),
         ),
-        trailing: const Icon(Icons.chevron_right, size: 18, color: AppConstants.slate400),
+        trailing: const Icon(Icons.chevron_right_rounded, size: 18, color: AppColors.mutedLight),
       ),
     );
   }

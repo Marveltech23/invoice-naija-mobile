@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../core/constants.dart';
+import '../core/theme.dart';
 import '../models/admin_message.dart';
 import '../services/admin_messages_service.dart';
 import '../services/local_cache_service.dart';
@@ -176,54 +176,47 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
         ],
       ),
       bottomNavigationBar: Container(
-        decoration: BoxDecoration(
-          color: Colors.white,
+        decoration: const BoxDecoration(
+          color: AppColors.surface,
           border: Border(
             top: BorderSide(
-              color: AppConstants.slate200.withValues(alpha: 0.8),
+              color: AppColors.border,
               width: 1,
             ),
           ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.04),
-              blurRadius: 10,
-              offset: const Offset(0, -3),
-            ),
-          ],
         ),
         child: NavigationBar(
           selectedIndex: _currentIndex,
-          backgroundColor: Colors.white,
-          indicatorColor: AppConstants.primary.withValues(alpha: 0.12),
-          surfaceTintColor: Colors.transparent,
+          backgroundColor: AppColors.surface,
+          indicatorColor: AppColors.primaryTint,
+          surfaceTintColor: AppColors.transparent,
           elevation: 0,
           labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
           onDestinationSelected: _selectTab,
           destinations: const [
             NavigationDestination(
-              icon: Icon(Icons.dashboard_outlined, color: AppConstants.slate600),
-              selectedIcon: Icon(Icons.dashboard, color: AppConstants.primary),
+              icon: Icon(Icons.grid_view_rounded, color: AppColors.muted),
+              selectedIcon: Icon(Icons.grid_view_rounded, color: AppColors.primary),
               label: 'Dashboard',
             ),
             NavigationDestination(
-              icon: Icon(Icons.receipt_long_outlined, color: AppConstants.slate600),
-              selectedIcon: Icon(Icons.receipt_long, color: AppConstants.primary),
+              icon: Icon(Icons.receipt_long_rounded, color: AppColors.muted),
+              selectedIcon: Icon(Icons.receipt_long_rounded, color: AppColors.primary),
               label: 'Invoices',
             ),
             NavigationDestination(
-              icon: Icon(Icons.request_quote_outlined, color: AppConstants.slate600),
-              selectedIcon: Icon(Icons.request_quote, color: AppConstants.primary),
+              icon: Icon(Icons.request_quote_rounded, color: AppColors.muted),
+              selectedIcon: Icon(Icons.request_quote_rounded, color: AppColors.primary),
               label: 'Quotes',
             ),
             NavigationDestination(
-              icon: Icon(Icons.account_balance_wallet_outlined, color: AppConstants.slate600),
-              selectedIcon: Icon(Icons.account_balance_wallet, color: AppConstants.primary),
+              icon: Icon(Icons.account_balance_wallet_rounded, color: AppColors.muted),
+              selectedIcon: Icon(Icons.account_balance_wallet_rounded, color: AppColors.primary),
               label: 'Expenses',
             ),
             NavigationDestination(
-              icon: Icon(Icons.settings_outlined, color: AppConstants.slate600),
-              selectedIcon: Icon(Icons.settings, color: AppConstants.primary),
+              icon: Icon(Icons.settings_rounded, color: AppColors.muted),
+              selectedIcon: Icon(Icons.settings_rounded, color: AppColors.primary),
               label: 'Settings',
             ),
           ],

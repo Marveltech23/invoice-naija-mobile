@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../core/constants.dart';
+import '../core/theme.dart';
 import '../models/receipt.dart';
 import '../services/local_cache_service.dart';
 import '../services/supabase_service.dart';
@@ -114,53 +115,45 @@ class _ReceiptsScreenState extends State<ReceiptsScreen> {
     final primaryTotal = totalsByCurrency[primaryCurrency] ?? 0.0;
 
     return Scaffold(
-      backgroundColor: AppConstants.slate50,
+      backgroundColor: AppColors.background,
       appBar: AppBar(
+        backgroundColor: AppColors.surface,
+        elevation: 0,
+        surfaceTintColor: AppColors.transparent,
         title: Text(
-          'Payment Receipts',
-          style: GoogleFonts.plusJakartaSans(
+          'Receipts',
+          style: GoogleFonts.figtree(
             fontWeight: FontWeight.w800,
-            fontSize: 18,
-            color: AppConstants.slate900,
+            fontSize: 22,
+            letterSpacing: -0.4,
+            color: AppColors.ink,
           ),
         ),
         actions: [
           IconButton(
-            icon: const Icon(Icons.refresh, color: AppConstants.slate600),
+            icon: const Icon(Icons.refresh_rounded, color: AppColors.ink),
             tooltip: 'Refresh Receipts',
             onPressed: () => _loadData(forceRefresh: true),
           ),
         ],
       ),
       body: _isLoading
-          ? const Center(child: CircularProgressIndicator(color: AppConstants.primary))
+          ? const Center(child: CircularProgressIndicator(color: AppColors.primary))
           : RefreshIndicator(
               onRefresh: () => _loadData(forceRefresh: true),
-              color: AppConstants.primary,
+              color: AppColors.primary,
               child: CustomScrollView(
                 physics: const AlwaysScrollableScrollPhysics(),
                 slivers: [
                   SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
                     sliver: SliverToBoxAdapter(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          // Summary Banner (Multi-Currency Safe)
                           Container(
                             padding: const EdgeInsets.all(16),
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(16),
-                              border: Border.all(color: AppConstants.slate200),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Colors.black.withValues(alpha: 0.03),
-                                  blurRadius: 10,
-                                  offset: const Offset(0, 2),
-                                ),
-                              ],
-                            ),
+                            decoration: AppTheme.flatCard(withShadow: true),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
@@ -172,12 +165,12 @@ class _ReceiptsScreenState extends State<ReceiptsScreen> {
                                         children: [
                                           Text(
                                             effectiveCurrencyFilter == 'ALL' && currencyKeys.length > 1
-                                                ? 'COLLECTED ($primaryCurrency)'
-                                                : 'TOTAL RECEIPTED',
-                                            style: GoogleFonts.plusJakartaSans(
-                                              fontSize: 11,
-                                              fontWeight: FontWeight.bold,
-                                              color: AppConstants.slate500,
+                                                ? 'Collected ($primaryCurrency)'
+                                                : 'Total receipted',
+                                            style: GoogleFonts.figtree(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w500,
+                                              color: AppColors.muted,
                                             ),
                                           ),
                                           const SizedBox(height: 4),
@@ -186,10 +179,11 @@ class _ReceiptsScreenState extends State<ReceiptsScreen> {
                                             alignment: Alignment.centerLeft,
                                             child: Text(
                                               AppConstants.formatCurrency(primaryTotal, currency: primaryCurrency),
-                                              style: GoogleFonts.plusJakartaSans(
-                                                fontSize: 20,
-                                                fontWeight: FontWeight.w900,
-                                                color: AppConstants.slate900,
+                                              style: GoogleFonts.figtree(
+                                                fontSize: 22,
+                                                fontWeight: FontWeight.w800,
+                                                letterSpacing: -0.5,
+                                                color: AppColors.ink,
                                               ),
                                             ),
                                           ),
@@ -200,25 +194,26 @@ class _ReceiptsScreenState extends State<ReceiptsScreen> {
                                     Container(
                                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                                       decoration: BoxDecoration(
-                                        color: AppConstants.primaryLight,
+                                        color: AppColors.primaryTint,
                                         borderRadius: BorderRadius.circular(12),
+                                        border: Border.all(color: AppColors.primaryTintBorder),
                                       ),
                                       child: Column(
                                         children: [
                                           Text(
                                             '${filtered.length}',
-                                            style: GoogleFonts.plusJakartaSans(
+                                            style: GoogleFonts.figtree(
                                               fontSize: 15,
-                                              fontWeight: FontWeight.w900,
-                                              color: AppConstants.primaryDark,
+                                              fontWeight: FontWeight.w800,
+                                              color: AppColors.primaryDeep,
                                             ),
                                           ),
                                           Text(
                                             filtered.length == 1 ? 'Receipt' : 'Receipts',
-                                            style: GoogleFonts.plusJakartaSans(
-                                              fontSize: 10,
-                                              fontWeight: FontWeight.bold,
-                                              color: AppConstants.primaryDark,
+                                            style: GoogleFonts.figtree(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w600,
+                                              color: AppColors.primaryDeep,
                                             ),
                                           ),
                                         ],
@@ -227,24 +222,24 @@ class _ReceiptsScreenState extends State<ReceiptsScreen> {
                                   ],
                                 ),
                                 if (currencyKeys.length > 1) ...[
-                                  const SizedBox(height: 10),
+                                  const SizedBox(height: 12),
                                   Wrap(
                                     spacing: 8,
                                     runSpacing: 6,
                                     children: currencyKeys.skip(1).map((curr) {
                                       return Container(
-                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                                         decoration: BoxDecoration(
-                                          color: AppConstants.slate100,
-                                          borderRadius: BorderRadius.circular(8),
-                                          border: Border.all(color: AppConstants.slate200),
+                                          color: AppColors.background,
+                                          borderRadius: BorderRadius.circular(10),
+                                          border: Border.all(color: AppColors.border),
                                         ),
                                         child: Text(
                                           '$curr: ${AppConstants.formatCurrency(totalsByCurrency[curr] ?? 0, currency: curr)}',
-                                          style: GoogleFonts.plusJakartaSans(
-                                            fontSize: 11,
+                                          style: GoogleFonts.figtree(
+                                            fontSize: 12,
                                             fontWeight: FontWeight.w700,
-                                            color: AppConstants.slate800,
+                                            color: AppColors.ink,
                                           ),
                                         ),
                                       );
@@ -254,18 +249,18 @@ class _ReceiptsScreenState extends State<ReceiptsScreen> {
                               ],
                             ),
                           ),
-                          const SizedBox(height: 14),
-                          // Search Input
+                          const SizedBox(height: 12),
                           TextField(
                             controller: _searchCtrl,
                             onChanged: (val) => setState(() => _searchQuery = val),
+                            style: GoogleFonts.figtree(fontSize: 15, fontWeight: FontWeight.w500, color: AppColors.ink),
                             decoration: InputDecoration(
                               hintText: 'Search receipt #, invoice #, client, USD...',
-                              hintStyle: GoogleFonts.plusJakartaSans(fontSize: 13, color: AppConstants.slate400),
-                              prefixIcon: const Icon(Icons.search, color: AppConstants.slate500, size: 20),
+                              hintStyle: GoogleFonts.figtree(fontSize: 14, fontWeight: FontWeight.w500, color: AppColors.mutedLight),
+                              prefixIcon: const Icon(Icons.search_rounded, color: AppColors.muted, size: 20),
                               suffixIcon: _searchQuery.isNotEmpty
                                   ? IconButton(
-                                      icon: const Icon(Icons.clear, size: 18, color: AppConstants.slate400),
+                                      icon: const Icon(Icons.close_rounded, size: 18, color: AppColors.muted),
                                       onPressed: () {
                                         _searchCtrl.clear();
                                         setState(() => _searchQuery = '');
@@ -273,21 +268,25 @@ class _ReceiptsScreenState extends State<ReceiptsScreen> {
                                     )
                                   : null,
                               filled: true,
-                              fillColor: Colors.white,
+                              fillColor: AppColors.surface,
                               isDense: true,
-                              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                              contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                               border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(10),
-                                borderSide: const BorderSide(color: AppConstants.slate200),
+                                borderRadius: BorderRadius.circular(14),
+                                borderSide: const BorderSide(color: AppColors.border),
                               ),
                               enabledBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(10),
-                                borderSide: const BorderSide(color: AppConstants.slate200),
+                                borderRadius: BorderRadius.circular(14),
+                                borderSide: const BorderSide(color: AppColors.border),
+                              ),
+                              focusedBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(14),
+                                borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
                               ),
                             ),
                           ),
                           if (availableCurrencies.length > 1) ...[
-                            const SizedBox(height: 10),
+                            const SizedBox(height: 12),
                             SingleChildScrollView(
                               scrollDirection: Axis.horizontal,
                               child: Row(
@@ -305,19 +304,19 @@ class _ReceiptsScreenState extends State<ReceiptsScreen> {
                               ),
                             ),
                           ],
-                          const SizedBox(height: 14),
+                          const SizedBox(height: 20),
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
                               Expanded(
                                 child: Text(
                                   effectiveCurrencyFilter == 'ALL'
-                                      ? 'All Issued Receipts'
-                                      : '$effectiveCurrencyFilter Receipts',
-                                  style: GoogleFonts.plusJakartaSans(
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w800,
-                                    color: AppConstants.slate900,
+                                      ? 'Issued receipts'
+                                      : '$effectiveCurrencyFilter receipts',
+                                  style: GoogleFonts.figtree(
+                                    fontSize: 17,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.ink,
                                   ),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
@@ -326,41 +325,45 @@ class _ReceiptsScreenState extends State<ReceiptsScreen> {
                               const SizedBox(width: 8),
                               Text(
                                 '${filtered.length} shown',
-                                style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AppConstants.slate500),
+                                style: GoogleFonts.figtree(fontSize: 12, fontWeight: FontWeight.w500, color: AppColors.muted),
                               ),
                             ],
                           ),
-                          const SizedBox(height: 10),
+                          const SizedBox(height: 12),
                         ],
                       ),
                     ),
                   ),
                   if (filtered.isEmpty)
                     SliverPadding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
                       sliver: SliverToBoxAdapter(
                         child: Container(
                           padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 20),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(color: AppConstants.slate200),
-                          ),
+                          decoration: AppTheme.flatCard(),
                           child: Column(
                             children: [
-                              Icon(Icons.verified_outlined, size: 48, color: AppConstants.slate500.withValues(alpha: 0.5)),
+                              Container(
+                                padding: const EdgeInsets.all(14),
+                                decoration: BoxDecoration(
+                                  color: AppColors.primaryTint,
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                                child: const Icon(Icons.verified_rounded, size: 32, color: AppColors.primary),
+                              ),
                               const SizedBox(height: 12),
                               Text(
-                                _receipts.isEmpty ? 'No receipts issued yet' : 'No matching receipts',
-                                style: GoogleFonts.plusJakartaSans(fontSize: 15, fontWeight: FontWeight.bold, color: AppConstants.slate800),
+                                _receipts.isEmpty ? 'No receipts yet' : 'No matching receipts',
+                                textAlign: TextAlign.center,
+                                style: GoogleFonts.figtree(fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.ink),
                               ),
                               const SizedBox(height: 4),
                               Text(
                                 _receipts.isEmpty
-                                    ? 'Mark an invoice as Paid or convert it to an official receipt to see it here.'
-                                    : 'Try switching currencies or clearing your search query.',
+                                    ? 'Mark an invoice as paid to issue your first receipt.'
+                                    : 'Try switching currencies or clearing your search.',
                                 textAlign: TextAlign.center,
-                                style: GoogleFonts.plusJakartaSans(fontSize: 12, color: AppConstants.slate500),
+                                style: GoogleFonts.figtree(fontSize: 13, fontWeight: FontWeight.w500, color: AppColors.muted),
                               ),
                             ],
                           ),
@@ -369,7 +372,7 @@ class _ReceiptsScreenState extends State<ReceiptsScreen> {
                     )
                   else
                     SliverPadding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
                       sliver: SliverList.builder(
                         itemCount: filtered.length,
                         itemBuilder: (context, index) => _buildReceiptCard(filtered[index], availableCurrencies.length > 1),
@@ -387,20 +390,20 @@ class _ReceiptsScreenState extends State<ReceiptsScreen> {
     return GestureDetector(
       onTap: () => setState(() => _currencyFilter = value),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
         decoration: BoxDecoration(
-          color: isSelected ? AppConstants.slate900 : Colors.white,
-          borderRadius: BorderRadius.circular(20),
+          color: isSelected ? AppColors.ink : AppColors.surface,
+          borderRadius: BorderRadius.circular(999),
           border: Border.all(
-            color: isSelected ? AppConstants.slate900 : AppConstants.slate200,
+            color: isSelected ? AppColors.ink : AppColors.border,
           ),
         ),
         child: Text(
           label,
-          style: GoogleFonts.plusJakartaSans(
-            fontSize: 11,
-            fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
-            color: isSelected ? Colors.white : AppConstants.slate700,
+          style: GoogleFonts.figtree(
+            fontSize: 12,
+            fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+            color: isSelected ? AppColors.white : AppColors.inkSoft,
           ),
         ),
       ),
@@ -410,128 +413,121 @@ class _ReceiptsScreenState extends State<ReceiptsScreen> {
   Widget _buildReceiptCard(Receipt rec, bool showCurrencyTag) {
     final curr = rec.currency.trim().toUpperCase();
     final isForeign = curr != 'NGN';
-    return Card(
-      margin: const EdgeInsets.only(bottom: 10),
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: const BorderSide(color: AppConstants.slate200),
-      ),
-      color: Colors.white,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(14),
-        onTap: () {
-          Navigator.of(context).push(
-            MaterialPageRoute(builder: (_) => ReceiptDetailScreen(receipt: rec)),
-          );
-        },
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Row(
-            children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: AppConstants.primaryLight,
-                  borderRadius: BorderRadius.circular(10),
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      decoration: AppTheme.flatCard(),
+      child: Material(
+        color: AppColors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: () {
+            Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => ReceiptDetailScreen(receipt: rec)),
+            );
+          },
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: [
+                Container(
+                  width: 42,
+                  height: 42,
+                  decoration: BoxDecoration(
+                    color: AppColors.primaryTint,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(Icons.verified_rounded, color: AppColors.primary, size: 20),
                 ),
-                child: const Icon(Icons.verified_rounded, color: AppConstants.primary, size: 22),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            rec.customerName,
-                            style: GoogleFonts.plusJakartaSans(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 14,
-                              color: AppConstants.slate900,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        if (isForeign || showCurrencyTag) ...[
-                          const SizedBox(width: 6),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: isForeign ? const Color(0xFFEFF6FF) : AppConstants.slate100,
-                              borderRadius: BorderRadius.circular(5),
-                            ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
                             child: Text(
-                              curr,
-                              style: GoogleFonts.plusJakartaSans(
-                                fontSize: 9,
-                                fontWeight: FontWeight.w800,
-                                color: isForeign ? const Color(0xFF1D4ED8) : AppConstants.slate600,
+                              rec.customerName,
+                              style: GoogleFonts.figtree(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 15,
+                                color: AppColors.ink,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          if (isForeign || showCurrencyTag) ...[
+                            const SizedBox(width: 6),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                              decoration: AppTheme.statusChip(background: AppColors.surfaceMuted),
+                              child: Text(
+                                curr,
+                                style: GoogleFonts.figtree(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.inkSoft,
+                                ),
                               ),
                             ),
-                          ),
+                          ],
                         ],
-                      ],
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        '${rec.receiptNumber}${rec.invoiceNumber.isNotEmpty ? ' · ${rec.invoiceNumber}' : ''}',
+                        style: GoogleFonts.figtree(fontSize: 12, color: AppColors.muted, fontWeight: FontWeight.w500),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '${rec.formattedPaymentMethod} · ${AppConstants.formatDate(rec.paymentDate)}',
+                        style: GoogleFonts.figtree(fontSize: 12, fontWeight: FontWeight.w500, color: AppColors.muted),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 120),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerRight,
+                        child: Text(
+                          rec.formatAmount(rec.amount),
+                          style: GoogleFonts.figtree(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 15,
+                            letterSpacing: -0.3,
+                            color: AppColors.ink,
+                          ),
+                        ),
+                      ),
                     ),
-                    const SizedBox(height: 3),
-                    Text(
-                      '${rec.receiptNumber}${rec.invoiceNumber.isNotEmpty ? ' • ${rec.invoiceNumber}' : ''}',
-                      style: GoogleFonts.plusJakartaSans(fontSize: 11, color: AppConstants.slate600, fontWeight: FontWeight.w600),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '${rec.formattedPaymentMethod} • ${AppConstants.formatDate(rec.paymentDate)}',
-                      style: GoogleFonts.plusJakartaSans(fontSize: 10, color: AppConstants.slate500),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                    const SizedBox(height: 4),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                      decoration: AppTheme.statusChip(background: AppColors.primaryTint),
+                      child: Text(
+                        'PAID',
+                        style: GoogleFonts.figtree(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.primaryDeep,
+                        ),
+                      ),
                     ),
                   ],
                 ),
-              ),
-              const SizedBox(width: 10),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 120),
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerRight,
-                      child: Text(
-                        rec.formatAmount(rec.amount),
-                        style: GoogleFonts.plusJakartaSans(
-                          fontWeight: FontWeight.w900,
-                          fontSize: 15,
-                          color: AppConstants.slate900,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: AppConstants.primaryLight,
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Text(
-                      'PAID',
-                      style: GoogleFonts.plusJakartaSans(
-                        fontSize: 9,
-                        fontWeight: FontWeight.w800,
-                        color: AppConstants.primaryDark,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
