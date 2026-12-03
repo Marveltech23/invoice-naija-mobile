@@ -6,6 +6,7 @@ import '../core/theme.dart';
 import '../models/admin_message.dart';
 import '../models/user_profile.dart';
 import '../services/admin_messages_service.dart';
+import '../services/app_refresh_service.dart';
 import '../services/local_cache_service.dart';
 
 class AdminMessageCategoryVisual {
@@ -329,6 +330,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
   @override
   void initState() {
     super.initState();
+    AppRefreshService.tabRefreshTick.addListener(_onForegroundRefresh);
     _messages = LocalCacheService.getCachedAdminMessages();
     _isLoading = _messages.isEmpty;
 
@@ -339,6 +341,17 @@ class _MessagesScreenState extends State<MessagesScreen> {
         _tryAutoOpenInitialMessage();
       });
     }
+  }
+
+  void _onForegroundRefresh() {
+    if (!mounted || AppRefreshService.lastTargetTabIndex != -1) return;
+    _loadMessages(forceRefresh: true);
+  }
+
+  @override
+  void dispose() {
+    AppRefreshService.tabRefreshTick.removeListener(_onForegroundRefresh);
+    super.dispose();
   }
 
   Future<void> _loadMessages({bool forceRefresh = false}) async {
@@ -441,16 +454,11 @@ class _MessagesScreenState extends State<MessagesScreen> {
                   fontWeight: FontWeight.w700,
                 ),
               ),
-              style: TextButton.styleFrom(
-                foregroundColor: AppColors.primaryDeep,
-                padding: const EdgeInsets.symmetric(horizontal: 10),
+                style: TextButton.styleFrom(
+                  foregroundColor: AppColors.primaryDeep,
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                ),
               ),
-            ),
-          IconButton(
-            icon: const Icon(Icons.refresh_rounded, color: AppColors.ink),
-            tooltip: 'Refresh messages',
-            onPressed: () => _loadMessages(forceRefresh: true),
-          ),
         ],
       ),
       body: Column(

@@ -6,6 +6,7 @@ import '../models/customer.dart';
 import '../services/local_cache_service.dart';
 import '../services/supabase_service.dart';
 import '../services/workspace_service.dart';
+import '../services/app_refresh_service.dart';
 import 'customer_detail_screen.dart';
 
 class CustomersScreen extends StatefulWidget {
@@ -25,6 +26,8 @@ class _CustomersScreenState extends State<CustomersScreen> {
   void initState() {
     super.initState();
     WorkspaceService.workspaceVersion.addListener(_onWorkspaceChanged);
+    AppRefreshService.tabRefreshTick.addListener(_onForegroundRefresh);
+    AppRefreshService.dataVersion.addListener(_onDataVersionChanged);
     final userId = SupabaseService.currentUser?.id ?? '';
     final cachedProfile = LocalCacheService.getCachedUserProfile(expectedUserId: userId);
     _customers = cachedProfile != null ? LocalCacheService.getCachedCustomers() : [];
@@ -35,6 +38,16 @@ class _CustomersScreenState extends State<CustomersScreen> {
     _searchCtrl.addListener(_onSearchChanged);
   }
 
+  void _onForegroundRefresh() {
+    if (!mounted || AppRefreshService.lastTargetTabIndex != -1) return;
+    _loadData(silent: true, forceRefresh: true);
+  }
+
+  void _onDataVersionChanged() {
+    if (!mounted) return;
+    _loadData(silent: true);
+  }
+
   void _onWorkspaceChanged() {
     if (!mounted) return;
     _loadData(silent: false, forceRefresh: true);
@@ -43,6 +56,8 @@ class _CustomersScreenState extends State<CustomersScreen> {
   @override
   void dispose() {
     WorkspaceService.workspaceVersion.removeListener(_onWorkspaceChanged);
+    AppRefreshService.tabRefreshTick.removeListener(_onForegroundRefresh);
+    AppRefreshService.dataVersion.removeListener(_onDataVersionChanged);
     _searchCtrl.dispose();
     super.dispose();
   }

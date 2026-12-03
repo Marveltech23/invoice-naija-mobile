@@ -661,7 +661,7 @@ Thank you for your business!
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
                       ),
-                      icon: const Icon(Icons.refresh_rounded, size: 16, color: AppColors.ink),
+                      icon: const Icon(Icons.lock_open_rounded, size: 16, color: AppColors.ink),
                       label: Text(
                         'Reopen quote',
                         style: GoogleFonts.figtree(fontWeight: FontWeight.w700, fontSize: 13, color: AppColors.ink),

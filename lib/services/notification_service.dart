@@ -551,12 +551,12 @@ class InvoiceNotificationService {
     }
 
     final weeklyBody =
-        'Time for your weekly bookkeeping audit! You have ${unpaid.length} pending invoice${unpaid.length == 1 ? '' : 's'} to confirm as Paid or Still Pending.';
+        'Weekly record check: You have ${unpaid.length} pending invoice${unpaid.length == 1 ? '' : 's'} to confirm as paid or still pending.';
 
     try {
       await _plugin.zonedSchedule(
         id: _weeklyAuditNotifId,
-        title: 'Weekly Invoice Record Check Required',
+        title: 'Weekly Invoice Record Check',
         body: weeklyBody,
         scheduledDate: weeklyTime,
         notificationDetails: _weeklyNotificationDetails(bigText: weeklyBody),
@@ -569,7 +569,8 @@ class InvoiceNotificationService {
     }
   }
 
-  /// Sends an immediate test notification so the user can verify phone alerts anytime from Settings.
+  /// Sends an immediate confirmation alert when a user enables notifications
+  /// or checks alert readiness on their device.
   static Future<TestNotificationResult> sendTestNotification({
     required int dueCount,
     required int totalPendingCount,
@@ -605,14 +606,14 @@ class InvoiceNotificationService {
     }
 
     final title = dueCount > 0
-        ? '$dueCount Pending Invoice${dueCount == 1 ? '' : 's'} Due — Confirm Now'
-        : 'InvoiceNaija Alert Test';
+        ? '$dueCount Pending Invoice${dueCount == 1 ? '' : 's'} Due'
+        : 'InvoiceNaija Alerts Active';
 
     final body = dueCount > 0
-        ? 'You have $dueCount invoice${dueCount == 1 ? '' : 's'} past/at due date ($totalPendingCount total pending). Tap to confirm Paid or Still Pending.'
+        ? 'You have $dueCount invoice${dueCount == 1 ? '' : 's'} at or past due date ($totalPendingCount total pending). Tap to review and confirm payment status.'
         : totalPendingCount > 0
-            ? 'Weekly bookkeeping check: Review your $totalPendingCount pending invoice${totalPendingCount == 1 ? '' : 's'} to keep records accurate.'
-            : 'Phone alerts are active! You will receive heads-up notifications for due invoices, weekly record checks, and admin updates.';
+            ? 'Weekly record check: Review your $totalPendingCount pending invoice${totalPendingCount == 1 ? '' : 's'} to keep your books up to date.'
+            : 'Phone alerts are active. You will receive timely notifications for due invoices, weekly record checks, and important account updates.';
 
     try {
       await _plugin.show(

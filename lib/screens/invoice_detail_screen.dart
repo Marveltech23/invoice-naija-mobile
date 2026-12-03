@@ -884,7 +884,7 @@ Thank you!
                     height: 52,
                     child: ElevatedButton.icon(
                       onPressed: _toggleStatus,
-                      icon: const Icon(Icons.refresh_rounded, size: 18, color: AppColors.white),
+                      icon: const Icon(Icons.lock_open_rounded, size: 18, color: AppColors.white),
                       label: Text(
                         'Reopen invoice as pending',
                         style: GoogleFonts.figtree(

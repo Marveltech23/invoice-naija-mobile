@@ -1041,7 +1041,7 @@ Thank you!
                           Icon(
                             isExtended
                                 ? Icons.event_available_rounded
-                                : Icons.update_rounded,
+                                : Icons.schedule_rounded,
                             size: 14,
                             color: isExtended ? AppColors.primaryDeep : AppColors.muted,
                           ),

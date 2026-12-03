@@ -6,6 +6,7 @@ import '../models/receipt.dart';
 import '../services/local_cache_service.dart';
 import '../services/supabase_service.dart';
 import '../services/workspace_service.dart';
+import '../services/app_refresh_service.dart';
 import 'receipt_detail_screen.dart';
 
 class ReceiptsScreen extends StatefulWidget {
@@ -31,12 +32,24 @@ class _ReceiptsScreenState extends State<ReceiptsScreen> {
       _currencyFilter = widget.initialCurrency!.toUpperCase();
     }
     WorkspaceService.workspaceVersion.addListener(_onWorkspaceChanged);
+    AppRefreshService.tabRefreshTick.addListener(_onTabRefreshTick);
+    AppRefreshService.dataVersion.addListener(_onDataVersionChanged);
     final userId = SupabaseService.currentUser?.id ?? '';
     final cachedProfile = LocalCacheService.getCachedUserProfile(expectedUserId: userId);
     _receipts = cachedProfile != null ? LocalCacheService.getCachedReceipts() : [];
     final hasData = _receipts.isNotEmpty;
     _isLoading = !hasData;
     _loadData(silent: hasData);
+  }
+
+  void _onTabRefreshTick() {
+    if (!mounted || AppRefreshService.lastTargetTabIndex != -1) return;
+    _loadData(silent: true, forceRefresh: true);
+  }
+
+  void _onDataVersionChanged() {
+    if (!mounted) return;
+    _loadData(silent: true);
   }
 
   void _onWorkspaceChanged() {
@@ -47,6 +60,8 @@ class _ReceiptsScreenState extends State<ReceiptsScreen> {
   @override
   void dispose() {
     WorkspaceService.workspaceVersion.removeListener(_onWorkspaceChanged);
+    AppRefreshService.tabRefreshTick.removeListener(_onTabRefreshTick);
+    AppRefreshService.dataVersion.removeListener(_onDataVersionChanged);
     _searchCtrl.dispose();
     super.dispose();
   }
@@ -129,13 +144,6 @@ class _ReceiptsScreenState extends State<ReceiptsScreen> {
             color: AppColors.ink,
           ),
         ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh_rounded, color: AppColors.ink),
-            tooltip: 'Refresh Receipts',
-            onPressed: () => _loadData(forceRefresh: true),
-          ),
-        ],
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator(color: AppColors.primary))

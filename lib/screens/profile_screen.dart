@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../core/constants.dart';
 import '../core/theme.dart';
 import '../models/invoice.dart';
 import '../models/user_profile.dart';
 import '../models/workspace_team.dart';
+import '../services/app_refresh_service.dart';
 import '../services/supabase_service.dart';
 import '../services/workspace_service.dart';
 import '../services/local_cache_service.dart';
@@ -31,7 +31,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
   bool _loading = true;
   bool _saving = false;
   bool _notificationsEnabled = true;
-  bool _sendingTestAlert = false;
 
   final _formKey = GlobalKey<FormState>();
   final _businessNameController = TextEditingController();
@@ -49,6 +48,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
     super.initState();
     WeeklyReconciliationService.auditVersion.addListener(_onAuditVersionChanged);
     WorkspaceService.workspaceVersion.addListener(_onWorkspaceChanged);
+    AppRefreshService.tabRefreshTick.addListener(_onTabRefreshTick);
+    AppRefreshService.dataVersion.addListener(_onDataVersionChanged);
     _notificationsEnabled = LocalCacheService.getNotificationsEnabled();
     final userId = SupabaseService.currentUser?.id ?? '';
     final cached = LocalCacheService.getCachedUserProfile(expectedUserId: userId);
@@ -59,6 +60,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
       _populateFields(cached);
     }
     _loadProfile(silent: cached != null);
+  }
+
+  void _onTabRefreshTick() {
+    if (!mounted || !AppRefreshService.matchesTab(4)) return;
+    _loadProfile(silent: true, forceRefresh: true);
+  }
+
+  void _onDataVersionChanged() {
+    if (!mounted) return;
+    _loadProfile(silent: true);
   }
 
   void _onWorkspaceChanged() {
@@ -77,6 +88,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
   void dispose() {
     WeeklyReconciliationService.auditVersion.removeListener(_onAuditVersionChanged);
     WorkspaceService.workspaceVersion.removeListener(_onWorkspaceChanged);
+    AppRefreshService.tabRefreshTick.removeListener(_onTabRefreshTick);
+    AppRefreshService.dataVersion.removeListener(_onDataVersionChanged);
     _businessNameController.dispose();
     _phoneController.dispose();
     _emailController.dispose();
@@ -139,7 +152,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
     await LocalCacheService.setNotificationsEnabled(enabled);
     final userId = SupabaseService.currentUser?.id ?? '';
     if (enabled) {
-      await InvoiceNotificationService.requestPermissions();
+      final permitted = await InvoiceNotificationService.requestPermissions();
+      if (!permitted && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Enable notifications in your phone settings for InvoiceNaija to receive due-date alerts.',
+            ),
+            backgroundColor: AppColors.warning,
+            duration: Duration(seconds: 5),
+          ),
+        );
+      }
       if (userId.isNotEmpty) {
         await InvoiceNotificationService.syncInvoiceNotifications(
           invoices: _invoices,
@@ -189,53 +213,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
     if (updated == true && mounted) {
       _loadProfile(silent: true);
-    }
-  }
-
-  Future<void> _sendTestAlert() async {
-    setState(() => _sendingTestAlert = true);
-    try {
-      final userId = SupabaseService.currentUser?.id ?? '';
-      final eval = WeeklyReconciliationService.evaluateForUser(
-        userId: userId,
-        invoices: _invoices,
-      );
-      final result = await InvoiceNotificationService.sendTestNotification(
-        dueCount: eval.dueCount,
-        totalPendingCount: eval.totalUnpaidCount,
-      );
-      if (!mounted) return;
-      if (result.sent) {
-        HapticFeedback.mediumImpact();
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Alert sent. Check your phone notification tray.'),
-            backgroundColor: AppColors.primary,
-          ),
-        );
-      } else if (result.permissionDenied) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Notifications are disabled for InvoiceNaija. Enable them in Android Settings -> Apps -> InvoiceNaija -> Notifications.',
-            ),
-            backgroundColor: AppColors.warning,
-            duration: Duration(seconds: 6),
-          ),
-        );
-      } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              result.errorMessage ?? 'Unable to show alert notification on this device.',
-            ),
-            backgroundColor: AppColors.danger,
-            duration: const Duration(seconds: 5),
-          ),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _sendingTestAlert = false);
     }
   }
 
@@ -351,13 +328,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
             color: AppColors.ink,
           ),
         ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh_rounded, color: AppColors.muted),
-            tooltip: 'Refresh',
-            onPressed: () => _loadProfile(forceRefresh: true),
-          ),
-        ],
         bottom: const PreferredSize(
           preferredSize: Size.fromHeight(1),
           child: Divider(height: 1, color: AppColors.border),
@@ -367,8 +337,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ? const Center(
               child: CircularProgressIndicator(color: AppColors.primary),
             )
-          : SingleChildScrollView(
-              padding: const EdgeInsets.all(AppTheme.screenPadding),
+          : RefreshIndicator(
+              color: AppColors.primary,
+              onRefresh: () => _loadProfile(silent: true, forceRefresh: true),
+              child: SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.all(AppTheme.screenPadding),
               child: Form(
                 key: _formKey,
                 child: Column(
@@ -392,6 +366,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
               ),
             ),
+          ),
     );
   }
 
@@ -804,67 +779,28 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
           ),
           const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: SizedBox(
-                  height: 46,
-                  child: OutlinedButton.icon(
-                    onPressed: _runPendingCheckNow,
-                    style: OutlinedButton.styleFrom(
-                      backgroundColor: AppColors.primaryTint,
-                      foregroundColor: AppColors.primaryDeep,
-                      side: const BorderSide(color: AppColors.primaryTintBorder),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(AppTheme.buttonRadius),
-                      ),
-                    ),
-                    icon: const Icon(Icons.fact_check_rounded, size: 17),
-                    label: Text(
-                      'Check Now',
-                      style: GoogleFonts.figtree(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
+          SizedBox(
+            width: double.infinity,
+            height: 46,
+            child: OutlinedButton.icon(
+              onPressed: _runPendingCheckNow,
+              style: OutlinedButton.styleFrom(
+                backgroundColor: AppColors.primaryTint,
+                foregroundColor: AppColors.primaryDeep,
+                side: const BorderSide(color: AppColors.primaryTintBorder),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(AppTheme.buttonRadius),
                 ),
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: SizedBox(
-                  height: 46,
-                  child: OutlinedButton.icon(
-                    onPressed: _sendingTestAlert ? null : _sendTestAlert,
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: AppColors.ink,
-                      backgroundColor: AppColors.surface,
-                      side: const BorderSide(color: AppColors.border),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(AppTheme.buttonRadius),
-                      ),
-                    ),
-                    icon: _sendingTestAlert
-                        ? const SizedBox(
-                            width: 14,
-                            height: 14,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: AppColors.primary,
-                            ),
-                          )
-                        : const Icon(Icons.notifications_none_rounded, size: 17),
-                    label: Text(
-                      'Test Alert',
-                      style: GoogleFonts.figtree(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
+              icon: const Icon(Icons.fact_check_rounded, size: 17),
+              label: Text(
+                'Check Pending Invoices',
+                style: GoogleFonts.figtree(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
-            ],
+            ),
           ),
         ],
       ),

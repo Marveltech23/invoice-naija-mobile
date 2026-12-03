@@ -15,6 +15,7 @@ import '../services/local_cache_service.dart';
 import '../services/notification_service.dart';
 import '../services/reconciliation_service.dart';
 import '../services/admin_messages_service.dart';
+import '../services/app_refresh_service.dart';
 import 'create_invoice_screen.dart';
 import 'create_quotation_screen.dart';
 import 'customers_screen.dart';
@@ -180,6 +181,8 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
     WidgetsBinding.instance.addObserver(this);
     InvoiceNotificationService.tappedPayload.addListener(_onNotificationTapped);
     WorkspaceService.workspaceVersion.addListener(_onWorkspaceChanged);
+    AppRefreshService.tabRefreshTick.addListener(_onTabRefreshTick);
+    AppRefreshService.dataVersion.addListener(_onDataVersionChanged);
 
     final userId = SupabaseService.currentUser?.id ?? '';
 
@@ -216,6 +219,16 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
     });
   }
 
+  void _onTabRefreshTick() {
+    if (!mounted || !AppRefreshService.matchesTab(0)) return;
+    _loadAllDashboardData(silent: true, forceRefresh: true);
+  }
+
+  void _onDataVersionChanged() {
+    if (!mounted) return;
+    _loadAllDashboardData(silent: true);
+  }
+
   void _onWorkspaceChanged() {
     if (!mounted) return;
     _loadAllDashboardData(silent: false, forceRefresh: true);
@@ -226,6 +239,8 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
     WidgetsBinding.instance.removeObserver(this);
     InvoiceNotificationService.tappedPayload.removeListener(_onNotificationTapped);
     WorkspaceService.workspaceVersion.removeListener(_onWorkspaceChanged);
+    AppRefreshService.tabRefreshTick.removeListener(_onTabRefreshTick);
+    AppRefreshService.dataVersion.removeListener(_onDataVersionChanged);
     super.dispose();
   }
 
@@ -664,21 +679,18 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
                 ),
             ],
           ),
-          IconButton(
-            constraints: const BoxConstraints(minWidth: 38, minHeight: 38),
-            padding: EdgeInsets.zero,
-            icon: _isLoading
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.primary),
-                  )
-                : const Icon(Icons.refresh_rounded, color: AppColors.ink),
-            tooltip: 'Refresh Dashboard',
-            onPressed: _isLoading ? null : () => _loadAllDashboardData(forceRefresh: true),
-          ),
           const SizedBox(width: 8),
         ],
+        bottom: _isLoading && _profile == null && _invoices.isEmpty
+            ? const PreferredSize(
+                preferredSize: Size.fromHeight(2),
+                child: LinearProgressIndicator(
+                  minHeight: 2,
+                  backgroundColor: AppColors.primaryTint,
+                  color: AppColors.primary,
+                ),
+              )
+            : null,
       ),
       body: RefreshIndicator(
         onRefresh: () => _loadAllDashboardData(forceRefresh: true),

@@ -7,6 +7,7 @@ import '../models/user_profile.dart';
 import '../services/supabase_service.dart';
 import '../services/workspace_service.dart';
 import '../services/local_cache_service.dart';
+import '../services/app_refresh_service.dart';
 import 'create_invoice_screen.dart';
 import 'invoice_detail_screen.dart';
 
@@ -35,12 +36,24 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
       _currencyFilter = widget.initialCurrency!.toUpperCase();
     }
     WorkspaceService.workspaceVersion.addListener(_onWorkspaceChanged);
+    AppRefreshService.tabRefreshTick.addListener(_onTabRefreshTick);
+    AppRefreshService.dataVersion.addListener(_onDataVersionChanged);
     final userId = SupabaseService.currentUser?.id ?? '';
     _profile = LocalCacheService.getCachedUserProfile(expectedUserId: userId);
     _invoices = _profile != null ? LocalCacheService.getCachedInvoices() : [];
     final hasData = _invoices.isNotEmpty;
     _isLoading = !hasData;
     _loadData(silent: hasData);
+  }
+
+  void _onTabRefreshTick() {
+    if (!mounted || !AppRefreshService.matchesTab(1)) return;
+    _loadData(silent: true, forceRefresh: true);
+  }
+
+  void _onDataVersionChanged() {
+    if (!mounted) return;
+    _loadData(silent: true);
   }
 
   void _onWorkspaceChanged() {
@@ -51,6 +64,8 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
   @override
   void dispose() {
     WorkspaceService.workspaceVersion.removeListener(_onWorkspaceChanged);
+    AppRefreshService.tabRefreshTick.removeListener(_onTabRefreshTick);
+    AppRefreshService.dataVersion.removeListener(_onDataVersionChanged);
     _searchCtrl.dispose();
     super.dispose();
   }
@@ -158,13 +173,6 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
             color: AppColors.ink,
           ),
         ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh_rounded, color: AppColors.ink),
-            tooltip: 'Refresh Invoices',
-            onPressed: () => _loadData(forceRefresh: true),
-          ),
-        ],
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () async {

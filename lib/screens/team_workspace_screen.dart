@@ -1077,11 +1077,6 @@ $link
               tooltip: 'Join with Invite Link',
               onPressed: _openJoinWithLinkSheet,
             ),
-            IconButton(
-              icon: const Icon(Icons.refresh_rounded, color: AppColors.muted),
-              tooltip: 'Refresh Team',
-              onPressed: _loadAll,
-            ),
           ],
           bottom: const PreferredSize(
             preferredSize: Size.fromHeight(1),

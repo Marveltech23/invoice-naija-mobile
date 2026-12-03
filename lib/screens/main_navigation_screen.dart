@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../core/theme.dart';
 import '../models/admin_message.dart';
 import '../services/admin_messages_service.dart';
+import '../services/app_refresh_service.dart';
 import '../services/local_cache_service.dart';
 import '../services/notification_service.dart';
 import '../services/supabase_service.dart';
@@ -69,6 +71,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && mounted) {
+      AppRefreshService.triggerForegroundResume();
       final elapsed = _lastAdminAlertSyncAt == null
           ? _adminAlertSyncCooldown
           : DateTime.now().difference(_lastAdminAlertSyncAt!);
@@ -138,12 +141,21 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
 
   void _selectTab(int index) {
     if (index < 0 || index >= _screens.length) return;
+    if (index == _currentIndex) {
+      HapticFeedback.selectionClick();
+      AppRefreshService.triggerTabRefresh(index, reselected: true);
+      return;
+    }
+    final isFirstVisit = !_visitedTabs.contains(index);
     setState(() {
       _currentIndex = index;
       if (_visitedTabs.add(index)) {
         _screens[index] = _buildTab(index);
       }
     });
+    if (!isFirstVisit) {
+      AppRefreshService.triggerTabRefresh(index);
+    }
   }
 
   @override

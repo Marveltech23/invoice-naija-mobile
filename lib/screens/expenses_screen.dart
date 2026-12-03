@@ -8,6 +8,7 @@ import '../models/workspace_team.dart';
 import '../services/supabase_service.dart';
 import '../services/workspace_service.dart';
 import '../services/local_cache_service.dart';
+import '../services/app_refresh_service.dart';
 
 class ExpensesScreen extends StatefulWidget {
   const ExpensesScreen({super.key});
@@ -44,6 +45,8 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
   void initState() {
     super.initState();
     WorkspaceService.workspaceVersion.addListener(_onWorkspaceChanged);
+    AppRefreshService.tabRefreshTick.addListener(_onTabRefreshTick);
+    AppRefreshService.dataVersion.addListener(_onDataVersionChanged);
     final userId = SupabaseService.currentUser?.id ?? '';
     final cachedProfile = LocalCacheService.getCachedUserProfile(expectedUserId: userId);
     _expenses = cachedProfile != null ? LocalCacheService.getCachedExpenses() : [];
@@ -51,6 +54,16 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
     final hasData = _expenses.isNotEmpty || _invoices.isNotEmpty;
     _isLoading = !hasData;
     _loadData(silent: hasData);
+  }
+
+  void _onTabRefreshTick() {
+    if (!mounted || !AppRefreshService.matchesTab(3)) return;
+    _loadData(silent: true, forceRefresh: true);
+  }
+
+  void _onDataVersionChanged() {
+    if (!mounted) return;
+    _loadData(silent: true);
   }
 
   void _onWorkspaceChanged() {
@@ -61,6 +74,8 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
   @override
   void dispose() {
     WorkspaceService.workspaceVersion.removeListener(_onWorkspaceChanged);
+    AppRefreshService.tabRefreshTick.removeListener(_onTabRefreshTick);
+    AppRefreshService.dataVersion.removeListener(_onDataVersionChanged);
     super.dispose();
   }
 
@@ -325,12 +340,6 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
             color: AppColors.ink,
           ),
         ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh_rounded, color: AppColors.ink),
-            onPressed: () => _loadData(forceRefresh: true),
-          ),
-        ],
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator(color: AppColors.primary))

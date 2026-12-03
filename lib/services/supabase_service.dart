@@ -11,6 +11,7 @@ import '../models/workspace_team.dart';
 import 'local_cache_service.dart';
 import 'workspace_service.dart';
 import 'admin_messages_service.dart';
+import 'app_refresh_service.dart';
 
 class SupabaseService {
   static final SupabaseClient client = Supabase.instance.client;
@@ -102,36 +103,42 @@ class SupabaseService {
     _memProfile = null;
     _memProfileAt = null;
     _inFlightProfile = null;
+    AppRefreshService.notifyDataChanged();
   }
 
   static void _invalidateInvoicesCache() {
     _memInvoices = null;
     _memInvoicesAt = null;
     _inFlightInvoices = null;
+    AppRefreshService.notifyDataChanged();
   }
 
   static void _invalidateQuotationsCache() {
     _memQuotations = null;
     _memQuotationsAt = null;
     _inFlightQuotations = null;
+    AppRefreshService.notifyDataChanged();
   }
 
   static void _invalidateCustomersCache() {
     _memCustomers = null;
     _memCustomersAt = null;
     _inFlightCustomers = null;
+    AppRefreshService.notifyDataChanged();
   }
 
   static void _invalidateExpensesCache() {
     _memExpenses = null;
     _memExpensesAt = null;
     _inFlightExpenses = null;
+    AppRefreshService.notifyDataChanged();
   }
 
   static void _invalidateReceiptsCache() {
     _memReceipts = null;
     _memReceiptsAt = null;
     _inFlightReceipts = null;
+    AppRefreshService.notifyDataChanged();
   }
 
   static void _ensureMemoryCacheOwner(String userId) {
