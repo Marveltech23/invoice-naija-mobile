@@ -14,17 +14,35 @@ These URLs are proposals. Google Play needs a public, non-PDF page that does not
 
 Every `[[PLACEHOLDER]]` must be replaced before publishing. None were invented.
 
+### Already filled from the CAC documents the owner supplied (2026-12-04)
+
+| Detail | Value used | Where it appears |
+|---|---|---|
+| Legal name | MARVAB TECHNOLOGIES LTD | Privacy Policy, Terms, deletion page |
+| CAC registration no. | 8591876 | Privacy Policy, Terms |
+| Company type | Private company limited by shares, Nigeria | Privacy Policy, Terms |
+| Registered office | 658/659, Arab Road, Kubwa, FCT, Nigeria | Privacy Policy, Terms |
+
+Left out of public documents on purpose: the date of incorporation, the CAC status report itself, and any details about directors or shareholders. **Do not commit the CAC documents to this repository.**
+
+### Email: needs the owner's confirmation
+
+A contact email is listed on the CAC status report. It has **not** been used as the support or privacy email. The owner must confirm which address should be published:
+- use the CAC-listed email for support and/or privacy requests; or
+- create dedicated addresses (recommended, e.g. on the `invoicenaijaapp.com` domain) and use those.
+
+Until then, `[[SUPPORT_EMAIL]]` and `[[PRIVACY_EMAIL]]` stay as placeholders.
+
+### Still to provide
+
 | Placeholder | What to provide |
 |---|---|
-| `[[COMPANY_LEGAL_NAME]]` | Exact name as registered with CAC (expected: MARVAB TECHNOLOGIES LTD) |
-| `[[RC_NUMBER]]` | CAC registration number |
-| `[[REGISTERED_ADDRESS]]` | Registered or correspondence address |
-| `[[SUPPORT_EMAIL]]` | General support email |
-| `[[PRIVACY_EMAIL]]` | Privacy / data-protection contact email (may be the same as support) |
+| `[[SUPPORT_EMAIL]]` | General support email (see above) |
+| `[[PRIVACY_EMAIL]]` | Privacy / data-protection contact email (may be the same as support; see above) |
 | `[[SUPPORT_PHONE]]` | Optional phone or WhatsApp number. Delete the line if unused. |
 | `[[DPO_DETAILS]]` | Data Protection Officer name or contact, if appointed |
 | `[[NDPC_STATUS]]` | NDPC registration status or number, if any |
-| `[[GOVERNING_STATE]]` | Nigerian state whose courts have jurisdiction (e.g., Lagos State) |
+| `[[GOVERNING_STATE]]` | Jurisdiction whose courts hear disputes. The registered office is in the FCT, so "the Federal Capital Territory, Abuja" is the natural option, but it needs the owner's choice. |
 | `[[MIN_AGE]]` | Minimum user age (recommended: 18) |
 | `[[SUPABASE_REGION]]` | Hosting region of the Supabase project (shown in the Supabase dashboard) |
 | `[[RETENTION_*]]` | Retention periods (see `account-deletion.md`) |

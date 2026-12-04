@@ -7,7 +7,7 @@
 
 ## 1. Who we are
 
-InvoiceNaija ("InvoiceNaija", "we", "us", "our") is provided by **[[COMPANY_LEGAL_NAME]]** (RC [[RC_NUMBER]]), [[REGISTERED_ADDRESS]], Nigeria. We are the data controller for the personal data described in this policy.
+InvoiceNaija ("InvoiceNaija", "we", "us", "our") is provided by **MARVAB TECHNOLOGIES LTD** (CAC Registration No. 8591876), a private company limited by shares incorporated in Nigeria, with its registered office at 658/659, Arab Road, Kubwa, FCT, Nigeria. We are the data controller for the personal data described in this policy.
 
 This policy covers the InvoiceNaija mobile app for Android, the website and web app at https://www.invoicenaijaapp.com, and related services (together, the "Service").
 
@@ -136,4 +136,4 @@ We will post any update here and change the "Last updated" date. If the changes 
 
 ## 12. Contact
 
-[[COMPANY_LEGAL_NAME]] · [[REGISTERED_ADDRESS]] · [[PRIVACY_EMAIL]]
+MARVAB TECHNOLOGIES LTD · 658/659, Arab Road, Kubwa, FCT, Nigeria · [[PRIVACY_EMAIL]]

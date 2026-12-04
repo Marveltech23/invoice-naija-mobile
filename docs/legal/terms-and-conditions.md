@@ -6,7 +6,7 @@
 
 ## 1. Agreement
 
-These Terms form an agreement between you and **[[COMPANY_LEGAL_NAME]]** (RC [[RC_NUMBER]]), [[REGISTERED_ADDRESS]] ("we", "us"). They govern your use of InvoiceNaija: the Android app, the website at https://www.invoicenaijaapp.com, and related services (the "Service"). By creating an account or using the Service, you accept these Terms and our Privacy Policy (https://www.invoicenaijaapp.com/privacy).
+These Terms form an agreement between you and **MARVAB TECHNOLOGIES LTD** (CAC Registration No. 8591876), a private company limited by shares incorporated in Nigeria, with its registered office at 658/659, Arab Road, Kubwa, FCT, Nigeria ("we", "us"). They govern your use of InvoiceNaija: the Android app, the website at https://www.invoicenaijaapp.com, and related services (the "Service"). By creating an account or using the Service, you accept these Terms and our Privacy Policy (https://www.invoicenaijaapp.com/privacy).
 
 If you use the Service for a business, you confirm that you are authorised to accept these Terms on its behalf.
 
@@ -97,4 +97,4 @@ These Terms are governed by the laws of the **Federal Republic of Nigeria**. The
 
 ## 16. Contact
 
-[[COMPANY_LEGAL_NAME]] · [[REGISTERED_ADDRESS]] · [[SUPPORT_EMAIL]]
+MARVAB TECHNOLOGIES LTD · 658/659, Arab Road, Kubwa, FCT, Nigeria · [[SUPPORT_EMAIL]]

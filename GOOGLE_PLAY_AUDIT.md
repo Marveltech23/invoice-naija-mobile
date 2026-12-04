@@ -177,9 +177,9 @@ The Data Safety form must reflect whatever is decided.
 ## 5. Information I need from you (I will not invent it)
 
 **Legal and business**
-1. The exact registered name as on CAC (confirm "MARVAB TECHNOLOGIES LTD") and the **RC number**.
-2. Registered or correspondence **address**.
-3. **Support email**, a **privacy / data-protection contact email**, and an optional phone or WhatsApp number.
+1. ✅ **Received 2026-12-04 from CAC documents:** MARVAB TECHNOLOGIES LTD, CAC No. 8591876, private company limited by shares. Now in the drafts.
+2. ✅ **Received:** registered office at 658/659, Arab Road, Kubwa, FCT, Nigeria. Now in the drafts.
+3. **Support email**, a **privacy / data-protection contact email**, and an optional phone or WhatsApp number. ⚠️ An email appears on the CAC report. It has **not** been used yet: confirm whether to publish it, or provide dedicated addresses.
 4. Whether you have a **Data Protection Officer** or are registered with the **NDPC** under the Nigeria Data Protection Act 2023, and the details if so.
 5. Governing law and venue (for example, Nigeria and a named state), and the minimum user age (for example, 18+).
 6. **Refund and cancellation policy** for subscriptions and units.

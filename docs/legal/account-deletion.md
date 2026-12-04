@@ -12,7 +12,7 @@
 
 ## Part A — Public page: "Delete your InvoiceNaija account"
 
-**InvoiceNaija** (by [[COMPANY_LEGAL_NAME]])
+**InvoiceNaija** (by MARVAB TECHNOLOGIES LTD)
 
 You can delete your InvoiceNaija account and its associated data at any time.
 
