@@ -1,0 +1,46 @@
+InvoiceNaija helps Nigerian businesses create professional invoices, quotations and receipts in minutes, right from your phone.
+
+Built for freelancers, shop owners, contractors and growing teams, InvoiceNaija keeps your customers, documents and expenses organised in one place, so you always know who owes you and how your business is doing.
+
+PROFESSIONAL INVOICES
+• Create clean, branded invoices with your business name, logo and bank details
+• Add line items, quantities and prices; VAT (7.5%) is calculated automatically
+• Track status: unpaid, partly paid, paid or overdue
+• Record part payments and see the balance due at a glance
+• Share invoices as PDF via WhatsApp, email or any app
+
+QUOTATIONS & RECEIPTS
+• Send quotations and convert them to invoices with one tap
+• Issue receipts for payments received
+• Get alerts before quotations expire
+
+CUSTOMERS
+• Keep customer contacts and notes in one place
+• See each customer's invoices and payment history
+
+EXPENSES & INSIGHTS
+• Record business expenses by category
+• View revenue, expenses and net profit summaries on your dashboard
+
+SMART REMINDERS
+• Due and overdue invoice reminders
+• Weekly briefing and monthly summary
+• Notifications are generated on your device, and you can turn them off at any time
+
+TEAM WORKSPACE
+• Invite staff to your business workspace
+• Assign roles and permissions so each person sees only what they need
+• Owners can view and filter records by team member
+
+MULTI-CURRENCY
+• Naira by default, with support for USD, GBP, EUR, CAD, AUD, KES, GHS and XOF
+
+PLANS
+Start with a free allowance of documents. Upgrade to Pro, Business or Pay-As-You-Go units in the app to create more documents and add team members.
+
+PRIVACY & SECURITY
+Your data is encrypted in transit and protected with per-account access controls. You can delete your account at any time from the app.
+
+Privacy Policy: https://www.invoicenaijaapp.com/privacy
+Terms: https://www.invoicenaijaapp.com/terms
+Support: [[SUPPORT_EMAIL]]

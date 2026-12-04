@@ -16,7 +16,7 @@ Alternatives:
 - `InvoiceNaija` (12)
 
 ## Short description
-**Create invoices, quotes & receipts, track expenses and get paid faster.** (72 characters)
+**Create invoices, quotes & receipts, track expenses and get paid faster.** (71 characters; limit 80)
 
 ## Full description
 
@@ -58,7 +58,7 @@ Built for freelancers, shop owners, contractors and growing teams, InvoiceNaija 
 • Naira by default, with support for USD, GBP, EUR, CAD, AUD, KES, GHS and XOF
 
 **PLANS**
-Start with a free allowance of documents. Upgrade to Pro, Business or Pay-As-You-Go units in the app to unlock more documents, remove the watermark and add team members.
+Start with a free allowance of documents. Upgrade to Pro, Business or Pay-As-You-Go units in the app to create more documents and add team members.
 
 **PRIVACY & SECURITY**
 Your data is encrypted in transit and protected with per-account access controls. You can delete your account at any time from the app.
@@ -72,7 +72,7 @@ Support: [[SUPPORT_EMAIL]]
 **Check before publishing:**
 - Every bullet must match the build that is submitted.
 - The "PLANS" paragraph matches the chosen **Option A** (Play Billing in the Play build). Never mention the website, Paystack or the separate APK in the Play listing.
-- Remove the watermark claim if the free plan doesn't watermark documents in the mobile build.
+- The watermark claim was removed (2026-12-04): the mobile PDF generator applies no watermark, although `pricing_screen.dart` advertises "watermark-free PDFs". Make the app and the listing agree before release.
 
 ## Release notes (v1.0.0)
 First release of InvoiceNaija for Android: invoices, quotations, receipts, customers, expenses, dashboard insights, smart reminders and team workspaces.
