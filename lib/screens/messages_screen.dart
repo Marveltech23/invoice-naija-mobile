@@ -8,6 +8,7 @@ import '../models/user_profile.dart';
 import '../services/admin_messages_service.dart';
 import '../services/app_refresh_service.dart';
 import '../services/local_cache_service.dart';
+import 'pricing_screen.dart';
 
 class AdminMessageCategoryVisual {
   final Color fg;
@@ -78,7 +79,9 @@ Future<void> _launchMessageCta(BuildContext context, String rawUrl) async {
   if (trimmed.isEmpty) return;
 
   if (trimmed == '/pricing' || trimmed.startsWith('/pricing?')) {
-    await AppConstants.launchWebPricing();
+    await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => const PricingScreen()),
+    );
     return;
   }
 

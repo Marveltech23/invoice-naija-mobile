@@ -168,11 +168,21 @@ class _QuotationDetailScreenState extends State<QuotationDetailScreen> {
         if (friendly.contains('3 free starter') ||
             friendly.contains('out of invoice units') ||
             friendly.contains('Upgrade to Pro')) {
-          PlanUpgradeDialog.show(
+          final upgraded = await PlanUpgradeDialog.show(
             context,
             title: 'Invoice Limit Reached',
             message: friendly,
           );
+          if (upgraded == true && mounted) {
+            await _loadProfile();
+            if (!mounted) return;
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('Plan activated! Tap Convert again to issue your invoice.'),
+                backgroundColor: AppColors.primary,
+              ),
+            );
+          }
         } else {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(

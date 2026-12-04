@@ -24,6 +24,7 @@ import 'invoice_detail_screen.dart';
 import 'invoices_screen.dart';
 import 'messages_screen.dart';
 import 'pending_reconciliation_screen.dart';
+import 'pricing_screen.dart';
 import 'quotations_screen.dart';
 import 'receipts_screen.dart';
 import 'team_workspace_screen.dart';
@@ -1034,9 +1035,9 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
         ? 'Pay-As-You-Go units finished'
         : (isExpiredSub ? 'Your paid plan has expired' : 'Free Starter plan');
     final String subtitleText = isPaygFinished
-        ? '0 paid units remaining · Top up on web to continue'
+        ? '0 paid units remaining · Top up with Paystack to continue'
         : (isExpiredSub
-            ? 'Renew on web to restore invoicing and team access'
+            ? 'Renew directly in app to restore invoicing and team access'
             : '$remaining of 3 starter invoices remaining');
     final String ctaText = isPaygFinished
         ? 'Top up'
@@ -1050,13 +1051,19 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
       color: bgTint,
       borderRadius: BorderRadius.circular(16),
       child: InkWell(
-        onTap: () => PlanUpgradeDialog.show(
-          context,
-          title: isRenewalAlert ? titleText : 'Upgrade your plan',
-          message: isRenewalAlert
-              ? subtitleText
-              : 'Manage billing, unlimited invoices, and team seats on the web portal.',
-        ),
+        onTap: () async {
+          final upgraded = await PlanUpgradeDialog.show(
+            context,
+            title: isRenewalAlert ? titleText : 'Upgrade your plan',
+            message: isRenewalAlert
+                ? subtitleText
+                : 'Upgrade to Pro Unlimited, Business Workspace, or buy invoice units directly via Paystack.',
+            initialFocus: isPaygFinished ? PricingFocus.units : PricingFocus.general,
+          );
+          if (upgraded == true && mounted) {
+            _loadAllDashboardData(silent: false, forceRefresh: true);
+          }
+        },
         borderRadius: BorderRadius.circular(16),
         child: Container(
           padding: const EdgeInsets.all(16),

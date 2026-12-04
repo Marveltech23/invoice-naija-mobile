@@ -13,6 +13,7 @@ import 'dashboard_screen.dart';
 import 'expenses_screen.dart';
 import 'invoices_screen.dart';
 import 'main_navigation_screen.dart';
+import 'pricing_screen.dart';
 import 'quotations_screen.dart';
 
 class TeamWorkspaceScreen extends StatefulWidget {
@@ -1823,7 +1824,7 @@ $link
           Text(
             canInvite
                 ? 'Using $usedSeats of ${TeamPermissions.maxStaffSeats} available staff seats. Invited members share your company branding and invoicing workspace.'
-                : 'Upgrade to Business Workspace (₦5,000/mo or ₦50,000/yr) on web to invite up to 5 staff members with role-based permissions.',
+                : 'Upgrade to Business Workspace (₦5,000/mo or ₦50,000/yr) with Paystack to invite up to 5 staff members with role-based permissions.',
             style: GoogleFonts.figtree(
               fontSize: 13,
               fontWeight: FontWeight.w500,
@@ -1837,7 +1838,18 @@ $link
               width: double.infinity,
               height: 46,
               child: ElevatedButton.icon(
-                onPressed: () => AppConstants.launchWebPricing(),
+                onPressed: () async {
+                  final upgraded = await Navigator.of(context).push<bool>(
+                    MaterialPageRoute(
+                      builder: (_) => const PricingScreen(
+                        initialFocus: PricingFocus.business,
+                      ),
+                    ),
+                  );
+                  if (upgraded == true && mounted) {
+                    _loadAll();
+                  }
+                },
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.primary,
                   foregroundColor: AppColors.white,
@@ -1846,9 +1858,9 @@ $link
                     borderRadius: BorderRadius.circular(AppTheme.buttonRadius),
                   ),
                 ),
-                icon: const Icon(Icons.open_in_new_rounded, size: 16),
+                icon: const Icon(Icons.credit_card_rounded, size: 16),
                 label: Text(
-                  'Upgrade on Web',
+                  'Upgrade to Business Plan',
                   style: GoogleFonts.figtree(fontSize: 14, fontWeight: FontWeight.w700),
                 ),
               ),

@@ -1,31 +1,35 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
-import '../core/constants.dart';
 import '../core/theme.dart';
+import '../screens/pricing_screen.dart';
 
 class PlanUpgradeDialog extends StatelessWidget {
   final String title;
   final String message;
+  final PricingFocus initialFocus;
 
   const PlanUpgradeDialog({
     super.key,
     this.title = 'Upgrade Your Plan',
     this.message =
-        'You have reached your free starter limit. Upgrade to Pro for unlimited invoices or purchase unit bundles on our web portal.',
+        'You have reached your free starter limit. Upgrade to Pro for unlimited invoices or buy pay-as-you-go unit bundles right inside the app.',
+    this.initialFocus = PricingFocus.general,
   });
 
-  static Future<void> show(
+  static Future<bool?> show(
     BuildContext context, {
     String? title,
     String? message,
+    PricingFocus initialFocus = PricingFocus.general,
   }) {
-    return showDialog(
+    return showDialog<bool>(
       context: context,
       barrierDismissible: true,
       builder: (ctx) => PlanUpgradeDialog(
         title: title ?? 'Upgrade Your Plan',
         message: message ??
-            'You have reached your free starter limit. Upgrade to Pro for unlimited invoices or purchase unit bundles on our web portal.',
+            'You have reached your free starter limit. Upgrade to Pro for unlimited invoices or buy pay-as-you-go unit bundles right inside the app.',
+        initialFocus: initialFocus,
       ),
     );
   }
@@ -110,18 +114,25 @@ class PlanUpgradeDialog extends StatelessWidget {
             ),
             const SizedBox(height: 20),
 
-            // Primary CTA: Upgrade on Web App
+            // Primary CTA: Direct Paystack In-App Checkout
             SizedBox(
               width: double.infinity,
               height: AppTheme.buttonHeight,
               child: ElevatedButton.icon(
                 onPressed: () async {
-                  Navigator.of(context).pop();
-                  await AppConstants.launchWebPricing();
+                  final navigator = Navigator.of(context);
+                  final upgraded = await navigator.push<bool>(
+                    MaterialPageRoute(
+                      builder: (_) => PricingScreen(initialFocus: initialFocus),
+                    ),
+                  );
+                  if (navigator.canPop()) {
+                    navigator.pop(upgraded == true);
+                  }
                 },
-                icon: const Icon(Icons.open_in_new_rounded, size: 18, color: AppColors.white),
+                icon: const Icon(Icons.credit_card_rounded, size: 18, color: AppColors.white),
                 label: Text(
-                  'Upgrade on Web App',
+                  'Choose Plan & Pay Now',
                   style: GoogleFonts.figtree(
                     fontWeight: FontWeight.w700,
                     fontSize: 15,

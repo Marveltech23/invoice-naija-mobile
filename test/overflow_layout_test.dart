@@ -22,6 +22,7 @@ import 'package:invoicenaija_mobile/screens/login_screen.dart';
 import 'package:invoicenaija_mobile/screens/main_navigation_screen.dart';
 import 'package:invoicenaija_mobile/screens/messages_screen.dart';
 import 'package:invoicenaija_mobile/screens/pending_reconciliation_screen.dart';
+import 'package:invoicenaija_mobile/screens/pricing_screen.dart';
 import 'package:invoicenaija_mobile/screens/profile_screen.dart';
 import 'package:invoicenaija_mobile/screens/quotation_detail_screen.dart';
 import 'package:invoicenaija_mobile/screens/quotations_screen.dart';
@@ -391,6 +392,7 @@ void main() {
       'CustomerDetailScreen': () => CustomerDetailScreen(customer: stressCustomer),
       'ExpensesScreen': () => const ExpensesScreen(),
       'ProfileScreen': () => const ProfileScreen(),
+      'PricingScreen': () => PricingScreen(initialProfile: stressProfile),
       'TeamWorkspaceScreen': () => const TeamWorkspaceScreen(),
       'MessagesScreen': () => MessagesScreen(profile: stressProfile),
       'AdminAlertBannerOverlay': () => Scaffold(

@@ -13,6 +13,7 @@ import 'dashboard_screen.dart';
 import 'invoice_detail_screen.dart';
 import 'invoices_screen.dart';
 import 'messages_screen.dart';
+import 'pricing_screen.dart';
 import 'quotation_detail_screen.dart';
 import 'quotations_screen.dart';
 import 'expenses_screen.dart';
@@ -196,11 +197,18 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
       return;
     }
 
-    // 4. Subscription renewal countdown -> Settings & Profile tab
+    // 4. Subscription renewal countdown -> Settings & Profile tab + In-App Pricing for owners/solo
     if (InvoiceNotificationService.isSubscriptionPayload(payload)) {
       InvoiceNotificationService.tappedPayload.value = null;
       if (!mounted) return;
       _selectTab(4);
+      if (profile == null || !profile.isInvitedTeamMember) {
+        Navigator.of(context).push<bool>(
+          MaterialPageRoute(
+            builder: (_) => PricingScreen(initialProfile: profile),
+          ),
+        );
+      }
       return;
     }
 

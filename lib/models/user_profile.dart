@@ -140,10 +140,10 @@ class UserProfile {
     if (isPayAsYouGo) {
       return paymentUnits > 0
           ? '$paymentUnits paid invoice units available'
-          : 'Your paid invoice units have finished. Top up anytime on web.';
+          : 'Your paid invoice units have finished. Top up anytime with Paystack.';
     }
     if (isPlanFinished) {
-      return 'Your previous subscription has expired. Renew on web to restore full access.';
+      return 'Your previous subscription has expired. Renew now to restore full access.';
     }
     return 'Free tier · 3 lifetime starter invoices';
   }

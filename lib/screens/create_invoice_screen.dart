@@ -450,11 +450,21 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
           if (errStr.contains('3 free starter') ||
               errStr.contains('out of invoice units') ||
               errStr.contains('Upgrade to Pro')) {
-            PlanUpgradeDialog.show(
+            final upgraded = await PlanUpgradeDialog.show(
               context,
               title: 'Invoice Limit Reached',
               message: errStr,
             );
+            if (upgraded == true && mounted) {
+              await _loadProfileAndDefaults();
+              if (!mounted) return;
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('Plan activated! Tap save to create your invoice now.'),
+                  backgroundColor: AppColors.primary,
+                ),
+              );
+            }
           } else {
             showDialog(
               context: context,

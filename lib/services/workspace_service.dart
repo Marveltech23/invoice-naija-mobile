@@ -1063,7 +1063,7 @@ class WorkspaceService {
     final subInfo = await getWorkspaceSubscriptionInfo(businessProfileId);
     if (!subInfo.canInviteStaff) {
       throw const WorkspaceValidationException(
-        'An active Business Workspace subscription (₦5,000/mo or ₦50,000/yr) is required to invite team members. Upgrade on web to unlock up to 5 staff seats.',
+        'An active Business Workspace subscription (₦5,000/mo or ₦50,000/yr) is required to invite team members. Upgrade to unlock up to 5 staff seats.',
       );
     }
 

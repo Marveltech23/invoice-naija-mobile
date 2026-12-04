@@ -15,6 +15,7 @@ import '../widgets/cached_business_logo.dart';
 import '../widgets/network_error_dialog.dart';
 import 'login_screen.dart';
 import 'pending_reconciliation_screen.dart';
+import 'pricing_screen.dart';
 import 'team_workspace_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
@@ -441,13 +442,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
       detailText = 'Pay-as-you-go units never expire and include watermark-free documents.';
     } else if (isPayg && units <= 0) {
       headlineText = '0 Paid Units Remaining';
-      detailText = 'Your pay-as-you-go units have finished. Top up on web to continue creating invoices.';
+      detailText = 'Your pay-as-you-go units have finished. Top up now with Paystack to continue creating invoices.';
     } else if (isPlanFinished) {
       headlineText = 'Subscription Expired';
-      detailText = 'Your previous paid plan has ended. Renew on web to restore unlimited access.';
+      detailText = 'Your previous paid plan has ended. Renew now with Paystack to restore unlimited access.';
     } else {
       headlineText = '${units.clamp(0, 3)} of 3 Starter Invoices Left';
-      detailText = 'Free Starter includes 3 lifetime invoices. Upgrade anytime on web.';
+      detailText = 'Free Starter includes 3 lifetime invoices. Upgrade anytime with Paystack.';
     }
 
     return Container(
@@ -529,14 +530,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
               width: double.infinity,
               height: 46,
               child: OutlinedButton.icon(
-                onPressed: () => AppConstants.launchWebPricing(),
-                icon: const Icon(Icons.open_in_new_rounded, size: 16, color: AppColors.white),
+                onPressed: () async {
+                  final upgraded = await Navigator.of(context).push<bool>(
+                    MaterialPageRoute(
+                      builder: (_) => PricingScreen(initialProfile: _profile),
+                    ),
+                  );
+                  if (upgraded == true && mounted) {
+                    _loadProfile(silent: false, forceRefresh: true);
+                  }
+                },
+                icon: const Icon(Icons.credit_card_rounded, size: 16, color: AppColors.white),
                 label: Text(
                   isUnlimited
-                      ? 'Manage Subscription on Web'
+                      ? 'Manage Plan & Billing'
                       : (isPayg && units > 0
                           ? 'Buy More Units or Upgrade'
-                          : (isPlanFinished ? 'Renew Plan on Web' : 'Upgrade Plan or Buy Units')),
+                          : (isPlanFinished ? 'Renew Plan Now' : 'Upgrade Plan or Buy Units')),
                   style: GoogleFonts.figtree(
                     fontWeight: FontWeight.w700,
                     fontSize: 14,
