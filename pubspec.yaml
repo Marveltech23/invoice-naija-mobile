@@ -1,5 +1,5 @@
 name: invoicenaija_mobile
-description: "A new Flutter project."
+description: "InvoiceNaija: invoices, quotations, receipts, customers and expenses for Nigerian businesses."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -67,6 +67,9 @@ dev_dependencies:
 
 # The following section is specific to Flutter packages.
 flutter:
+  # Android build flavours (android/app/build.gradle.kts): `play` (Google Play)
+  # and `direct` (APK outside Google Play). Used when --flavor is not given.
+  default-flavor: play
 
   # The following line ensures that the Material Icons font is
   # included with your application, so that you can use the icons in

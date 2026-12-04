@@ -17,7 +17,6 @@ import '../services/pdf_generator_service.dart';
 import '../widgets/cached_business_logo.dart';
 import '../widgets/plan_upgrade_dialog.dart';
 import '../widgets/network_error_dialog.dart';
-import 'package:open_filex/open_filex.dart';
 
 class QuotationDetailScreen extends StatefulWidget {
   final Quotation quotation;
@@ -353,7 +352,7 @@ Thank you for your business!
               action: SnackBarAction(
                 label: 'OPEN',
                 textColor: AppColors.white,
-                onPressed: () => OpenFilex.open(path),
+                onPressed: () => PdfGeneratorService.openSavedFile(path),
               ),
             ),
           );
@@ -392,7 +391,7 @@ Thank you for your business!
               action: SnackBarAction(
                 label: 'OPEN',
                 textColor: AppColors.white,
-                onPressed: () => OpenFilex.open(path),
+                onPressed: () => PdfGeneratorService.openSavedFile(path),
               ),
             ),
           );

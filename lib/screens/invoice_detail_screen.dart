@@ -18,7 +18,6 @@ import 'customer_detail_screen.dart';
 import 'receipt_detail_screen.dart';
 import '../widgets/cached_business_logo.dart';
 import '../widgets/network_error_dialog.dart';
-import 'package:open_filex/open_filex.dart';
 
 class InvoiceDetailScreen extends StatefulWidget {
   final Invoice invoice;
@@ -160,7 +159,7 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
               action: SnackBarAction(
                 label: 'OPEN',
                 textColor: AppColors.white,
-                onPressed: () => OpenFilex.open(path),
+                onPressed: () => PdfGeneratorService.openSavedFile(path),
               ),
             ),
           );
@@ -199,7 +198,7 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
               action: SnackBarAction(
                 label: 'OPEN',
                 textColor: AppColors.white,
-                onPressed: () => OpenFilex.open(path),
+                onPressed: () => PdfGeneratorService.openSavedFile(path),
               ),
             ),
           );

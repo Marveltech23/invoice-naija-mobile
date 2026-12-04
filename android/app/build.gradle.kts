@@ -1,7 +1,19 @@
+import java.io.FileInputStream
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+}
+
+// Release signing: credentials live only in android/key.properties (git-ignored),
+// never in this file. See android/key.properties.example for the expected keys.
+val keystorePropertiesFile = rootProject.file("key.properties")
+val keystoreProperties = Properties()
+val hasReleaseKeystore = keystorePropertiesFile.exists()
+if (hasReleaseKeystore) {
+    FileInputStream(keystorePropertiesFile).use { keystoreProperties.load(it) }
 }
 
 android {
@@ -16,26 +28,48 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
+        // Production application ID. Do not change: it identifies the app on Google Play.
         applicationId = "com.invoicenaija.invoicenaija_mobile"
-        // You can update the following values to match your application needs.
-        // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = maxOf(flutter.minSdkVersion, 24)
-        targetSdk = flutter.targetSdkVersion
+        // Google Play requires API 36 for new apps and updates from 31 Aug 2026.
+        // Pinned so a Flutter upgrade cannot change it silently.
+        targetSdk = 36
         multiDexEnabled = true
-        // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
-        // is added automatically by Flutter. (https://developer.android.com/studio/build/configure-apk-splits#configure-APK-versions)
-        // You can force using the value of versionCode by specifying the `-P force-version-code-ignoring-abi=true`
-        // flag during build.
+        // Taken from `version:` in pubspec.yaml (build-name+build-number).
         versionCode = flutter.versionCode
         versionName = flutter.versionName
     }
 
+    flavorDimensions += "distribution"
+    productFlavors {
+        // Google Play build. Keeps the production application ID.
+        create("play") {
+            dimension = "distribution"
+        }
+        // APK distributed outside Google Play (Paystack checkout).
+        // Separate application ID so it never conflicts with the Play-signed install.
+        create("direct") {
+            dimension = "distribution"
+            applicationIdSuffix = ".direct"
+        }
+    }
+
+    signingConfigs {
+        if (hasReleaseKeystore) {
+            create("release") {
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
+                storeFile = keystoreProperties.getProperty("storeFile")?.let { file(it) }
+                storePassword = keystoreProperties.getProperty("storePassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            // Never sign release builds with the debug key. Without key.properties
+            // the release output is unsigned and cannot be uploaded or installed.
+            signingConfig = if (hasReleaseKeystore) signingConfigs.getByName("release") else null
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
@@ -44,6 +78,13 @@ android {
             )
         }
     }
+}
+
+if (!hasReleaseKeystore) {
+    logger.warn(
+        "InvoiceNaija: android/key.properties not found. Release builds will be UNSIGNED. " +
+            "See android/key.properties.example."
+    )
 }
 
 dependencies {

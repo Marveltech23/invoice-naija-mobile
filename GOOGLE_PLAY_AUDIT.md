@@ -259,6 +259,45 @@ The Data Safety form must reflect whatever is decided.
 
 ---
 
+## 5c. Phase 3 results: Android release preparation (2026-12-04)
+
+Approved plan: owner chose keytool for the upload key, a private copy for the OPEN button, and the rest as proposed. Nothing was pushed or deployed. Supabase, migrations and payment code were not touched.
+
+### Changes
+
+| Area | Change | Files |
+|---|---|---|
+| Signing | Release builds read `android/key.properties` (git-ignored). **Debug-key fallback removed**: with no key file, release builds are unsigned and Gradle prints a warning. A template with no secrets is provided. | `android/app/build.gradle.kts`, `android/key.properties.example` |
+| Flavours | `play` keeps `com.invoicenaija.invoicenaija_mobile`. `direct` is `com.invoicenaija.invoicenaija_mobile.direct`. `default-flavor: play` keeps plain `flutter run` / `flutter build` working. | `build.gradle.kts`, `pubspec.yaml` |
+| Target API | `targetSdk = 36` pinned explicitly (it was `flutter.targetSdkVersion`) | `build.gradle.kts` |
+| Permissions | `READ_MEDIA_IMAGES`, `READ_MEDIA_VIDEO`, `READ_MEDIA_AUDIO` and `READ_EXTERNAL_STORAGE` removed with `tools:node="remove"` | `AndroidManifest.xml` |
+| OPEN button | The "OPEN" action after saving a PDF or PNG now opens a private cache copy through `PdfGeneratorService.openSavedFile`, so no storage permission is needed. Saving to Download is unchanged. | `pdf_generator_service.dart`, `invoice_detail_screen.dart`, `quotation_detail_screen.dart`, `receipt_detail_screen.dart` |
+| Backup | `allowBackup="false"`. `dataExtractionRules` exclude all data from cloud backup **and** device-to-device transfer (Android 12+); `fullBackupContent` excludes all data (Android 11 and below). | `AndroidManifest.xml`, `res/xml/data_extraction_rules.xml`, `res/xml/backup_rules.xml` |
+| Package visibility | `<queries>` added for `VIEW https` and `VIEW tel`, used by `url_launcher` | `AndroidManifest.xml` |
+| Metadata | Real `pubspec.yaml` description. Template TODO comments removed. App ID, name "InvoiceNaija" and version `1.0.0+1` unchanged. | `pubspec.yaml`, `build.gradle.kts` |
+
+### Verification (actually run)
+
+| Check | Result |
+|---|---|
+| `flutter analyze` | ✅ No issues |
+| `flutter test` | ✅ 101 / 101 passed |
+| `flutter build appbundle --release --flavor play` | ✅ `app-play-release.aab` (64.3 MB) |
+| `flutter build apk --release --flavor direct` | ✅ `app-direct-release.apk` (67.9 MB) |
+| `flutter build apk --debug` with no flavour given | ✅ Built `assemblePlayDebug` (default flavour works) |
+| Merged release manifest, both flavours | ✅ Only `INTERNET`, `POST_NOTIFICATIONS`, `RECEIVE_BOOT_COMPLETED`, `VIBRATE` and the system `DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`. `allowBackup=false`, extraction and backup rules present, `targetSdk 36`, `minSdk 24`, `versionCode 1`. App IDs correct per flavour. |
+| Release signing | ⚠️ **Unsigned, as expected.** No upload key exists yet. `apksigner verify` reports "DOES NOT VERIFY / Missing META-INF/MANIFEST.MF" for the APK, and `jarsigner` reports "no manifest" for the AAB. Neither is debug-signed any more. |
+
+### Not verified, or still open
+- **Upload key:** to be created by the owner with `keytool`, then `android/key.properties` filled in locally. After that, re-run both release builds and check the certificate fingerprint with `keytool -printcert -jarfile` (shows the fingerprint only, no secrets).
+- **OPEN button on a real device:** not tested on a device or emulator. The logic follows the `open_filex` 5.0.0 source: files in app-private storage need no permission, and the app can read files it created itself in Download on Android 11+. Test on Android 11, 12 and 13+ before release.
+- **The `play` build still contains the Paystack checkout.** Removing it from the `play` flavour is Phase 5. **Do not upload the `play` build before Phase 5.**
+- **Debug builds use the production Supabase project**, because no development project exists. The payment callback also accepts `*.vercel.app` hosts. Review both in Phase 5.
+- **Deferred to the store-assets phase:** adaptive launcher icon (foreground, background, monochrome) and a branded splash screen.
+- **Backup trade-off accepted:** after moving to a new phone, users must sign in again and turn notifications back on if they had changed that setting. Business data comes back from the server.
+
+---
+
 ## 5a. Phase 2 progress (2026-12-04): drafts written, no code changed
 
 | File | Status |

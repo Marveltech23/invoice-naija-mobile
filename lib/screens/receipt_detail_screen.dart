@@ -9,7 +9,6 @@ import '../services/pdf_generator_service.dart';
 import '../services/supabase_service.dart';
 import '../widgets/cached_business_logo.dart';
 import '../widgets/network_error_dialog.dart';
-import 'package:open_filex/open_filex.dart';
 
 class ReceiptDetailScreen extends StatefulWidget {
   final Receipt receipt;
@@ -99,7 +98,7 @@ class _ReceiptDetailScreenState extends State<ReceiptDetailScreen> {
               action: SnackBarAction(
                 label: 'OPEN',
                 textColor: AppColors.white,
-                onPressed: () => OpenFilex.open(path),
+                onPressed: () => PdfGeneratorService.openSavedFile(path),
               ),
             ),
           );
@@ -147,7 +146,7 @@ class _ReceiptDetailScreenState extends State<ReceiptDetailScreen> {
               action: SnackBarAction(
                 label: 'OPEN',
                 textColor: AppColors.white,
-                onPressed: () => OpenFilex.open(path),
+                onPressed: () => PdfGeneratorService.openSavedFile(path),
               ),
             ),
           );

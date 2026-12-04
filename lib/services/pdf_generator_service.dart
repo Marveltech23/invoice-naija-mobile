@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/services.dart';
+import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -995,4 +996,27 @@ Thank you for your business!
     required Uint8List bytes,
     required String filename,
   }) => saveFileToPhone(bytes: bytes, filename: filename);
+
+  /// Opens a file previously saved with [saveFileToPhone].
+  ///
+  /// Files in the public Download folder would require READ_EXTERNAL_STORAGE
+  /// (Android 11-12) or READ_MEDIA_IMAGES (Android 13+, PNG) to open, so a
+  /// private copy in the app cache is opened instead. Opening an app-private
+  /// file needs no storage permission.
+  static Future<OpenResult> openSavedFile(String savedPath) async {
+    final source = File(savedPath);
+    try {
+      final cacheDir = await getTemporaryDirectory();
+      if (!source.absolute.path.startsWith(cacheDir.absolute.path)) {
+        final openDir = Directory('${cacheDir.path}/opened_files');
+        await openDir.create(recursive: true);
+        final name = savedPath.split(Platform.pathSeparator).last;
+        final copy = await source.copy('${openDir.path}/$name');
+        return await OpenFilex.open(copy.path);
+      }
+    } catch (_) {
+      // Fall through and try the original path.
+    }
+    return await OpenFilex.open(savedPath);
+  }
 }

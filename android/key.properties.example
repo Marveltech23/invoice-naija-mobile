@@ -1,0 +1,8 @@
+# Template for android/key.properties (the real file is git-ignored; never commit it).
+# Copy to android/key.properties and fill in locally. Keep the keystore and these
+# passwords backed up outside the repository (e.g. a password manager).
+storePassword=CHANGE_ME
+keyPassword=CHANGE_ME
+keyAlias=upload
+# Absolute path, or relative to android/app/
+storeFile=/absolute/path/to/invoicenaija-upload.jks
