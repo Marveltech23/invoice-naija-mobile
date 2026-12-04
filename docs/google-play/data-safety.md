@@ -54,11 +54,11 @@ For each type above, also answer:
 
 | If… | Then update |
 |---|---|
-| **Play Billing** is added (Option A) | Purchase history is unchanged. Google Play Billing itself is covered by Google; still declare the purchase records your backend stores. |
+| **Play Billing** is added (Option A, **chosen 2026-12-04**) | Purchase history is unchanged. Google Play Billing itself is covered by Google; still declare the purchase records your backend stores. |
 | A **logo upload** is added to mobile | Photos and videos → Photos: Collected, Optional, App functionality. |
 | Error logs **stop sending email** (recommended: keep `user_id` only) | Email purposes: remove the link to diagnostics. |
 | An **analytics or crash SDK** is added (Firebase, Sentry, etc.) | Re-do Section 2. Device IDs are likely affected. |
-| The in-app **Paystack WebView** stays (Option C APK only) | Not relevant to the Play form if it is removed from the Play build. |
+| The in-app **Paystack WebView** stays in the separate APK (Option C, **chosen**) | Not relevant to the Play form, provided it is fully excluded from the Play build. |
 
 ## Security practices (optional badges)
 

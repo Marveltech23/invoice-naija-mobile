@@ -27,7 +27,7 @@ See `app-access.md`.
 Expected rating: **Everyone / PEGI 3 / equivalent**. A "Digital purchases" interactive element may be listed.
 
 ## Target audience and content
-- **Target age groups:** **18 and over** only. ⚠️ Confirm `[[MIN_AGE]]`.
+- **Target age groups:** **18 and over** only (owner decision, 2026-12-04).
 - **Appeals to children?** No.
 - Because no under-13 age group is selected, the Families policy and Teacher Approved requirements do not apply.
 

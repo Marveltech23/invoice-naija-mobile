@@ -176,6 +176,8 @@ The Data Safety form must reflect whatever is decided.
 
 ## 5. Information I need from you (I will not invent it)
 
+> **Update 2026-12-04:** most items below are answered. See **§5b** for the decisions and what is still open.
+
 **Legal and business**
 1. ✅ **Received 2026-12-04 from CAC documents:** MARVAB TECHNOLOGIES LTD, CAC No. 8591876, private company limited by shares. Now in the drafts.
 2. ✅ **Received:** registered office at 658/659, Arab Road, Kubwa, FCT, Nigeria. Now in the drafts.
@@ -203,6 +205,57 @@ The Data Safety form must reflect whatever is decided.
 11. Is the developer account **personal or organisation**? Is it already created?
 12. Do you already have an **upload keystore** for this package ID? If not, may I generate one locally? You would store and back it up yourself.
 13. A **dedicated reviewer demo account** (email and password) with sample data. You create it; I will write the instructions.
+
+---
+
+## 5b. Owner decisions (2026-12-04)
+
+| # | Topic | Decision |
+|---|---|---|
+| D1 | Billing | **A + C.** Google Play Billing in the Play build for Pro, Business and unit packs. A separate Paystack-enabled APK distributed outside Play. |
+| D2 | Web purchases | **Honoured in the app.** One account, one entitlement. The Play app never points users to the website to pay. |
+| D3 | Play developer account | **Personal, already exists** |
+| D4 | Upload keystore | **Generate a new one** in Phase 3. The owner sets the passwords and keeps a backup; enrol in Play App Signing. |
+| D5 | Public emails | **New addresses on `invoicenaijaapp.com`** (support, privacy). Exact addresses still to come. The CAC email is not used. |
+| D6 | Deletion | **Full deletion.** Only payment records kept, for **6 years**. Deletion within **30 days**; error logs **90 days**; backups **30 days**. |
+| D7 | Workspace owner with staff | **Deletion blocked** until the staff are removed |
+| D8 | Age and courts | **18+**; Nigerian law; **FCT Abuja** courts |
+| D9 | Refunds | **None, except where the law requires**; cancel anytime; Google Play refund rules also apply |
+| D10 | NDPC / DPO | **Neither yet.** Owner to get advice on whether registration applies. |
+| D11 | Publishing entity | **Launch on the personal account, then transfer the app to an organisation account for MARVAB later** (option iii) |
+
+### Consequences that need attention (raised, not decided)
+
+1. **Personal account vs. company in the legal documents (D3).**
+   - The Privacy Policy and Terms name **MARVAB TECHNOLOGIES LTD**, but a personal account publishes under an individual's verified identity. Google requires the privacy policy to identify the same entity the store listing shows as developer, so a mismatch can cause a policy rejection.
+   - With a personal account, Play Billing income is paid to the individual's payments profile, not to the company. That is an accounting and tax question for you.
+   - **Options:**
+     - (i) Create an **organisation account** for MARVAB (needs a D-U-N-S number) and publish there. This also removes the 12-tester rule.
+     - (ii) Publish from the personal account and change the legal documents to name the individual as the developer, with MARVAB as the operator. This needs legal advice.
+     - (iii) Launch on the personal account, then transfer the app to an organisation account later. Google supports app transfers.
+   - **Decided (D11): option (iii).** What that means for launch:
+     - The legal drafts now state that the Play app is published under the developer name `[[PLAY_DEVELOPER_NAME]]` on behalf of MARVAB TECHNOLOGIES LTD. Fill this in with the **exact developer name shown in Play Console**, so the Privacy Policy, deletion page and store listing all name the same entity. A lawyer should confirm the wording and whether MARVAB or the individual is the data controller during this period.
+     - Until the transfer, Play Billing revenue goes to the personal payments profile. Agree the accounting and tax treatment with your accountant.
+     - The 14-day, 12-tester closed test still applies (consequence 2).
+   - **At transfer time:**
+     - create and verify a MARVAB organisation account (needs a D-U-N-S number), then transfer the app through Google's app-transfer process;
+     - remove the "on behalf of" wording from the legal documents and update the store listing contact details;
+     - check that subscriptions, Play App Signing and the merchant profile carry over as Google's transfer documentation describes.
+2. **Closed-testing rule (D3).** A personal account created after 13 Nov 2023 needs a **closed test with at least 12 testers opted in for 14 consecutive days** before production access. Plan for 15–20 testers to allow for dropouts.
+3. **Two Android builds (D1).**
+   - Play App Signing re-signs the Play build with Google's key, so a sideloaded APK signed with the upload key cannot update a Play install, and the reverse also fails.
+   - **Recommendation for Phase 3:** a build flavour with a different `applicationId` for the APK (e.g. `com.invoicenaija.invoicenaija_mobile.direct`). Paystack code and the WebView are compiled **only** into that flavour.
+   - The Play listing and app must not link to or promote the APK.
+4. **Merchant availability.** Selling through Play Billing needs a Play payments (merchant) profile, and payout to a Nigerian account must be supported. Check this in Play Console under **Monetisation setup** before Phase 5.
+5. **Staff-member deletion (D6).** Still to confirm: records a staff member created stay in the owner's workspace, with their name removed.
+
+### Still needed from you
+- The exact support and privacy email addresses, once created.
+- The Supabase project region.
+- Whether to publish a support phone or WhatsApp number.
+- The exact **developer name** shown on your personal Play Console account (for `[[PLAY_DEVELOPER_NAME]]`).
+- Confirmation of consequence 5 (staff-member deletion).
+- Reviewer demo account details, at Phase 7.
 
 ---
 

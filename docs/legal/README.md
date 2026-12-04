@@ -37,19 +37,28 @@ Until then, `[[SUPPORT_EMAIL]]` and `[[PRIVACY_EMAIL]]` stay as placeholders.
 
 | Placeholder | What to provide |
 |---|---|
-| `[[SUPPORT_EMAIL]]` | General support email (see above) |
-| `[[PRIVACY_EMAIL]]` | Privacy / data-protection contact email (may be the same as support; see above) |
-| `[[SUPPORT_PHONE]]` | Optional phone or WhatsApp number. Delete the line if unused. |
-| `[[DPO_DETAILS]]` | Data Protection Officer name or contact, if appointed |
-| `[[NDPC_STATUS]]` | NDPC registration status or number, if any |
-| `[[GOVERNING_STATE]]` | Jurisdiction whose courts hear disputes. The registered office is in the FCT, so "the Federal Capital Territory, Abuja" is the natural option, but it needs the owner's choice. |
-| `[[MIN_AGE]]` | Minimum user age (recommended: 18) |
-| `[[SUPABASE_REGION]]` | Hosting region of the Supabase project (shown in the Supabase dashboard) |
-| `[[RETENTION_*]]` | Retention periods (see `account-deletion.md`) |
-| `[[REFUND_POLICY]]` | Your refund and cancellation rules for subscriptions and unit packs |
-| `[[EFFECTIVE_DATE]]` | Date the documents take effect |
+| `[[SUPPORT_EMAIL]]` | Dedicated support address on `invoicenaijaapp.com`. The owner will create it and supply the exact address. |
+| `[[PRIVACY_EMAIL]]` | Dedicated privacy address on `invoicenaijaapp.com`. The owner will create it and supply the exact address. |
+| `[[SUPPORT_PHONE]]` | Optional phone or WhatsApp number. Not decided; delete it from the Privacy Policy contact line if unused. |
+| `[[SUPABASE_REGION]]` | Hosting region of the Supabase project (shown in the Supabase dashboard under Project Settings). |
+| `[[EFFECTIVE_DATE]]` | Set on the day the documents are published. |
+| `[[PLAY_DEVELOPER_NAME]]` | The exact developer name shown on the personal Play Console account. The app launches there and moves to a MARVAB organisation account later (audit D11). Remove the "published on behalf of" wording after the transfer. |
 
-## Sections that depend on decisions still open
+## Decisions applied (owner, 2026-12-04)
 
-- **Billing (audit §3.1, Option A/B/C):** clauses marked `<!-- IF PLAY BILLING -->` / `<!-- IF PAYSTACK -->`. Keep the ones that match your decision.
-- **Deletion retention (audit §5 item 8):** `account-deletion.md` offers options A and B. Choose one.
+| Decision | Applied as |
+|---|---|
+| Billing | **Option A + C**: Google Play Billing in the Play build, plus a separate Paystack APK distributed outside Play. Plans bought on the website are honoured in the app. |
+| Minimum age | **18** |
+| Courts | Laws of Nigeria; courts of **the Federal Capital Territory, Abuja** |
+| Refunds | **No refunds except where the law requires**; cancel anytime; Google Play's refund rules also apply to Play purchases |
+| Account deletion | **Full deletion.** Only payment records kept, for **6 years**. Deletion within **30 days**; error logs kept **90 days**; backups overwritten within **30 days**. |
+| Workspace owners | **Deletion blocked** while active staff remain |
+| Publishing entity | **Launch on the personal Play account, transfer to a MARVAB organisation account later.** The legal documents say the app is published by `[[PLAY_DEVELOPER_NAME]]` on behalf of MARVAB. |
+| NDPC / DPO | **Neither yet.** The Privacy Policy names the privacy email as the contact, with no DPO line. Get advice on whether NDPC registration or a DPO is required for MARVAB's processing volume. |
+
+## Still open
+
+- Email addresses (above).
+- Staff-member deletion: confirm that records a staff member created stay in the owner's workspace with their name removed (see `account-deletion.md`, Part B).
+- Legal review of all three documents before publishing.

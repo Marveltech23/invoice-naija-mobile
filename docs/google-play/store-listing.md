@@ -71,7 +71,7 @@ Support: [[SUPPORT_EMAIL]]
 
 **Check before publishing:**
 - Every bullet must match the build that is submitted.
-- The "PLANS" paragraph assumes **Option A** (Play Billing). Under Option B, replace it with: "Some features require a paid plan." Do not mention the website.
+- The "PLANS" paragraph matches the chosen **Option A** (Play Billing in the Play build). Never mention the website, Paystack or the separate APK in the Play listing.
 - Remove the watermark claim if the free plan doesn't watermark documents in the mobile build.
 
 ## Release notes (v1.0.0)

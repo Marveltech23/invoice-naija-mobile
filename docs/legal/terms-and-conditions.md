@@ -2,17 +2,19 @@
 
 **Effective date:** [[EFFECTIVE_DATE]]
 
-> DRAFT — not legal advice. Replace every `[[PLACEHOLDER]]` and choose the billing clauses before publishing.
+> DRAFT — not legal advice. Replace every `[[PLACEHOLDER]]` before publishing.
 
 ## 1. Agreement
 
 These Terms form an agreement between you and **MARVAB TECHNOLOGIES LTD** (CAC Registration No. 8591876), a private company limited by shares incorporated in Nigeria, with its registered office at 658/659, Arab Road, Kubwa, FCT, Nigeria ("we", "us"). They govern your use of InvoiceNaija: the Android app, the website at https://www.invoicenaijaapp.com, and related services (the "Service"). By creating an account or using the Service, you accept these Terms and our Privacy Policy (https://www.invoicenaijaapp.com/privacy).
 
+The InvoiceNaija Android app on Google Play is published under the developer name **[[PLAY_DEVELOPER_NAME]]** on behalf of MARVAB TECHNOLOGIES LTD. <!-- Legal review: confirm this wording until the app moves to a MARVAB organisation account. -->
+
 If you use the Service for a business, you confirm that you are authorised to accept these Terms on its behalf.
 
 ## 2. Eligibility
 
-You must be at least **[[MIN_AGE]]** years old and able to enter a binding contract.
+You must be at least **18** years old and able to enter a binding contract.
 
 ## 3. Your account
 
@@ -35,16 +37,12 @@ A workspace owner can invite team members and assign them roles and permissions.
 ## 6. Plans, payments and units
 
 - **Free plan.** New accounts receive a limited free allowance, as shown in the app.
-- **Paid plans.** Pro and Business plans are subscriptions. Pay-As-You-Go invoice units are one-time purchases that are used up when you create documents. Units have no cash value, cannot be transferred and can only be used within InvoiceNaija.
+- **Paid plans.** Pro and Business plans give access for a monthly or yearly period. Pay-As-You-Go invoice units are one-time purchases that are used up when you create documents. Units have no cash value, cannot be transferred and can only be used within InvoiceNaija.
+- **One account.** A plan or units bought through any of the channels below apply to your InvoiceNaija account wherever you sign in.
 - **Prices** are shown in the app or on the website before you buy. Prices may change; a change applies from your next billing period.
-
-<!-- IF PLAY BILLING -->
-- **Purchases in the Android app** are made through **Google Play** and are governed by the Google Play Terms of Service. Subscriptions renew automatically until cancelled. You can cancel at any time in the **Google Play Store → Payments & subscriptions**. Cancelling stops future renewals; you keep access until the end of the period you have paid for. Refunds for Google Play purchases follow Google Play's refund policies, together with [[REFUND_POLICY]].
-<!-- END IF -->
-
-<!-- IF PAYSTACK -->
-- **Purchases on our website** are processed by **Paystack**. [[REFUND_POLICY]]
-<!-- END IF -->
+- **Purchases in the Android app from Google Play** are made through **Google Play** and are also governed by the Google Play Terms of Service. These subscriptions renew automatically until cancelled. You can cancel at any time in the **Google Play Store → Payments & subscriptions**. Cancelling stops future renewals; you keep access until the end of the period you have paid for. Deleting your InvoiceNaija account does not cancel a Google Play subscription.
+- **Purchases on our website**, or in a version of the app obtained outside Google Play, are processed by **Paystack**. These plans are paid for one period at a time and do not renew automatically.
+- **Refunds.** All payments are non-refundable, except where the law requires a refund. This includes partly used subscription periods and invoice units, used or unused. For Google Play purchases, Google Play's own refund policies also apply, and refunds Google grants under them will be honoured.
 
 - **Expiry.** When a paid plan ends and is not renewed, your account returns to the free plan's limits. Your existing records stay available as described in the app.
 
@@ -93,7 +91,7 @@ We may update these Terms. We will notify you of significant changes in the app 
 
 ## 15. Governing law and disputes
 
-These Terms are governed by the laws of the **Federal Republic of Nigeria**. The courts of **[[GOVERNING_STATE]]** have jurisdiction, unless the law gives you the right to bring a claim elsewhere. Before going to court, contact us so we can try to resolve the matter informally.
+These Terms are governed by the laws of the **Federal Republic of Nigeria**. The courts of **the Federal Capital Territory, Abuja** have jurisdiction, unless the law gives you the right to bring a claim elsewhere. Before going to court, contact us so we can try to resolve the matter informally.
 
 ## 16. Contact
 

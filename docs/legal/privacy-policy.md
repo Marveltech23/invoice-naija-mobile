@@ -9,10 +9,12 @@
 
 InvoiceNaija ("InvoiceNaija", "we", "us", "our") is provided by **MARVAB TECHNOLOGIES LTD** (CAC Registration No. 8591876), a private company limited by shares incorporated in Nigeria, with its registered office at 658/659, Arab Road, Kubwa, FCT, Nigeria. We are the data controller for the personal data described in this policy.
 
+The InvoiceNaija Android app on Google Play is published under the developer name **[[PLAY_DEVELOPER_NAME]]** on behalf of MARVAB TECHNOLOGIES LTD. <!-- Legal review: confirm this wording and the data-controller position until the app moves to a MARVAB organisation account. -->
+
 This policy covers the InvoiceNaija mobile app for Android, the website and web app at https://www.invoicenaijaapp.com, and related services (together, the "Service").
 
 **Contact:** [[PRIVACY_EMAIL]] · [[SUPPORT_PHONE]]
-**Data Protection Officer:** [[DPO_DETAILS]]
+For any privacy question or request, contact us at the address above.
 
 ## 2. What InvoiceNaija does
 
@@ -47,13 +49,9 @@ We do **not** use advertising SDKs, advertising IDs or third-party analytics tra
 
 ### 3.3 Payment data
 
-<!-- IF PLAY BILLING -->
-**Purchases in the Android app** are processed by **Google Play**. We do not receive your card or bank details. Google tells us the product you bought, an order or purchase token, and the status of your subscription, so that we can activate your plan.
-<!-- END IF -->
+**Purchases in the Android app downloaded from Google Play** are processed by **Google Play**. We do not receive your card or bank details. Google tells us the product you bought, an order or purchase token, and the status of your subscription, so that we can activate your plan.
 
-<!-- IF PAYSTACK -->
-**Purchases on our website** are processed by **Paystack**. We do not store your card details. Paystack gives us the transaction reference, amount, currency, status, your email address and the plan or units purchased.
-<!-- END IF -->
+**Purchases on our website**, or in a version of the app obtained outside Google Play, are processed by **Paystack**. We do not store your card details. Paystack gives us the transaction reference, amount, currency, status, your email address and the plan or units purchased.
 
 We keep a record of your transactions (reference, amount, plan or units, date, status) to activate your purchase, give you a purchase history, prevent fraud and meet accounting obligations.
 
@@ -103,9 +101,9 @@ Our providers may process data outside Nigeria. When they do, we rely on the tra
 ## 7. How long we keep data
 
 - **Account and business data:** for as long as your account is active.
-- **After you delete your account:** see our Account Deletion page (https://www.invoicenaijaapp.com/delete-account). Most data is deleted within [[RETENTION_DELETION_DAYS]] days. Transaction and payment records are kept for [[RETENTION_FINANCIAL_YEARS]] years where the law requires it.
-- **Error logs:** kept for [[RETENTION_LOG_DAYS]] days.
-- **Backups:** overwritten within [[RETENTION_BACKUP_DAYS]] days.
+- **After you delete your account:** see our Account Deletion page (https://www.invoicenaijaapp.com/delete-account). Most data is deleted within 30 days. Transaction and payment records are kept for 6 years where the law requires it.
+- **Error logs:** kept for 90 days.
+- **Backups:** overwritten within 30 days.
 
 ## 8. Security
 
@@ -128,7 +126,7 @@ You can also complain to the **Nigeria Data Protection Commission (NDPC)**.
 
 ## 10. Children
 
-InvoiceNaija is a business tool for people aged **[[MIN_AGE]]** and over. We do not knowingly collect data from children. If you believe a child has given us data, contact [[PRIVACY_EMAIL]] and we will delete it.
+InvoiceNaija is a business tool for people aged **18** and over. We do not knowingly collect data from children. If you believe a child has given us data, contact [[PRIVACY_EMAIL]] and we will delete it.
 
 ## 11. Changes to this policy
 
