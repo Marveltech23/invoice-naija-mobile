@@ -37,10 +37,14 @@ class PdfGeneratorService {
     String recipientHeading = 'BILL TO',
     String dueDateLabel = 'Due',
     String totalLabel = 'Total Due',
-    String accentHex = '16A34A',
+    String? accentHex,
   }) async {
     final pdf = pw.Document();
     final currencyCode = invoice.currency.toUpperCase();
+    final rawAccent = accentHex ??
+        (invoice.brandColorSnapshot != null && invoice.brandColorSnapshot!.trim().isNotEmpty
+            ? UserProfile.normalizeBrandColor(invoice.brandColorSnapshot).substring(1).toUpperCase()
+            : profile.brandColorHex);
     final effectiveBadge = (documentBadge == 'INVOICE' && invoice.isCancelled)
         ? 'CANCELLED INVOICE'
         : (documentBadge == 'INVOICE' && invoice.isWrittenOff)
@@ -50,10 +54,26 @@ class PdfGeneratorService {
         ? '64748B'
         : (documentBadge == 'INVOICE' && invoice.isWrittenOff)
             ? 'DC2626'
-            : accentHex;
+            : rawAccent;
 
-    final logoUrl = invoice.businessLogoUrl ?? profile.logoUrl;
+    final logoUrl = UserProfile.resolveLogoUrl(invoice.businessLogoUrl) ?? invoice.businessLogoUrl ?? profile.logoUrl;
     final pw.ImageProvider? logoImage = await _loadCachedLogoImage(logoUrl);
+
+    final shouldShowSignature = invoice.enableSignatureSnapshot ?? profile.enableSignature;
+    final rawSigUrl = shouldShowSignature
+        ? (UserProfile.resolveLogoUrl(invoice.businessSignatureUrl) ?? invoice.businessSignatureUrl ?? profile.signatureUrl)
+        : null;
+    final pw.ImageProvider? signatureImage = await _loadCachedLogoImage(rawSigUrl);
+
+    final effectiveShowBank = invoice.showBankAccount ?? true;
+    final effectivePaymentInstructions = (invoice.paymentInstructionsSnapshot != null &&
+            invoice.paymentInstructionsSnapshot!.trim().isNotEmpty)
+        ? invoice.paymentInstructionsSnapshot!.trim()
+        : (profile.showPaymentInstructions &&
+                profile.paymentInstructions != null &&
+                profile.paymentInstructions!.trim().isNotEmpty)
+            ? profile.paymentInstructions!.trim()
+            : null;
 
     // Standard A4 page
     pdf.addPage(
@@ -111,11 +131,25 @@ class PdfGeneratorService {
                               style: const pw.TextStyle(fontSize: 10, color: PdfColors.grey700),
                             ),
                           ],
+                          if (profile.taxId != null && profile.taxId!.trim().isNotEmpty) ...[
+                            pw.SizedBox(height: 2),
+                            pw.Text(
+                              'Tax ID / RC: ${profile.taxId!.trim()}',
+                              style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey700),
+                            ),
+                          ],
                           if (profile.businessAddress != null) ...[
                             pw.SizedBox(height: 2),
                             pw.Text(
                               profile.businessAddress!,
                               style: const pw.TextStyle(fontSize: 10, color: PdfColors.grey700),
+                            ),
+                          ],
+                          if (profile.taxId != null && profile.taxId!.trim().isNotEmpty) ...[
+                            pw.SizedBox(height: 2),
+                            pw.Text(
+                              'Tax ID / RC: ${profile.taxId!.trim()}',
+                              style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey700),
                             ),
                           ],
                         ],
@@ -295,7 +329,8 @@ class PdfGeneratorService {
                     child: pw.Column(
                       crossAxisAlignment: pw.CrossAxisAlignment.start,
                       children: [
-                        if (invoice.bankName != null || invoice.accountNumber != null) ...[
+                        if (effectiveShowBank &&
+                            (invoice.bankName != null || invoice.accountNumber != null)) ...[
                           pw.Text(
                             'PAYMENT DETAILS',
                             style: pw.TextStyle(
@@ -316,6 +351,13 @@ class PdfGeneratorService {
                         if (invoice.notes != null && invoice.notes!.isNotEmpty) ...[
                           pw.SizedBox(height: 10),
                           pw.Text('Notes: ${invoice.notes}', style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey700)),
+                        ],
+                        if (effectivePaymentInstructions != null) ...[
+                          pw.SizedBox(height: 8),
+                          pw.Text(
+                            'Payment Terms: $effectivePaymentInstructions',
+                            style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey700),
+                          ),
                         ],
                       ],
                     ),
@@ -338,12 +380,33 @@ class PdfGeneratorService {
                           totalLabel,
                           AppConstants.formatDocCurrency(invoice.totalAmount, currency: invoice.currency),
                           isTotal: true,
+                          accentHex: effectiveAccent,
                         ),
                       ],
                     ),
                   ),
                 ],
               ),
+
+              if (signatureImage != null) ...[
+                pw.SizedBox(height: 16),
+                pw.Align(
+                  alignment: pw.Alignment.centerRight,
+                  child: pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.center,
+                    children: [
+                      pw.Image(signatureImage, height: 38, fit: pw.BoxFit.contain),
+                      pw.SizedBox(height: 4),
+                      pw.Container(width: 130, height: 0.8, color: PdfColor.fromHex('CBD5E1')),
+                      pw.SizedBox(height: 3),
+                      pw.Text(
+                        'Authorized Signature',
+                        style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey700),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
 
               pw.Spacer(),
 
@@ -374,7 +437,12 @@ class PdfGeneratorService {
     return pdf.save();
   }
 
-  static pw.Widget _buildTotalRow(String label, String value, {bool isTotal = false}) {
+  static pw.Widget _buildTotalRow(
+    String label,
+    String value, {
+    bool isTotal = false,
+    String accentHex = '16A34A',
+  }) {
     return pw.Row(
       mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
       children: [
@@ -391,7 +459,7 @@ class PdfGeneratorService {
           style: pw.TextStyle(
             fontSize: isTotal ? 12 : 9,
             fontWeight: isTotal ? pw.FontWeight.bold : pw.FontWeight.normal,
-            color: isTotal ? PdfColor.fromHex('16A34A') : PdfColor.fromHex('0F172A'),
+            color: isTotal ? PdfColor.fromHex(accentHex) : PdfColor.fromHex('0F172A'),
           ),
         ),
       ],
@@ -494,11 +562,17 @@ Thank you for your business!
       status: quotation.status,
       dueDate: quotation.validUntil,
       createdAt: quotation.createdAt,
-      bankName: profile.bankName,
-      accountNumber: profile.accountNumber,
-      accountName: profile.accountName,
+      bankName: profile.enableBankDetails ? profile.bankName : null,
+      accountNumber: profile.enableBankDetails ? profile.accountNumber : null,
+      accountName: profile.enableBankDetails ? profile.accountName : null,
       businessNameSnapshot: profile.businessName,
       businessLogoUrl: profile.logoUrl,
+      businessSignatureUrl: profile.enableSignature ? profile.signatureUrl : null,
+      brandColorSnapshot: profile.brandColor,
+      paymentInstructionsSnapshot:
+          profile.showPaymentInstructions ? profile.paymentInstructions : null,
+      showBankAccount: profile.enableBankDetails,
+      enableSignatureSnapshot: profile.enableSignature,
       notes: quotation.notes,
     );
     return generateInvoicePdf(
@@ -508,7 +582,7 @@ Thank you for your business!
       recipientHeading: 'QUOTATION PREPARED FOR',
       dueDateLabel: 'Valid Until',
       totalLabel: 'Estimated Total',
-      accentHex: '16A34A',
+      accentHex: profile.brandColorHex,
     );
   }
 
@@ -598,8 +672,21 @@ ${validUntilStr}Thank you for considering our services!
   }) async {
     final pdf = pw.Document();
 
-    final logoUrl = receipt.businessLogoUrl ?? invoice.businessLogoUrl ?? profile.logoUrl;
+    final logoUrl = UserProfile.resolveLogoUrl(
+          receipt.businessLogoUrl ?? invoice.businessLogoUrl,
+        ) ??
+        receipt.businessLogoUrl ??
+        invoice.businessLogoUrl ??
+        profile.logoUrl;
     final pw.ImageProvider? logoImage = await _loadCachedLogoImage(logoUrl);
+
+    final shouldShowSignature = invoice.enableSignatureSnapshot ?? profile.enableSignature;
+    final rawSigUrl = shouldShowSignature
+        ? (UserProfile.resolveLogoUrl(invoice.businessSignatureUrl) ??
+            invoice.businessSignatureUrl ??
+            profile.signatureUrl)
+        : null;
+    final pw.ImageProvider? signatureImage = await _loadCachedLogoImage(rawSigUrl);
 
     pdf.addPage(
       pw.Page(
@@ -652,6 +739,13 @@ ${validUntilStr}Thank you for considering our services!
                             pw.Text(
                               profile.businessPhone!,
                               style: const pw.TextStyle(fontSize: 10, color: PdfColors.grey700),
+                            ),
+                          ],
+                          if (profile.taxId != null && profile.taxId!.trim().isNotEmpty) ...[
+                            pw.SizedBox(height: 2),
+                            pw.Text(
+                              'Tax ID / RC: ${profile.taxId!.trim()}',
+                              style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey700),
                             ),
                           ],
                         ],
@@ -841,7 +935,12 @@ ${validUntilStr}Thank you for considering our services!
                       children: [
                         _buildTotalRow('Total Invoiced', AppConstants.formatDocCurrency(invoice.totalAmount, currency: receipt.currency)),
                         pw.SizedBox(height: 4),
-                        _buildTotalRow('Amount Paid', AppConstants.formatDocCurrency(receipt.amount, currency: receipt.currency), isTotal: true),
+                        _buildTotalRow(
+                          'Amount Paid',
+                          AppConstants.formatDocCurrency(receipt.amount, currency: receipt.currency),
+                          isTotal: true,
+                          accentHex: profile.brandColorHex,
+                        ),
                         pw.SizedBox(height: 4),
                         _buildTotalRow(
                           'Balance Remaining',
@@ -855,6 +954,26 @@ ${validUntilStr}Thank you for considering our services!
                   ),
                 ],
               ),
+
+              if (signatureImage != null) ...[
+                pw.SizedBox(height: 16),
+                pw.Align(
+                  alignment: pw.Alignment.centerRight,
+                  child: pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.center,
+                    children: [
+                      pw.Image(signatureImage, height: 38, fit: pw.BoxFit.contain),
+                      pw.SizedBox(height: 4),
+                      pw.Container(width: 130, height: 0.8, color: PdfColor.fromHex('CBD5E1')),
+                      pw.SizedBox(height: 3),
+                      pw.Text(
+                        'Authorized Signature',
+                        style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey700),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
 
               pw.Spacer(),
 

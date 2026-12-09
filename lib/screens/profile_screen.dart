@@ -1,5 +1,7 @@
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:image_picker/image_picker.dart';
 import '../core/constants.dart';
 import '../core/theme.dart';
 import '../models/invoice.dart';
@@ -33,8 +35,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
   List<Invoice> _invoices = [];
   bool _loading = true;
   bool _saving = false;
+  bool _uploading = false;
   bool _notificationsEnabled = true;
 
+  static const List<Map<String, String>> _brandColorPalette = [
+    {'name': 'Green', 'value': '#16a34a'},
+    {'name': 'Blue', 'value': '#2563eb'},
+    {'name': 'Purple', 'value': '#9333ea'},
+    {'name': 'Red', 'value': '#dc2626'},
+    {'name': 'Orange', 'value': '#ea580c'},
+    {'name': 'Pink', 'value': '#db2777'},
+    {'name': 'Teal', 'value': '#0d9488'},
+    {'name': 'Indigo', 'value': '#4f46e5'},
+    {'name': 'Yellow', 'value': '#ca8a04'},
+    {'name': 'Gray', 'value': '#64748b'},
+  ];
+
+  final ImagePicker _imagePicker = ImagePicker();
   final _formKey = GlobalKey<FormState>();
   final _businessNameController = TextEditingController();
   final _phoneController = TextEditingController();
@@ -45,6 +62,25 @@ class _ProfileScreenState extends State<ProfileScreen> {
   final _bankNameController = TextEditingController();
   final _accountNameController = TextEditingController();
   final _accountNumberController = TextEditingController();
+  final _brandColorController = TextEditingController(text: '#16a34a');
+  final _paymentInstructionsController = TextEditingController();
+
+  String _selectedCurrency = 'NGN';
+  String _brandColor = '#16a34a';
+  Uint8List? _pendingLogoBytes;
+  String? _pendingLogoFileName;
+  bool _logoRemoved = false;
+  String _savedRawLogoPath = '';
+
+  bool _enableSignature = false;
+  Uint8List? _pendingSignatureBytes;
+  String? _pendingSignatureFileName;
+  bool _signatureRemoved = false;
+  String _savedRawSignaturePath = '';
+  String _signatureUrl = '';
+
+  bool _enableBankDetails = false;
+  bool _showPaymentInstructions = true;
 
   bool get _isRestrictedPendingWorkspace =>
       _activeWorkspace == null && (_profile?.isInvitedTeamMember == true);
@@ -115,6 +151,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
     _bankNameController.dispose();
     _accountNameController.dispose();
     _accountNumberController.dispose();
+    _brandColorController.dispose();
+    _paymentInstructionsController.dispose();
     super.dispose();
   }
 
@@ -123,11 +161,34 @@ class _ProfileScreenState extends State<ProfileScreen> {
     _phoneController.text = profile.businessPhone ?? '';
     _emailController.text = profile.businessEmail ?? profile.email;
     _addressController.text = profile.businessAddress ?? '';
-    _logoUrlController.text = profile.logoUrl ?? '';
+    _savedRawLogoPath = (profile.rawLogoUrl ?? profile.logoUrl ?? '').trim();
+    _logoUrlController.text = _savedRawLogoPath;
+    _pendingLogoBytes = null;
+    _pendingLogoFileName = null;
+    _logoRemoved = false;
+
     _taxIdController.text = profile.taxId ?? '';
+    final curr = profile.currency.toUpperCase();
+    final supportedCodes = AppConstants.supportedCurrencies.map((c) => c['code']!).toSet();
+    _selectedCurrency = supportedCodes.contains(curr) ? curr : 'NGN';
+
+    _brandColor = UserProfile.normalizeBrandColor(profile.brandColor);
+    _brandColorController.text = _brandColor;
+
+    _enableSignature = profile.enableSignature;
+    _savedRawSignaturePath = (profile.rawSignatureUrl ?? profile.signatureUrl ?? '').trim();
+    _signatureUrl = (profile.signatureUrl ?? '').trim();
+    _pendingSignatureBytes = null;
+    _pendingSignatureFileName = null;
+    _signatureRemoved = false;
+
+    _enableBankDetails = profile.enableBankDetails;
     _bankNameController.text = profile.bankName ?? '';
     _accountNameController.text = profile.accountName ?? '';
     _accountNumberController.text = profile.accountNumber ?? '';
+
+    _showPaymentInstructions = profile.showPaymentInstructions;
+    _paymentInstructionsController.text = profile.paymentInstructions ?? '';
   }
 
   Future<void> _loadProfile({bool silent = false, bool forceRefresh = false}) async {
@@ -242,22 +303,314 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
+  Future<void> _showAssetSourceSheet({required bool isSignature}) async {
+    if (!_canManageSettings) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: AppColors.border,
+                    borderRadius: BorderRadius.circular(99),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Text(
+                isSignature ? 'Upload Digital Signature' : 'Upload Business Logo',
+                style: GoogleFonts.figtree(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.ink,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                isSignature
+                    ? 'Choose a clear image of your signature (PNG/JPG up to 5MB).'
+                    : 'Choose your company logo (PNG/JPG up to 5MB).',
+                style: GoogleFonts.figtree(
+                  fontSize: 12.5,
+                  color: AppColors.muted,
+                ),
+              ),
+              const SizedBox(height: 12),
+              ListTile(
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                leading: Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: AppColors.primaryTint,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: const Icon(Icons.photo_library_rounded, color: AppColors.primary, size: 20),
+                ),
+                title: Text(
+                  'Choose from Photo Gallery',
+                  style: GoogleFonts.figtree(fontWeight: FontWeight.w600, fontSize: 14),
+                ),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _pickImageFromSource(ImageSource.gallery, isSignature: isSignature);
+                },
+              ),
+              ListTile(
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                leading: Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: AppColors.surfaceMuted,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: const Icon(Icons.camera_alt_rounded, color: AppColors.inkSoft, size: 20),
+                ),
+                title: Text(
+                  'Take a Photo',
+                  style: GoogleFonts.figtree(fontWeight: FontWeight.w600, fontSize: 14),
+                ),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _pickImageFromSource(ImageSource.camera, isSignature: isSignature);
+                },
+              ),
+              ListTile(
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                leading: Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: AppColors.surfaceMuted,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: const Icon(Icons.link_rounded, color: AppColors.inkSoft, size: 20),
+                ),
+                title: Text(
+                  'Paste Image URL',
+                  style: GoogleFonts.figtree(fontWeight: FontWeight.w600, fontSize: 14),
+                ),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _promptManualAssetUrl(isSignature: isSignature);
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _pickImageFromSource(
+    ImageSource source, {
+    required bool isSignature,
+  }) async {
+    try {
+      final XFile? picked = await _imagePicker.pickImage(source: source);
+      if (picked == null) return;
+      final Uint8List bytes = await picked.readAsBytes();
+      const maxBytes = 5 * 1024 * 1024;
+      if (bytes.length > maxBytes) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Image exceeds 5MB limit. Please select a smaller image.'),
+              backgroundColor: AppColors.danger,
+            ),
+          );
+        }
+        return;
+      }
+      if (!mounted) return;
+      setState(() {
+        if (isSignature) {
+          _pendingSignatureBytes = bytes;
+          _pendingSignatureFileName = picked.name;
+          _signatureRemoved = false;
+        } else {
+          _pendingLogoBytes = bytes;
+          _pendingLogoFileName = picked.name;
+          _logoRemoved = false;
+        }
+      });
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Unable to open image picker. Please check app permissions or paste a URL.'),
+            backgroundColor: AppColors.danger,
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _promptManualAssetUrl({required bool isSignature}) async {
+    final controller = TextEditingController(
+      text: isSignature ? _savedRawSignaturePath : _logoUrlController.text.trim(),
+    );
+    final url = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Text(
+          isSignature ? 'Signature Image URL' : 'Business Logo URL',
+          style: GoogleFonts.figtree(fontWeight: FontWeight.w700, fontSize: 17),
+        ),
+        content: TextField(
+          controller: controller,
+          decoration: InputDecoration(
+            hintText: 'https://.../image.png',
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+          ),
+          keyboardType: TextInputType.url,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, controller.text.trim()),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              foregroundColor: AppColors.white,
+            ),
+            child: const Text('Use URL'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (url == null || url.isEmpty || !mounted) return;
+    setState(() {
+      if (isSignature) {
+        _pendingSignatureBytes = null;
+        _pendingSignatureFileName = null;
+        _savedRawSignaturePath = url;
+        _signatureUrl = UserProfile.resolveLogoUrl(url) ?? url;
+        _signatureRemoved = false;
+      } else {
+        _pendingLogoBytes = null;
+        _pendingLogoFileName = null;
+        _logoUrlController.text = url;
+        _savedRawLogoPath = url;
+        _logoRemoved = false;
+      }
+    });
+  }
+
+  void _removeLogo() {
+    if (!_canManageSettings) return;
+    setState(() {
+      _pendingLogoBytes = null;
+      _pendingLogoFileName = null;
+      _logoUrlController.clear();
+      _logoRemoved = true;
+    });
+  }
+
+  void _removeSignature() {
+    if (!_canManageSettings) return;
+    setState(() {
+      _pendingSignatureBytes = null;
+      _pendingSignatureFileName = null;
+      _signatureUrl = '';
+      _signatureRemoved = true;
+    });
+  }
+
   Future<void> _saveProfile() async {
     if (!_formKey.currentState!.validate()) return;
 
-    setState(() => _saving = true);
+    setState(() {
+      _saving = true;
+      _uploading = false;
+    });
     try {
+      String? nextLogoPath = _logoRemoved ? null : _logoUrlController.text.trim();
+      if (nextLogoPath != null && nextLogoPath.isEmpty) nextLogoPath = null;
+      final previousLogoPath = _savedRawLogoPath;
+
+      String? nextSignaturePath = _signatureRemoved ? null : _savedRawSignaturePath;
+      if (nextSignaturePath != null && nextSignaturePath.isEmpty) nextSignaturePath = null;
+      final previousSignaturePath = _savedRawSignaturePath;
+
+      if (_pendingLogoBytes != null) {
+        setState(() => _uploading = true);
+        nextLogoPath = await SupabaseService.uploadBusinessAsset(
+          _pendingLogoBytes!,
+          fileName: _pendingLogoFileName ?? 'logo.png',
+          folder: 'logos',
+        );
+      }
+
+      if (_enableSignature && _pendingSignatureBytes != null) {
+        setState(() => _uploading = true);
+        nextSignaturePath = await SupabaseService.uploadBusinessAsset(
+          _pendingSignatureBytes!,
+          fileName: _pendingSignatureFileName ?? 'signature.png',
+          folder: 'signatures',
+        );
+      }
+
+      if (mounted) setState(() => _uploading = false);
+
+      final normalizedColor = UserProfile.normalizeBrandColor(_brandColorController.text.trim().isNotEmpty
+          ? _brandColorController.text.trim()
+          : _brandColor);
+
       await SupabaseService.updateBusinessProfile(
         businessName: _businessNameController.text.trim(),
         phone: _phoneController.text.trim().isEmpty ? null : _phoneController.text.trim(),
         email: _emailController.text.trim().isEmpty ? null : _emailController.text.trim(),
         address: _addressController.text.trim().isEmpty ? null : _addressController.text.trim(),
-        logoUrl: _logoUrlController.text.trim().isEmpty ? null : _logoUrlController.text.trim(),
+        logoUrl: nextLogoPath,
+        clearLogo: _logoRemoved && _pendingLogoBytes == null,
+        signatureUrl: _enableSignature ? nextSignaturePath : null,
+        clearSignature: _signatureRemoved || !_enableSignature,
+        brandColor: normalizedColor,
+        enableSignature: _enableSignature,
+        enableBankDetails: _enableBankDetails,
+        showPaymentInstructions: _showPaymentInstructions,
+        paymentInstructions: _showPaymentInstructions && _paymentInstructionsController.text.trim().isNotEmpty
+            ? _paymentInstructionsController.text.trim()
+            : null,
         taxId: _taxIdController.text.trim().isEmpty ? null : _taxIdController.text.trim(),
-        bankName: _bankNameController.text.trim().isEmpty ? null : _bankNameController.text.trim(),
-        accountName: _accountNameController.text.trim().isEmpty ? null : _accountNameController.text.trim(),
-        accountNumber: _accountNumberController.text.trim().isEmpty ? null : _accountNumberController.text.trim(),
+        currency: _selectedCurrency,
+        bankName: _enableBankDetails && _bankNameController.text.trim().isNotEmpty
+            ? _bankNameController.text.trim()
+            : null,
+        accountName: _enableBankDetails && _accountNameController.text.trim().isNotEmpty
+            ? _accountNameController.text.trim()
+            : null,
+        accountNumber: _enableBankDetails && _accountNumberController.text.trim().isNotEmpty
+            ? _accountNumberController.text.trim()
+            : null,
       );
+
+      // Clean up replaced/removed storage assets safely (only if unreferenced in historical invoices)
+      if (previousLogoPath.isNotEmpty &&
+          ((_logoRemoved && _pendingLogoBytes == null) ||
+              (_pendingLogoBytes != null && nextLogoPath != previousLogoPath))) {
+        SupabaseService.deleteBusinessAssetIfUnreferenced(previousLogoPath).catchError((_) {});
+      }
+      if (previousSignaturePath.isNotEmpty &&
+          ((_signatureRemoved || !_enableSignature) ||
+              (_pendingSignatureBytes != null && nextSignaturePath != previousSignaturePath))) {
+        SupabaseService.deleteBusinessAssetIfUnreferenced(previousSignaturePath).catchError((_) {});
+      }
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -266,7 +619,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             backgroundColor: AppColors.primary,
           ),
         );
-        _loadProfile();
+        _loadProfile(forceRefresh: true);
       }
     } catch (e, st) {
       if (mounted) {
@@ -287,7 +640,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
         }
       }
     } finally {
-      if (mounted) setState(() => _saving = false);
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _uploading = false;
+        });
+      }
     }
   }
 
@@ -467,7 +825,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     const SizedBox(height: AppTheme.cardGap),
                     _buildBusinessInfoSection(),
                     const SizedBox(height: AppTheme.cardGap),
+                    _buildBrandingSection(),
+                    const SizedBox(height: AppTheme.cardGap),
+                    _buildSignatureSection(),
+                    const SizedBox(height: AppTheme.cardGap),
                     _buildBankingSection(),
+                    const SizedBox(height: AppTheme.cardGap),
+                    _buildPaymentInstructionsSection(),
                     const SizedBox(height: 20),
                     _buildSaveButton(),
                     const SizedBox(height: 16),
@@ -895,37 +1259,39 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ],
           ),
           const SizedBox(height: 12),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-            decoration: BoxDecoration(
-              color: AppColors.background,
+          Material(
+            color: AppColors.background,
+            shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: AppColors.border),
+              side: const BorderSide(color: AppColors.border),
             ),
-            child: SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              activeThumbColor: AppColors.white,
-              activeTrackColor: AppColors.primary,
-              inactiveThumbColor: AppColors.muted,
-              inactiveTrackColor: AppColors.surfaceMuted,
-              title: Text(
-                'Smart Phone Alerts',
-                style: GoogleFonts.figtree(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.ink,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              child: SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                activeThumbColor: AppColors.white,
+                activeTrackColor: AppColors.primary,
+                inactiveThumbColor: AppColors.muted,
+                inactiveTrackColor: AppColors.surfaceMuted,
+                title: Text(
+                  'Smart Phone Alerts',
+                  style: GoogleFonts.figtree(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.ink,
+                  ),
                 ),
-              ),
-              subtitle: Text(
-                'Due invoices, overdue follow-ups, expiring quotes, weekly briefings & plan renewals',
-                style: GoogleFonts.figtree(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500,
-                  color: AppColors.muted,
+                subtitle: Text(
+                  'Due invoices, overdue follow-ups, expiring quotes, weekly briefings & plan renewals',
+                  style: GoogleFonts.figtree(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                    color: AppColors.muted,
+                  ),
                 ),
+                value: _notificationsEnabled,
+                onChanged: _toggleNotifications,
               ),
-              value: _notificationsEnabled,
-              onChanged: _toggleNotifications,
             ),
           ),
           if (_canRecordPayments) ...[
@@ -993,6 +1359,61 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
+  Widget _buildSectionHeader({
+    required IconData icon,
+    required String title,
+    String? subtitle,
+    Widget? trailing,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                color: AppColors.primaryTint,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(icon, color: AppColors.primary, size: 18),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                title,
+                style: GoogleFonts.figtree(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.ink,
+                ),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            if (trailing != null) ...[
+              const SizedBox(width: 8),
+              trailing,
+            ],
+          ],
+        ),
+        if (subtitle != null && subtitle.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Text(
+            subtitle,
+            style: GoogleFonts.figtree(
+              fontSize: 13,
+              fontWeight: FontWeight.w500,
+              color: AppColors.muted,
+            ),
+          ),
+        ],
+        const Divider(height: 24, color: AppColors.border),
+      ],
+    );
+  }
+
   Widget _buildBusinessInfoSection() {
     return Container(
       padding: const EdgeInsets.all(AppTheme.cardPadding),
@@ -1000,106 +1421,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Container(
-                width: 34,
-                height: 34,
-                decoration: BoxDecoration(
-                  color: AppColors.primaryTint,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: const Icon(Icons.business_center_rounded, color: AppColors.primary, size: 18),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  'Business Profile',
-                  style: GoogleFonts.figtree(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.ink,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
+          _buildSectionHeader(
+            icon: Icons.business_center_rounded,
+            title: 'Basic Information',
+            subtitle: 'Shown on invoices, quotations, and receipts sent to your clients.',
           ),
-          const SizedBox(height: 6),
-          Text(
-            'Shown on invoices and quotations sent to your clients.',
-            style: GoogleFonts.figtree(
-              fontSize: 13,
-              fontWeight: FontWeight.w500,
-              color: AppColors.muted,
-            ),
-          ),
-          const Divider(height: 24, color: AppColors.border),
-
-          // Business Logo Avatar & Preview
-          Row(
-            children: [
-              _profile?.logoUrl != null && _profile!.logoUrl!.isNotEmpty
-                  ? CachedBusinessLogo(
-                      url: _profile!.logoUrl!,
-                      width: 56,
-                      height: 56,
-                      borderRadius: BorderRadius.circular(12),
-                      fallback: Container(
-                        width: 56,
-                        height: 56,
-                        decoration: BoxDecoration(
-                          color: AppColors.primaryTint,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: const Icon(Icons.business_rounded, color: AppColors.primary, size: 26),
-                      ),
-                    )
-                  : Container(
-                      width: 56,
-                      height: 56,
-                      decoration: BoxDecoration(
-                        color: AppColors.primaryTint,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: AppColors.primaryTintBorder),
-                      ),
-                      child: const Icon(Icons.add_photo_alternate_rounded, color: AppColors.primary, size: 26),
-                    ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Official Business Logo',
-                      style: GoogleFonts.figtree(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 14,
-                        color: AppColors.ink,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      'Appears at the top of generated invoices and estimates.',
-                      style: GoogleFonts.figtree(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
-                        color: AppColors.muted,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          _buildTextField(
-            controller: _logoUrlController,
-            label: 'Logo Image URL or Cloud Storage Path',
-            hint: 'e.g. https://.../logo.png or logos/company.jpg',
-          ),
-          const SizedBox(height: 12),
           _buildTextField(
             controller: _businessNameController,
             label: 'Business / Company Name *',
@@ -1110,7 +1436,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           _buildTextField(
             controller: _phoneController,
             label: 'Official Phone Number',
-            hint: 'e.g. 08012345678',
+            hint: 'e.g. +234 800 000 0000',
             keyboardType: TextInputType.phone,
           ),
           const SizedBox(height: 12),
@@ -1123,16 +1449,517 @@ class _ProfileScreenState extends State<ProfileScreen> {
           const SizedBox(height: 12),
           _buildTextField(
             controller: _addressController,
-            label: 'Physical Address',
+            label: 'Business Address (Optional)',
             hint: 'e.g. 12 Marina Street, Lagos Island, Lagos',
             maxLines: 2,
           ),
           const SizedBox(height: 12),
           _buildTextField(
             controller: _taxIdController,
-            label: 'RC / BN / Tax ID (TIN)',
+            label: 'Tax ID / CAC RC Number (Optional)',
             hint: 'e.g. RC 1234567 or TIN 10023456-0001',
           ),
+          const SizedBox(height: 12),
+          _buildCurrencyDropdown(),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCurrencyDropdown() {
+    final isReadOnly = !_canManageSettings;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Default Workspace Currency',
+          style: GoogleFonts.figtree(
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+            color: AppColors.ink,
+          ),
+        ),
+        const SizedBox(height: 6),
+        DropdownButtonFormField<String>(
+          initialValue: _selectedCurrency,
+          isExpanded: true,
+          onChanged: isReadOnly
+              ? null
+              : (val) {
+                  if (val != null) setState(() => _selectedCurrency = val);
+                },
+          style: GoogleFonts.figtree(
+            fontSize: 15,
+            fontWeight: FontWeight.w500,
+            color: isReadOnly ? AppColors.muted : AppColors.ink,
+          ),
+          decoration: InputDecoration(
+            filled: true,
+            fillColor: isReadOnly ? AppColors.surfaceMuted : AppColors.background,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: const BorderSide(color: AppColors.border),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: const BorderSide(color: AppColors.border),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
+            ),
+          ),
+          items: AppConstants.supportedCurrencies.map((c) {
+            final code = c['code']!;
+            final name = c['name']!;
+            return DropdownMenuItem<String>(
+              value: code,
+              child: Text(
+                '$code - $name',
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.figtree(fontSize: 14, fontWeight: FontWeight.w500),
+              ),
+            );
+          }).toList(),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          'Default currency for new invoices and quotations.',
+          style: GoogleFonts.figtree(fontSize: 12, color: AppColors.muted),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildAssetUploader({
+    required String label,
+    required String emptyTitle,
+    required String emptySubtitle,
+    required Uint8List? pendingBytes,
+    required String? savedUrl,
+    required bool removed,
+    required double previewWidth,
+    required double previewHeight,
+    required bool isSignature,
+    required VoidCallback onUploadTap,
+    required VoidCallback onRemoveTap,
+  }) {
+    final hasRemote = !removed && savedUrl != null && savedUrl.trim().isNotEmpty;
+    final hasAsset = pendingBytes != null || hasRemote;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: GoogleFonts.figtree(
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+            color: AppColors.ink,
+          ),
+        ),
+        const SizedBox(height: 8),
+        if (hasAsset) ...[
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: AppColors.background,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: AppColors.border),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: previewWidth,
+                  height: previewHeight,
+                  padding: const EdgeInsets.all(6),
+                  decoration: BoxDecoration(
+                    color: AppColors.white,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  child: pendingBytes != null
+                      ? ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: Image.memory(
+                            pendingBytes,
+                            fit: BoxFit.contain,
+                          ),
+                        )
+                      : CachedBusinessLogo(
+                          url: savedUrl!,
+                          width: previewWidth - 12,
+                          height: previewHeight - 12,
+                          fit: BoxFit.contain,
+                          borderRadius: BorderRadius.circular(8),
+                          fallback: Icon(
+                            isSignature ? Icons.draw_rounded : Icons.business_rounded,
+                            color: AppColors.primary,
+                            size: 28,
+                          ),
+                        ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      if (_canManageSettings) ...[
+                        OutlinedButton.icon(
+                          onPressed: onUploadTap,
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: AppColors.ink,
+                            side: const BorderSide(color: AppColors.border),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                          ),
+                          icon: const Icon(Icons.upload_rounded, size: 16),
+                          label: Text(
+                            'Change',
+                            style: GoogleFonts.figtree(fontSize: 12.5, fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed: onRemoveTap,
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: AppColors.danger,
+                            side: const BorderSide(color: Color(0xFFFECACA)),
+                            backgroundColor: const Color(0xFFFEF2F2),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                          ),
+                          icon: const Icon(Icons.close_rounded, size: 16),
+                          label: Text(
+                            'Remove',
+                            style: GoogleFonts.figtree(fontSize: 12.5, fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ] else ...[
+          InkWell(
+            onTap: _canManageSettings ? onUploadTap : null,
+            borderRadius: BorderRadius.circular(14),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+              decoration: BoxDecoration(
+                color: _canManageSettings ? AppColors.background : AppColors.surfaceMuted,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: AppColors.border,
+                  width: 1.2,
+                ),
+              ),
+              child: Column(
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: AppColors.primaryTint,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(
+                      isSignature ? Icons.upload_rounded : Icons.add_photo_alternate_rounded,
+                      color: AppColors.primary,
+                      size: 22,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    _canManageSettings ? emptyTitle : 'No ${isSignature ? 'signature' : 'logo'} uploaded',
+                    textAlign: TextAlign.center,
+                    style: GoogleFonts.figtree(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.ink,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    emptySubtitle,
+                    textAlign: TextAlign.center,
+                    style: GoogleFonts.figtree(
+                      fontSize: 12,
+                      color: AppColors.muted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildBrandingSection() {
+    final activeColorValue = int.parse(
+      'FF${UserProfile.normalizeBrandColor(_brandColor).substring(1).toUpperCase()}',
+      radix: 16,
+    );
+    final activeFlutterColor = Color(activeColorValue);
+    final currSymbol = AppConstants.getCurrencySymbol(_selectedCurrency);
+
+    return Container(
+      padding: const EdgeInsets.all(AppTheme.cardPadding),
+      decoration: AppTheme.flatCard(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _buildSectionHeader(
+            icon: Icons.palette_rounded,
+            title: 'Branding',
+            subtitle: 'Upload your business logo and customize the accent color on your invoices.',
+          ),
+          _buildAssetUploader(
+            label: 'Business Logo',
+            emptyTitle: 'Tap to upload business logo',
+            emptySubtitle: 'PNG or JPG up to 5MB (Gallery, Camera, or URL)',
+            pendingBytes: _pendingLogoBytes,
+            savedUrl: _profile?.logoUrl ?? _logoUrlController.text.trim(),
+            removed: _logoRemoved,
+            previewWidth: 78,
+            previewHeight: 78,
+            isSignature: false,
+            onUploadTap: () => _showAssetSourceSheet(isSignature: false),
+            onRemoveTap: _removeLogo,
+          ),
+          const SizedBox(height: 18),
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: AppColors.background,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: AppColors.border),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Brand Color',
+                  style: GoogleFonts.figtree(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.ink,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Choose from popular colors or enter a hex code:',
+                  style: GoogleFonts.figtree(fontSize: 12.5, color: AppColors.muted),
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  children: _brandColorPalette.map((item) {
+                    final hex = item['value']!;
+                    final color = Color(int.parse('FF${hex.substring(1)}', radix: 16));
+                    final isSelected =
+                        UserProfile.normalizeBrandColor(_brandColor) == hex.toLowerCase();
+                    return InkWell(
+                      onTap: _canManageSettings
+                          ? () {
+                              setState(() {
+                                _brandColor = hex;
+                                _brandColorController.text = hex;
+                              });
+                            }
+                          : null,
+                      borderRadius: BorderRadius.circular(12),
+                      child: Container(
+                        width: 38,
+                        height: 38,
+                        decoration: BoxDecoration(
+                          color: color,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: isSelected ? AppColors.ink : AppColors.border,
+                            width: isSelected ? 2.5 : 1,
+                          ),
+                        ),
+                        child: isSelected
+                            ? const Icon(Icons.check_rounded, color: AppColors.white, size: 18)
+                            : null,
+                      ),
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        color: activeFlutterColor,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: AppColors.border),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: TextFormField(
+                        controller: _brandColorController,
+                        readOnly: !_canManageSettings,
+                        onChanged: (val) {
+                          if (RegExp(r'^#?[0-9a-fA-F]{6}$').hasMatch(val.trim())) {
+                            setState(() {
+                              _brandColor = UserProfile.normalizeBrandColor(val.trim());
+                            });
+                          }
+                        },
+                        decoration: InputDecoration(
+                          hintText: '#16a34a',
+                          isDense: true,
+                          filled: true,
+                          fillColor: _canManageSettings ? AppColors.white : AppColors.surfaceMuted,
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: const BorderSide(color: AppColors.border),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: const BorderSide(color: AppColors.border),
+                          ),
+                        ),
+                        style: GoogleFonts.figtree(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.ink,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: activeFlutterColor,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        'INVOICE',
+                        style: GoogleFonts.figtree(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.white,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: AppColors.white,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Preview on Invoice:',
+                        style: GoogleFonts.figtree(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.ink,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Container(
+                            width: 10,
+                            height: 10,
+                            decoration: BoxDecoration(
+                              color: activeFlutterColor,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Header badges & accents',
+                              style: GoogleFonts.figtree(fontSize: 12, color: AppColors.inkSoft),
+                            ),
+                          ),
+                          Text(
+                            '${currSymbol}150,000',
+                            style: GoogleFonts.figtree(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                              color: activeFlutterColor,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSignatureSection() {
+    return Container(
+      padding: const EdgeInsets.all(AppTheme.cardPadding),
+      decoration: AppTheme.flatCard(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _buildSectionHeader(
+            icon: Icons.draw_rounded,
+            title: 'Digital Signature (Optional)',
+            subtitle: 'Enable to display an authorized signature image on generated invoices and quotes.',
+            trailing: Switch(
+              value: _enableSignature,
+              activeThumbColor: AppColors.white,
+              activeTrackColor: AppColors.primary,
+              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              onChanged: _canManageSettings
+                  ? (val) => setState(() => _enableSignature = val)
+                  : null,
+            ),
+          ),
+          if (_enableSignature)
+            _buildAssetUploader(
+              label: 'Signature Image',
+              emptyTitle: 'Tap to upload signature',
+              emptySubtitle: 'PNG with transparent background recommended',
+              pendingBytes: _pendingSignatureBytes,
+              savedUrl: _signatureUrl.isNotEmpty ? _signatureUrl : _savedRawSignaturePath,
+              removed: _signatureRemoved,
+              previewWidth: 120,
+              previewHeight: 68,
+              isSignature: true,
+              onUploadTap: () => _showAssetSourceSheet(isSignature: true),
+              onRemoveTap: _removeSignature,
+            )
+          else
+            Text(
+              'Turn on the toggle above to attach a digital signature to documents.',
+              style: GoogleFonts.figtree(fontSize: 12.5, color: AppColors.muted),
+            ),
         ],
       ),
     );
@@ -1145,60 +1972,84 @@ class _ProfileScreenState extends State<ProfileScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Container(
-                width: 34,
-                height: 34,
-                decoration: BoxDecoration(
-                  color: AppColors.primaryTint,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: const Icon(Icons.account_balance_rounded, color: AppColors.primary, size: 18),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  'Bank Account Details',
-                  style: GoogleFonts.figtree(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.ink,
-                  ),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Text(
-            'Displayed on invoices for bank transfer payments.',
-            style: GoogleFonts.figtree(
-              fontSize: 13,
-              fontWeight: FontWeight.w500,
-              color: AppColors.muted,
+          _buildSectionHeader(
+            icon: Icons.account_balance_rounded,
+            title: 'Bank Account Details (Optional)',
+            subtitle: 'Show your bank account details on invoices for transfer payments.',
+            trailing: Switch(
+              value: _enableBankDetails,
+              activeThumbColor: AppColors.white,
+              activeTrackColor: AppColors.primary,
+              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              onChanged: _canManageSettings
+                  ? (val) => setState(() => _enableBankDetails = val)
+                  : null,
             ),
           ),
-          const Divider(height: 24, color: AppColors.border),
-          _buildTextField(
-            controller: _bankNameController,
-            label: 'Bank Name',
-            hint: 'e.g. Zenith Bank, Access Bank, GTBank',
+          if (_enableBankDetails) ...[
+            _buildTextField(
+              controller: _bankNameController,
+              label: 'Bank Name',
+              hint: 'e.g. Zenith Bank, Access Bank, GTBank',
+            ),
+            const SizedBox(height: 12),
+            _buildTextField(
+              controller: _accountNumberController,
+              label: '10-Digit NUBAN Account Number',
+              hint: 'e.g. 0123456789',
+              keyboardType: TextInputType.number,
+              maxLength: 10,
+            ),
+            const SizedBox(height: 12),
+            _buildTextField(
+              controller: _accountNameController,
+              label: 'Account Name',
+              hint: 'e.g. Acme Tech Solutions Limited',
+            ),
+          ] else ...[
+            Text(
+              'Bank account details are hidden on newly created invoices unless turned on above.',
+              style: GoogleFonts.figtree(fontSize: 12.5, color: AppColors.muted),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPaymentInstructionsSection() {
+    return Container(
+      padding: const EdgeInsets.all(AppTheme.cardPadding),
+      decoration: AppTheme.flatCard(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _buildSectionHeader(
+            icon: Icons.description_outlined,
+            title: 'Payment Instructions & Terms',
+            subtitle: 'Custom payment memo printed at the bottom of customer invoices and quotations.',
+            trailing: Switch(
+              value: _showPaymentInstructions,
+              activeThumbColor: AppColors.white,
+              activeTrackColor: AppColors.primary,
+              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              onChanged: _canManageSettings
+                  ? (val) => setState(() => _showPaymentInstructions = val)
+                  : null,
+            ),
           ),
-          const SizedBox(height: 12),
-          _buildTextField(
-            controller: _accountNumberController,
-            label: '10-Digit NUBAN Account Number',
-            hint: 'e.g. 0123456789',
-            keyboardType: TextInputType.number,
-          ),
-          const SizedBox(height: 12),
-          _buildTextField(
-            controller: _accountNameController,
-            label: 'Account Name',
-            hint: 'e.g. Acme Tech Solutions Limited',
-          ),
+          if (_showPaymentInstructions)
+            _buildTextField(
+              controller: _paymentInstructionsController,
+              label: 'Custom Instructions',
+              hint: 'e.g. Please use your invoice number as the payment narration.',
+              maxLines: 3,
+            )
+          else
+            Text(
+              'Turn on the toggle above to display custom payment terms on your documents.',
+              style: GoogleFonts.figtree(fontSize: 12.5, color: AppColors.muted),
+            ),
         ],
       ),
     );
@@ -1211,6 +2062,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     String? Function(String?)? validator,
     TextInputType? keyboardType,
     int maxLines = 1,
+    int? maxLength,
   }) {
     final isReadOnly = !_canManageSettings;
     return Column(
@@ -1231,6 +2083,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           validator: isReadOnly ? null : validator,
           keyboardType: keyboardType,
           maxLines: maxLines,
+          maxLength: maxLength,
           style: GoogleFonts.figtree(
             fontSize: 15,
             fontWeight: FontWeight.w500,
@@ -1238,6 +2091,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
           decoration: InputDecoration(
             hintText: hint,
+            counterText: maxLength != null ? '' : null,
             hintStyle: GoogleFonts.figtree(
               fontSize: 14,
               fontWeight: FontWeight.w500,
@@ -1308,8 +2162,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
           elevation: 0,
         ),
-        onPressed: _saving ? null : _saveProfile,
-        icon: _saving
+        onPressed: (_saving || _uploading) ? null : _saveProfile,
+        icon: (_saving || _uploading)
             ? const SizedBox(
                 width: 20,
                 height: 20,
@@ -1317,7 +2171,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
               )
             : const Icon(Icons.check_circle_outline_rounded, size: 20),
         label: Text(
-          _saving ? 'Saving Changes...' : 'Save Business Details',
+          _uploading
+              ? 'Uploading Images...'
+              : _saving
+                  ? 'Saving Changes...'
+                  : 'Save Business Details',
           style: GoogleFonts.figtree(
             fontSize: 15,
             fontWeight: FontWeight.w700,

@@ -108,6 +108,20 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
       )));
       _loadWorkspaceAndHydrateEditCosts(inv);
     } else {
+      final cachedProfile = LocalCacheService.getCachedUserProfile(
+        expectedUserId: SupabaseService.currentUser?.id ?? '',
+      );
+      if (cachedProfile != null) {
+        final code = cachedProfile.currency.toUpperCase();
+        if (AppConstants.currencySymbols.containsKey(code)) {
+          _selectedCurrency = code;
+        }
+        if (cachedProfile.enableBankDetails) {
+          _bankNameCtrl.text = cachedProfile.bankName ?? '';
+          _accountNumberCtrl.text = cachedProfile.accountNumber ?? '';
+          _accountNameCtrl.text = cachedProfile.accountName ?? '';
+        }
+      }
       _loadProfileAndDefaults();
       if (widget.preselectedCustomer != null) {
         _applyCustomer(widget.preselectedCustomer!);
@@ -150,9 +164,15 @@ class _CreateInvoiceScreenState extends State<CreateInvoiceScreen> {
       setState(() {
         _activeWorkspace = ws;
         if (profile != null) {
-          if (_bankNameCtrl.text.isEmpty) _bankNameCtrl.text = profile.bankName ?? '';
-          if (_accountNumberCtrl.text.isEmpty) _accountNumberCtrl.text = profile.accountNumber ?? '';
-          if (_accountNameCtrl.text.isEmpty) _accountNameCtrl.text = profile.accountName ?? '';
+          final code = profile.currency.toUpperCase();
+          if (widget.invoiceToEdit == null && AppConstants.currencySymbols.containsKey(code)) {
+            _selectedCurrency = code;
+          }
+          if (profile.enableBankDetails) {
+            if (_bankNameCtrl.text.isEmpty) _bankNameCtrl.text = profile.bankName ?? '';
+            if (_accountNumberCtrl.text.isEmpty) _accountNumberCtrl.text = profile.accountNumber ?? '';
+            if (_accountNameCtrl.text.isEmpty) _accountNameCtrl.text = profile.accountName ?? '';
+          }
         }
       });
     }

@@ -13,6 +13,14 @@ class UserProfile {
   final String? businessAddress;
   final String? businessEmail;
   final String? logoUrl;
+  final String? rawLogoUrl;
+  final String? signatureUrl;
+  final String? rawSignatureUrl;
+  final String brandColor;
+  final bool enableSignature;
+  final bool enableBankDetails;
+  final bool showPaymentInstructions;
+  final String? paymentInstructions;
   final String? taxId;
   final String? bankName;
   final String? accountName;
@@ -39,6 +47,14 @@ class UserProfile {
     this.businessAddress,
     this.businessEmail,
     this.logoUrl,
+    this.rawLogoUrl,
+    this.signatureUrl,
+    this.rawSignatureUrl,
+    this.brandColor = '#16a34a',
+    this.enableSignature = false,
+    this.enableBankDetails = false,
+    this.showPaymentInstructions = true,
+    this.paymentInstructions,
     this.taxId,
     this.bankName,
     this.accountName,
@@ -153,6 +169,19 @@ class UserProfile {
     return 'Free tier · 3 lifetime starter invoices';
   }
 
+  static String normalizeBrandColor(String? raw) {
+    final value = (raw ?? '').trim();
+    final match = RegExp(r'^#?([0-9a-fA-F]{6})$').firstMatch(value);
+    if (match == null) return '#16a34a';
+    return '#${match.group(1)!.toLowerCase()}';
+  }
+
+  /// 6-char uppercase hex color (e.g. `16A34A`) for PDF rendering.
+  String get brandColorHex => normalizeBrandColor(brandColor).substring(1).toUpperCase();
+
+  /// ARGB color value for Flutter `Color(profile.brandColorValue)`.
+  int get brandColorValue => int.parse('FF$brandColorHex', radix: 16);
+
   static String? resolveLogoUrl(String? raw) {
     if (raw == null || raw.trim().isEmpty) return null;
     final trimmed = raw.trim();
@@ -183,8 +212,21 @@ class UserProfile {
       proEnd = DateTime.tryParse(userMap['pro_ends_at'].toString());
     }
 
-    final rawLogo = bizMap?['logo_url'] ?? bizMap?['logo']?.toString();
+    final rawLogo = (bizMap?['logo_url'] ?? bizMap?['logo'])?.toString().trim();
     final resolvedLogo = resolveLogoUrl(rawLogo);
+    final rawSig = (bizMap?['signature_url'] ?? bizMap?['signature'])?.toString().trim();
+    final resolvedSig = resolveLogoUrl(rawSig);
+    final hasBankData = (bizMap?['bank_name']?.toString().trim().isNotEmpty == true) ||
+        (bizMap?['account_number']?.toString().trim().isNotEmpty == true);
+    final enableBank = bizMap?['enable_bank_details'] != null
+        ? (bizMap!['enable_bank_details'] == true)
+        : hasBankData;
+    final enableSig = bizMap?['enable_signature'] == true;
+    final showPayInst = bizMap?['show_payment_instructions'] != null
+        ? (bizMap!['show_payment_instructions'] == true)
+        : true;
+    final payInst = bizMap?['payment_instructions']?.toString();
+    final brandCol = normalizeBrandColor(bizMap?['brand_color']?.toString());
 
     return UserProfile(
       id: userMap['id'] ?? '',
@@ -198,6 +240,14 @@ class UserProfile {
       businessAddress: bizMap?['address'],
       businessEmail: bizMap?['email'],
       logoUrl: resolvedLogo,
+      rawLogoUrl: (rawLogo != null && rawLogo.isNotEmpty) ? rawLogo : null,
+      signatureUrl: resolvedSig,
+      rawSignatureUrl: (rawSig != null && rawSig.isNotEmpty) ? rawSig : null,
+      brandColor: brandCol,
+      enableSignature: enableSig,
+      enableBankDetails: enableBank,
+      showPaymentInstructions: showPayInst,
+      paymentInstructions: (payInst != null && payInst.trim().isNotEmpty) ? payInst : null,
       taxId: bizMap?['tax_id'],
       bankName: bizMap?['bank_name'],
       accountName: bizMap?['account_name'],
@@ -227,6 +277,14 @@ class UserProfile {
       'address': businessAddress,
       'email_biz': businessEmail,
       'logo_url': logoUrl,
+      'raw_logo_url': rawLogoUrl,
+      'signature_url': signatureUrl,
+      'raw_signature_url': rawSignatureUrl,
+      'brand_color': brandColor,
+      'enable_signature': enableSignature,
+      'enable_bank_details': enableBankDetails,
+      'show_payment_instructions': showPaymentInstructions,
+      'payment_instructions': paymentInstructions,
       'tax_id': taxId,
       'bank_name': bankName,
       'account_name': accountName,
@@ -258,6 +316,19 @@ class UserProfile {
       businessAddress: map['address']?.toString(),
       businessEmail: (map['email_biz'] ?? map['business_email'])?.toString(),
       logoUrl: map['logo_url']?.toString(),
+      rawLogoUrl: map['raw_logo_url']?.toString() ?? map['logo_url']?.toString(),
+      signatureUrl: map['signature_url']?.toString(),
+      rawSignatureUrl: map['raw_signature_url']?.toString() ?? map['signature_url']?.toString(),
+      brandColor: normalizeBrandColor(map['brand_color']?.toString()),
+      enableSignature: map['enable_signature'] == true,
+      enableBankDetails: map['enable_bank_details'] != null
+          ? (map['enable_bank_details'] == true)
+          : ((map['bank_name']?.toString().trim().isNotEmpty == true) ||
+              (map['account_number']?.toString().trim().isNotEmpty == true)),
+      showPaymentInstructions: map['show_payment_instructions'] != null
+          ? (map['show_payment_instructions'] == true)
+          : true,
+      paymentInstructions: map['payment_instructions']?.toString(),
       taxId: map['tax_id']?.toString(),
       bankName: map['bank_name']?.toString(),
       accountName: map['account_name']?.toString(),

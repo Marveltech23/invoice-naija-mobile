@@ -100,6 +100,11 @@ class Invoice {
   final String? accountName;
   final String? businessNameSnapshot;
   final String? businessLogoUrl;
+  final String? businessSignatureUrl;
+  final String? brandColorSnapshot;
+  final String? paymentInstructionsSnapshot;
+  final bool? showBankAccount;
+  final bool? enableSignatureSnapshot;
   final String? notes;
   final int editCount;
   final String? userId;
@@ -130,6 +135,11 @@ class Invoice {
     this.accountName,
     this.businessNameSnapshot,
     this.businessLogoUrl,
+    this.businessSignatureUrl,
+    this.brandColorSnapshot,
+    this.paymentInstructionsSnapshot,
+    this.showBankAccount,
+    this.enableSignatureSnapshot,
     this.notes,
     this.editCount = 0,
     this.userId,
@@ -226,6 +236,11 @@ class Invoice {
       accountName: map['account_name_snapshot'] ?? map['account_name'],
       businessNameSnapshot: map['business_name_snapshot'] ?? map['business_name'],
       businessLogoUrl: map['business_logo_url_snapshot'] ?? map['logo_url'],
+      businessSignatureUrl: (map['business_signature_url_snapshot'] ?? map['signature_url'])?.toString(),
+      brandColorSnapshot: map['brand_color_snapshot']?.toString(),
+      paymentInstructionsSnapshot: map['payment_instructions_snapshot']?.toString(),
+      showBankAccount: map['show_bank_account'] != null ? (map['show_bank_account'] == true) : null,
+      enableSignatureSnapshot: map['enable_signature_snapshot'] != null ? (map['enable_signature_snapshot'] == true) : null,
       notes: map['notes'],
       editCount: (map['edit_count'] is num) ? (map['edit_count'] as num).toInt() : 0,
       userId: map['user_id']?.toString(),
@@ -259,6 +274,11 @@ class Invoice {
       'account_name_snapshot': accountName,
       if (businessNameSnapshot != null) 'business_name_snapshot': businessNameSnapshot,
       if (businessLogoUrl != null) 'business_logo_url_snapshot': businessLogoUrl,
+      if (businessSignatureUrl != null) 'business_signature_url_snapshot': businessSignatureUrl,
+      if (brandColorSnapshot != null) 'brand_color_snapshot': brandColorSnapshot,
+      if (paymentInstructionsSnapshot != null) 'payment_instructions_snapshot': paymentInstructionsSnapshot,
+      if (showBankAccount != null) 'show_bank_account': showBankAccount,
+      if (enableSignatureSnapshot != null) 'enable_signature_snapshot': enableSignatureSnapshot,
       'notes': notes,
       'edit_count': editCount,
       if (userId != null) 'user_id': userId,

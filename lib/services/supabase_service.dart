@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
@@ -155,22 +156,30 @@ class SupabaseService {
     String table,
     Map<String, dynamic> payload,
   ) async {
+    const optionalCols = [
+      'source_platform',
+      'created_by_name_snapshot',
+      'business_phone_snapshot',
+      'business_email_snapshot',
+      'business_address_snapshot',
+      'business_signature_url_snapshot',
+      'brand_color_snapshot',
+      'payment_instructions_snapshot',
+      'show_bank_account',
+      'enable_signature_snapshot',
+    ];
     final attempt = Map<String, dynamic>.from(payload);
-    for (var i = 0; i < 3; i++) {
+    for (var i = 0; i < 6; i++) {
       try {
         await client.from(table).insert(attempt);
         return;
       } catch (e) {
         var stripped = false;
-        if (attempt.containsKey('source_platform') &&
-            _isMissingColumnError(e, 'source_platform')) {
-          attempt.remove('source_platform');
-          stripped = true;
-        }
-        if (attempt.containsKey('created_by_name_snapshot') &&
-            _isMissingColumnError(e, 'created_by_name_snapshot')) {
-          attempt.remove('created_by_name_snapshot');
-          stripped = true;
+        for (final col in optionalCols) {
+          if (attempt.containsKey(col) && _isMissingColumnError(e, col)) {
+            attempt.remove(col);
+            stripped = true;
+          }
         }
         if (!stripped) rethrow;
       }
@@ -707,13 +716,140 @@ class SupabaseService {
     }
   }
 
+  static const String _assetsBucket = 'invoice-assets';
+
+  static String _mimeTypeForExt(String ext) {
+    switch (ext.toLowerCase()) {
+      case 'png':
+        return 'image/png';
+      case 'jpg':
+      case 'jpeg':
+        return 'image/jpeg';
+      case 'webp':
+        return 'image/webp';
+      case 'gif':
+        return 'image/gif';
+      case 'svg':
+        return 'image/svg+xml';
+      case 'bmp':
+        return 'image/bmp';
+      default:
+        return 'application/octet-stream';
+    }
+  }
+
+  static String? _extractStorageObjectPath(String? filePathOrUrl) {
+    final raw = (filePathOrUrl ?? '').trim();
+    if (raw.isEmpty) return null;
+    if (raw.startsWith('http://') || raw.startsWith('https://')) {
+      const marker = '/object/public/$_assetsBucket/';
+      final idx = raw.indexOf(marker);
+      if (idx == -1) return null;
+      var path = raw.substring(idx + marker.length);
+      final qIdx = path.indexOf('?');
+      if (qIdx != -1) path = path.substring(0, qIdx);
+      return path.trim().isEmpty ? null : path.trim();
+    }
+    return raw;
+  }
+
+  /// Uploads a business logo or signature image to Supabase Storage (`invoice-assets`),
+  /// returning the relative storage path (e.g. `logos/1234_uuid.png`) matching Web.
+  static Future<String> uploadBusinessAsset(
+    Uint8List bytes, {
+    required String fileName,
+    String folder = 'logos',
+  }) async {
+    if (bytes.isEmpty) {
+      throw Exception('Selected image is empty. Please choose another image.');
+    }
+    const maxBytes = 5 * 1024 * 1024;
+    if (bytes.length > maxBytes) {
+      throw Exception('Image exceeds the 5MB limit. Please choose a smaller image.');
+    }
+
+    final parts = fileName.trim().split('.');
+    var ext = parts.length > 1 ? parts.last.toLowerCase() : 'png';
+    const allowed = {'png', 'jpg', 'jpeg', 'webp', 'gif', 'svg', 'bmp'};
+    if (!allowed.contains(ext)) {
+      ext = 'png';
+    }
+
+    final objectPath = '$folder/${DateTime.now().millisecondsSinceEpoch}_${const Uuid().v4()}.$ext';
+    await client.storage.from(_assetsBucket).uploadBinary(
+      objectPath,
+      bytes,
+      fileOptions: FileOptions(
+        contentType: _mimeTypeForExt(ext),
+        upsert: true,
+        cacheControl: '31536000',
+      ),
+    );
+    return objectPath;
+  }
+
+  /// Deletes a business asset from Storage only if it is not referenced in any
+  /// historical invoice or quotation snapshot (matches Web deleteFile safety).
+  static Future<void> deleteBusinessAssetIfUnreferenced(String? filePathOrUrl) async {
+    final storagePath = _extractStorageObjectPath(filePathOrUrl);
+    if (storagePath == null) return;
+
+    final raw = (filePathOrUrl ?? '').trim();
+    final publicUrl = UserProfile.resolveLogoUrl(storagePath) ?? raw;
+    try {
+      final invRefs = await client
+          .from('invoices')
+          .select('id')
+          .or(
+            'business_logo_url_snapshot.eq.$raw,'
+            'business_logo_url_snapshot.eq.$storagePath,'
+            'business_logo_url_snapshot.eq.$publicUrl,'
+            'business_signature_url_snapshot.eq.$raw,'
+            'business_signature_url_snapshot.eq.$storagePath,'
+            'business_signature_url_snapshot.eq.$publicUrl',
+          )
+          .limit(1);
+      if (invRefs.isNotEmpty) return;
+
+      final quoteRefs = await client
+          .from('quotations')
+          .select('id')
+          .or(
+            'business_logo_url_snapshot.eq.$raw,'
+            'business_logo_url_snapshot.eq.$storagePath,'
+            'business_logo_url_snapshot.eq.$publicUrl,'
+            'business_signature_url_snapshot.eq.$raw,'
+            'business_signature_url_snapshot.eq.$storagePath,'
+            'business_signature_url_snapshot.eq.$publicUrl',
+          )
+          .limit(1);
+      if (quoteRefs.isNotEmpty) return;
+    } catch (_) {
+      // Non-fatal reference check: skip deletion if unable to verify safety.
+      return;
+    }
+
+    try {
+      await client.storage.from(_assetsBucket).remove([storagePath]);
+    } catch (_) {}
+  }
+
   static Future<void> updateBusinessProfile({
     required String businessName,
     String? phone,
     String? email,
     String? address,
     String? logoUrl,
+    bool clearLogo = false,
+    String? signatureUrl,
+    bool clearSignature = false,
+    String? brandColor,
+    bool? enableSignature,
+    bool? enableBankDetails,
+    bool? showPaymentInstructions,
+    String? paymentInstructions,
     String? taxId,
+    String? currency,
     String? bankName,
     String? accountName,
     String? accountNumber,
@@ -733,20 +869,39 @@ class SupabaseService {
       }
     }
 
+    final bankEnabled = enableBankDetails ?? profile?.enableBankDetails ?? true;
+    final sigEnabled = enableSignature ?? profile?.enableSignature ?? false;
+    final payInstEnabled = showPaymentInstructions ?? profile?.showPaymentInstructions ?? true;
+
     final data = <String, dynamic>{
       'business_name': businessName,
       'phone': phone,
       'email': email,
       'address': address,
       'tax_id': taxId,
-      'bank_name': bankName,
-      'account_name': accountName,
-      'account_number': accountNumber,
+      if (currency != null && currency.trim().isNotEmpty) 'currency': currency.trim().toUpperCase(),
+      if (brandColor != null && brandColor.trim().isNotEmpty)
+        'brand_color': UserProfile.normalizeBrandColor(brandColor),
+      'enable_signature': sigEnabled,
+      'enable_bank_details': bankEnabled,
+      'bank_name': bankEnabled ? bankName : null,
+      'account_name': bankEnabled ? accountName : null,
+      'account_number': bankEnabled ? accountNumber : null,
+      'show_payment_instructions': payInstEnabled,
+      'payment_instructions': payInstEnabled ? paymentInstructions : null,
       'updated_at': DateTime.now().toIso8601String(),
     };
 
-    if (logoUrl != null && logoUrl.trim().isNotEmpty) {
+    if (clearLogo) {
+      data['logo_url'] = null;
+    } else if (logoUrl != null && logoUrl.trim().isNotEmpty) {
       data['logo_url'] = logoUrl.trim();
+    }
+
+    if (clearSignature || !sigEnabled) {
+      data['signature_url'] = null;
+    } else if (signatureUrl != null && signatureUrl.trim().isNotEmpty) {
+      data['signature_url'] = signatureUrl.trim();
     }
 
     if (bizId != null) {
@@ -761,6 +916,7 @@ class SupabaseService {
         'active_business_profile_id': newBiz['id'],
       }).eq('id', user.id);
     }
+    _invalidateProfileCache();
     WorkspaceService.notifyWorkspaceChanged();
   }
 
@@ -1261,6 +1417,12 @@ class SupabaseService {
 
     final creatorSnapshot = _resolveCreatorNameSnapshot(user);
 
+    final includeBank = bankName != null || accountNumber != null || profile.enableBankDetails;
+    final signatureSnapshot = profile.enableSignature
+        ? (profile.rawSignatureUrl ?? profile.signatureUrl)
+        : null;
+    final instructionsSnapshot = profile.showPaymentInstructions ? profile.paymentInstructions : null;
+
     final invoice = Invoice(
       id: invoiceId,
       invoiceNumber: invoiceNumber,
@@ -1279,11 +1441,16 @@ class SupabaseService {
       status: 'pending',
       dueDate: dueDate ?? DateTime.now().add(const Duration(days: 14)),
       createdAt: DateTime.now(),
-      bankName: bankName ?? profile.bankName,
-      accountNumber: accountNumber ?? profile.accountNumber,
-      accountName: accountName ?? profile.accountName,
+      bankName: includeBank ? (bankName ?? profile.bankName) : null,
+      accountNumber: includeBank ? (accountNumber ?? profile.accountNumber) : null,
+      accountName: includeBank ? (accountName ?? profile.accountName) : null,
       businessNameSnapshot: profile.businessName,
-      businessLogoUrl: profile.logoUrl,
+      businessLogoUrl: profile.rawLogoUrl ?? profile.logoUrl,
+      businessSignatureUrl: signatureSnapshot,
+      brandColorSnapshot: profile.brandColor,
+      paymentInstructionsSnapshot: instructionsSnapshot,
+      showBankAccount: includeBank,
+      enableSignatureSnapshot: profile.enableSignature,
       notes: notes,
       userId: user.id,
       createdBy: user.id,
@@ -1297,6 +1464,15 @@ class SupabaseService {
     map['created_by'] = user.id;
     map['created_by_name_snapshot'] = creatorSnapshot;
     map['source_platform'] = _sourcePlatform;
+    if (profile.businessPhone != null && profile.businessPhone!.isNotEmpty) {
+      map['business_phone_snapshot'] = profile.businessPhone;
+    }
+    if (profile.businessEmail != null && profile.businessEmail!.isNotEmpty) {
+      map['business_email_snapshot'] = profile.businessEmail;
+    }
+    if (profile.businessAddress != null && profile.businessAddress!.isNotEmpty) {
+      map['business_address_snapshot'] = profile.businessAddress;
+    }
     if (quotationId != null) {
       map['quotation_id'] = quotationId;
     }

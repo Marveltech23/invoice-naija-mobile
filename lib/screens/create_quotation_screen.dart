@@ -98,15 +98,37 @@ class _CreateQuotationScreenState extends State<CreateQuotationScreen> {
         unitPrice: i.unitPrice,
         costPrice: i.costPrice,
       )));
-    } else if (widget.preselectedCustomer != null) {
-      _applyCustomer(widget.preselectedCustomer!);
+    } else {
+      final cachedProfile = LocalCacheService.getCachedUserProfile(
+        expectedUserId: SupabaseService.currentUser?.id ?? '',
+      );
+      final cachedCode = (cachedProfile?.currency ?? _activeWorkspace?.currency ?? '').toUpperCase();
+      if (AppConstants.currencySymbols.containsKey(cachedCode)) {
+        _selectedCurrency = cachedCode;
+      }
+      if (widget.preselectedCustomer != null) {
+        _applyCustomer(widget.preselectedCustomer!);
+      }
     }
   }
 
   Future<void> _loadWorkspaceContext() async {
-    final ws = await WorkspaceService.getActiveWorkspace().catchError((_) => null);
+    final results = await Future.wait<dynamic>([
+      WorkspaceService.getActiveWorkspace().catchError((_) => null),
+      SupabaseService.getUserProfile().catchError((_) => null),
+    ]);
     if (mounted) {
-      setState(() => _activeWorkspace = ws);
+      final ws = results[0] as WorkspaceSummary?;
+      final profile = results[1];
+      setState(() {
+        _activeWorkspace = ws;
+        if (widget.quotationToEdit == null) {
+          final code = (profile?.currency ?? ws?.currency ?? '').toUpperCase();
+          if (AppConstants.currencySymbols.containsKey(code)) {
+            _selectedCurrency = code;
+          }
+        }
+      });
     }
   }
 
