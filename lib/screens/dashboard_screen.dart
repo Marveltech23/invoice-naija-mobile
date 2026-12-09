@@ -872,7 +872,10 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
               ],
 
               _buildQuickActions(),
-              const SizedBox(height: 20),
+              const SizedBox(height: 16),
+
+              _buildWhatsAppBannerCard(),
+              const SizedBox(height: 16),
 
               if (_activeWorkspace?.isOwner == true && _teamMembers.isNotEmpty) ...[
                 OwnerOversightFilterBar(
@@ -1143,6 +1146,103 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
     );
   }
 
+  void _navigateToWhatsAppAssistant() {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => WhatsAppAssistantScreen(
+          initialPhone: _profile?.businessPhone ?? '',
+          businessProfileId: _activeWorkspace?.id ?? _profile?.activeBusinessProfileId,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildWhatsAppBannerCard() {
+    return Material(
+      color: const Color(0xFFECFDF5),
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        onTap: _navigateToWhatsAppAssistant,
+        borderRadius: BorderRadius.circular(16),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: const Color(0xFF25D366).withValues(alpha: 0.35)),
+          ),
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(9),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF25D366),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Icon(
+                  Icons.chat_rounded,
+                  color: AppColors.white,
+                  size: 20,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'WhatsApp Invoice Bot',
+                      style: GoogleFonts.figtree(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 14,
+                        color: AppColors.ink,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Chat or send a voice note to create PDF & Image invoices',
+                      style: GoogleFonts.figtree(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: const Color(0xFF0F766E),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF128C7E),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'Open',
+                      style: GoogleFonts.figtree(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 12,
+                        color: AppColors.white,
+                      ),
+                    ),
+                    const SizedBox(width: 2),
+                    const Icon(
+                      Icons.chevron_right_rounded,
+                      size: 16,
+                      color: AppColors.white,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildQuickActions() {
     final ws = _activeWorkspace;
     final canCreateInvoice = _canCreateInvoice;
@@ -1171,6 +1271,12 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
             ),
             const SizedBox(width: 8),
           ],
+          _buildActionButton(
+            label: 'WhatsApp Bot',
+            icon: Icons.chat_rounded,
+            onTap: _navigateToWhatsAppAssistant,
+          ),
+          const SizedBox(width: 8),
           if (canCreateQuote) ...[
             _buildActionButton(
               label: 'New Quote',
@@ -1207,21 +1313,6 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
               onTap: _navigateToExpenses,
             ),
           ],
-          const SizedBox(width: 8),
-          _buildActionButton(
-            label: 'WhatsApp Bot',
-            icon: Icons.chat_rounded,
-            onTap: () {
-              Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => WhatsAppAssistantScreen(
-                    initialPhone: _profile?.businessPhone ?? '',
-                    businessProfileId: _activeWorkspace?.id ?? _profile?.activeBusinessProfileId,
-                  ),
-                ),
-              );
-            },
-          ),
         ],
       ),
     );
