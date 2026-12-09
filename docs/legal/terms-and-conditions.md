@@ -1,14 +1,12 @@
 # InvoiceNaija Terms and Conditions
 
-**Effective date:** [[EFFECTIVE_DATE]]
-
-> DRAFT — not legal advice. Replace every `[[PLACEHOLDER]]` before publishing.
+**Effective date:** 7 December 2026
 
 ## 1. Agreement
 
 These Terms form an agreement between you and **MARVAB TECHNOLOGIES LTD** (CAC Registration No. 8591876), a private company limited by shares incorporated in Nigeria, with its registered office at 658/659, Arab Road, Kubwa, FCT, Nigeria ("we", "us"). They govern your use of InvoiceNaija: the Android app, the website at https://www.invoicenaijaapp.com, and related services (the "Service"). By creating an account or using the Service, you accept these Terms and our Privacy Policy (https://www.invoicenaijaapp.com/privacy).
 
-The InvoiceNaija Android app on Google Play is published under the developer name **[[PLAY_DEVELOPER_NAME]]** on behalf of MARVAB TECHNOLOGIES LTD. <!-- Legal review: confirm this wording until the app moves to a MARVAB organisation account. -->
+The InvoiceNaija Android app on Google Play is published under the developer name **PLENTYVIBES TECHNOLOGIES LIMITED** on behalf of MARVAB TECHNOLOGIES LTD. <!-- Legal review: confirm this wording until the app moves to a MARVAB organisation account. -->
 
 If you use the Service for a business, you confirm that you are authorised to accept these Terms on its behalf.
 
@@ -20,7 +18,7 @@ You must be at least **18** years old and able to enter a binding contract.
 
 - Keep your login details confidential. You are responsible for everything done under your account.
 - Give us accurate information and keep it up to date.
-- Tell us promptly at [[SUPPORT_EMAIL]] if you suspect unauthorised access.
+- Tell us promptly at Marvity23@gmail.com if you suspect unauthorised access.
 
 ## 4. The Service
 
@@ -95,4 +93,4 @@ These Terms are governed by the laws of the **Federal Republic of Nigeria**. The
 
 ## 16. Contact
 
-MARVAB TECHNOLOGIES LTD · 658/659, Arab Road, Kubwa, FCT, Nigeria · [[SUPPORT_EMAIL]]
+MARVAB TECHNOLOGIES LTD · 658/659, Arab Road, Kubwa, FCT, Nigeria · Marvity23@gmail.com

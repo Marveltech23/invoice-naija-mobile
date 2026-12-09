@@ -1,19 +1,17 @@
 # InvoiceNaija Privacy Policy
 
-**Effective date:** [[EFFECTIVE_DATE]]
-**Last updated:** [[EFFECTIVE_DATE]]
-
-> DRAFT — prepared from a review of the InvoiceNaija mobile app and backend on 2026-12-04. Not legal advice. Replace every `[[PLACEHOLDER]]` before publishing.
+**Effective date:** 7 December 2026
+**Last updated:** 7 December 2026
 
 ## 1. Who we are
 
 InvoiceNaija ("InvoiceNaija", "we", "us", "our") is provided by **MARVAB TECHNOLOGIES LTD** (CAC Registration No. 8591876), a private company limited by shares incorporated in Nigeria, with its registered office at 658/659, Arab Road, Kubwa, FCT, Nigeria. We are the data controller for the personal data described in this policy.
 
-The InvoiceNaija Android app on Google Play is published under the developer name **[[PLAY_DEVELOPER_NAME]]** on behalf of MARVAB TECHNOLOGIES LTD. <!-- Legal review: confirm this wording and the data-controller position until the app moves to a MARVAB organisation account. -->
+The InvoiceNaija Android app on Google Play is published under the developer name **PLENTYVIBES TECHNOLOGIES LIMITED** on behalf of MARVAB TECHNOLOGIES LTD. <!-- Legal review: confirm this wording and the data-controller position until the app moves to a MARVAB organisation account. -->
 
 This policy covers the InvoiceNaija mobile app for Android, the website and web app at https://www.invoicenaijaapp.com, and related services (together, the "Service").
 
-**Contact:** [[PRIVACY_EMAIL]] · [[SUPPORT_PHONE]]
+**Contact:** Marvity23@gmail.com
 For any privacy question or request, contact us at the address above.
 
 ## 2. What InvoiceNaija does
@@ -61,7 +59,7 @@ To make the app faster and usable with a weak connection, the app keeps a copy o
 
 ### 3.5 Notifications
 
-Payment reminders, due and overdue alerts, quotation expiry alerts, weekly and monthly summaries and plan expiry reminders are **generated on your device** from your own data. We do not use a push-notification service to send them. You can turn notifications off in the app or in Android settings.
+Payment reminders, due and overdue alerts, quotation expiry alerts, weekly and monthly summaries, plan expiry reminders and account announcements are delivered through **on-device scheduled notifications** and **remote push notifications** using **Firebase Cloud Messaging (Google)**. When you sign in on the Android app, the app registers a device push notification token (`user_push_tokens`) linked to your account so we can deliver timely alerts even when the app is closed. The token is deleted when you sign out or delete your account. You can turn notifications off in the app or in Android settings.
 
 ## 4. Why we use your data and our lawful bases (NDPA 2023)
 
@@ -82,10 +80,12 @@ We share personal data only with service providers that help us run the Service,
 
 | Provider | Role | Data |
 |---|---|---|
-| Supabase | Database, authentication, file storage ([[SUPABASE_REGION]]) | All account and business data |
+| Supabase | Database, authentication, file storage (West EU (Ireland) eu-west-1) | All account and business data |
+| Resend | Delivery of authentication, verification, and password-reset emails | Email address |
 | Vercel | Hosting of our website and payment API | Data passing through our API requests |
 | Paystack | Payment processing (website) | Email, amount, transaction metadata |
 | Google (Google Play) | App distribution and in-app purchases (if applicable) | Purchase and subscription data |
+| Firebase Cloud Messaging (Google) | Delivery of remote push notifications (Android) | Device push notification token (`user_push_tokens`) and alert payload |
 | Google Fonts | Delivery of fonts used by the app | Technical request data (such as IP address) when fonts are downloaded |
 
 **Within your workspace:** if you invite team members, they can see the business records their role allows. Workspace owners can see records created by their team members.
@@ -122,11 +122,11 @@ Under the NDPA you can:
 You can also complain to the **Nigeria Data Protection Commission (NDPC)**.
 
 - **Delete your account:** in the app under **Profile → Delete Account**, or at https://www.invoicenaijaapp.com/delete-account.
-- **Any other request:** email [[PRIVACY_EMAIL]]. We will respond within the time the law requires.
+- **Any other request:** email Marvity23@gmail.com. We will respond within the time the law requires.
 
 ## 10. Children
 
-InvoiceNaija is a business tool for people aged **18** and over. We do not knowingly collect data from children. If you believe a child has given us data, contact [[PRIVACY_EMAIL]] and we will delete it.
+InvoiceNaija is a business tool for people aged **18** and over. We do not knowingly collect data from children. If you believe a child has given us data, contact Marvity23@gmail.com and we will delete it.
 
 ## 11. Changes to this policy
 
@@ -134,4 +134,4 @@ We will post any update here and change the "Last updated" date. If the changes 
 
 ## 12. Contact
 
-MARVAB TECHNOLOGIES LTD · 658/659, Arab Road, Kubwa, FCT, Nigeria · [[PRIVACY_EMAIL]]
+MARVAB TECHNOLOGIES LTD · 658/659, Arab Road, Kubwa, FCT, Nigeria · Marvity23@gmail.com

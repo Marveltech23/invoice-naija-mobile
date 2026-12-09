@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../core/constants.dart';
 import '../core/theme.dart';
 import '../models/admin_message.dart';
 import '../services/admin_messages_service.dart';
@@ -131,7 +132,8 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
 
     // 1. Admin broadcast / direct alert -> MessagesScreen
     final adminMsgId = InvoiceNotificationService.parseAdminMessagePayload(payload);
-    if (adminMsgId != null) {
+    if (adminMsgId != null ||
+        payload == InvoiceNotificationService.adminMessagesInboxPayload) {
       InvoiceNotificationService.tappedPayload.value = null;
       if (!mounted) return;
       Navigator.of(context).push(
@@ -197,12 +199,13 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
       return;
     }
 
-    // 4. Subscription renewal countdown -> Settings & Profile tab + In-App Pricing for owners/solo
+    // 4. Subscription renewal countdown -> Settings & Profile tab (+ Pricing in direct Paystack builds)
     if (InvoiceNotificationService.isSubscriptionPayload(payload)) {
       InvoiceNotificationService.tappedPayload.value = null;
       if (!mounted) return;
       _selectTab(4);
-      if (profile == null || !profile.isInvitedTeamMember) {
+      if (AppConstants.allowsDirectPaystack &&
+          (profile == null || !profile.isInvitedTeamMember)) {
         Navigator.of(context).push<bool>(
           MaterialPageRoute(
             builder: (_) => PricingScreen(initialProfile: profile),

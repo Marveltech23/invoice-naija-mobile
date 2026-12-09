@@ -165,16 +165,31 @@ void main() {
         );
       });
 
+      final fakeSession = Session(
+        accessToken: 'jwt-test-verify-123',
+        tokenType: 'bearer',
+        user: User(
+          id: 'user-123',
+          appMetadata: const {},
+          userMetadata: const {},
+          aud: 'authenticated',
+          createdAt: '2026-01-01T00:00:00Z',
+          email: 'owner@marvabtech.com',
+        ),
+      );
+
       final option = PaystackPurchaseOption.unitPack(PlatformPricing.defaults.unitPacks[2]);
       final res = await PaystackService.verifyAndActivatePayment(
         reference: 'psk_ref_units_50',
         option: option,
         userId: 'user-123',
         httpClient: mockClient,
+        overrideSession: fakeSession,
         skipCacheRefresh: true,
       );
 
       expect(captured.url.toString(), 'https://www.invoicenaijaapp.com/api/verify-payment');
+      expect(captured.headers['Authorization'], 'Bearer jwt-test-verify-123');
       final sentBody = jsonDecode(captured.body) as Map<String, dynamic>;
       expect(sentBody['reference'], 'psk_ref_units_50');
       expect(sentBody['userId'], 'user-123');

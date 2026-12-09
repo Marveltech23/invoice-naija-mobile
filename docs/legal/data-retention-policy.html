@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Data Retention Policy — InvoiceNaija</title>
+  <style>:root {
+  --bg: #f6f7f5;
+  --surface: #ffffff;
+  --ink: #23283d;
+  --muted: #6b7280;
+  --border: #e4e6e1;
+  --brand: #23a948;
+  --brand-tint: #eaf7ee;
+  --warn-bg: #fffbeb;
+  --warn-border: #fde68a;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Arial, sans-serif;
+  background: var(--bg);
+  color: var(--ink);
+  line-height: 1.65;
+  padding: 24px 16px 56px;
+}
+.container {
+  max-width: 860px;
+  margin: 0 auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  padding: 28px 22px;
+}
+@media (min-width: 640px) {
+  .container { padding: 40px 44px; }
+}
+.brand-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 18px;
+  margin-bottom: 24px;
+  border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+.brand-name {
+  font-weight: 800;
+  font-size: 18px;
+  letter-spacing: -0.02em;
+}
+.brand-name span { color: var(--brand); }
+.pill {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--brand-tint);
+  color: #088d44;
+}
+h1 { font-size: 28px; line-height: 1.2; margin: 0 0 12px; letter-spacing: -0.02em; }
+h2 { font-size: 20px; margin: 28px 0 10px; padding-top: 8px; border-top: 1px solid var(--border); }
+h3 { font-size: 16px; margin: 20px 0 8px; color: var(--ink); }
+p { margin: 0 0 14px; color: #353b52; }
+ul, ol { margin: 0 0 16px; padding-left: 22px; color: #353b52; }
+li { margin-bottom: 6px; }
+blockquote {
+  margin: 14px 0 18px;
+  padding: 12px 16px;
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-border);
+  border-radius: 12px;
+  color: #92400e;
+  font-size: 14px;
+}
+blockquote p { margin: 0; color: inherit; }
+code {
+  background: #f1f3ef;
+  padding: 2px 6px;
+  border-radius: 6px;
+  font-size: 0.9em;
+}
+a { color: #088d44; word-break: break-word; }
+.table-wrap { overflow-x: auto; margin: 16px 0 20px; border: 1px solid var(--border); border-radius: 12px; }
+table { width: 100%; border-collapse: collapse; min-width: 480px; font-size: 14px; }
+th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+th { background: var(--bg); font-weight: 700; color: var(--ink); }
+tr:last-child td { border-bottom: none; }
+hr { border: none; border-top: 1px solid var(--border); margin: 24px 0; }
+.footer-note {
+  margin-top: 32px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+  color: var(--muted);
+}
+@media print {
+  body { background: #fff; padding: 0; }
+  .container { border: none; border-radius: 0; padding: 0; }
+}</style>
+</head>
+<body>
+  <main class="container">
+    <div class="brand-bar">
+      <div class="brand-name">Invoice<span>Naija</span></div>
+      <span class="pill">Legal &amp; Compliance</span>
+    </div>
+    <h1>InvoiceNaija Data Retention &amp; Deletion Policy</h1>
+<p><strong>Effective date:</strong> 7 December 2026<br />
+<strong>Last updated:</strong> 7 December 2026</p>
+<blockquote><p>DRAFT — not legal advice. Replace every <code>[[PLACEHOLDER]]</code> before publishing.</p></blockquote>
+<h2>1. Purpose</h2>
+<p>This Data Retention Policy describes how <strong>MARVAB TECHNOLOGIES LTD</strong> (CAC Registration No. 8591876), 658/659, Arab Road, Kubwa, FCT, Nigeria retains, archives, and deletes personal and business data processed through <strong>InvoiceNaija</strong> (<code>https://www.invoicenaijaapp.com</code> and the InvoiceNaija Android app) in alignment with the <strong>Nigeria Data Protection Act 2023 (NDPA)</strong> and Google Play User Data requirements.</p>
+<hr />
+<h2>2. Retention Schedule by Data Category</h2>
+<div class="table-wrap"><table><thead><tr><th>Data Category</th><th>Storage Location</th><th>Active Retention</th><th>Post-Deletion / Expiry Retention</th><th>Reason</th></tr></thead><tbody><tr><td><strong>Account &amp; Auth Credentials</strong> (<code>id</code>, <code>email</code>, hashed credentials, role)</td><td>Supabase Auth &amp; <code>users</code></td><td>While account is active</td><td>Permanently deleted within <strong>30 days</strong> of verified deletion request</td><td>Core authentication &amp; account management</td></tr><tr><td><strong>Business Profile &amp; Branding</strong> (name, contact details, CAC/TIN, bank details, uploaded logo/signature)</td><td><code>business_profiles</code>, Supabase Storage</td><td>While workspace/account is active</td><td>Permanently deleted within <strong>30 days</strong> of owner account deletion</td><td>Document generation &amp; branding</td></tr><tr><td><strong>Invoices, Quotations, Receipts, Customers, Expenses &amp; Private Costs</strong></td><td>Workspace tables (<code>invoices</code>, <code>quotations</code>, <code>receipts</code>, <code>customers</code>, <code>expenses</code>, <code>invoice_item_costs</code>)</td><td>While workspace is active</td><td>Hard-deleted within <strong>30 days</strong> when solo user or owner deletes their workspace</td><td>Core SaaS service delivery</td></tr><tr><td><strong>Team Memberships &amp; Invitations</strong></td><td><code>business_members</code>, <code>business_invitations</code>, <code>business_activity_logs</code></td><td>While active or pending</td><td>Membership removed upon revocation, offboarding, or account deletion</td><td>Workspace access control &amp; auditability</td></tr><tr><td><strong>Payment &amp; Subscription Transaction Records</strong> (<code>payment_reference</code>, <code>amount</code>, <code>currency</code>, <code>plan</code>, <code>status</code>, dates)</td><td><code>payment_transactions</code>, <code>subscriptions</code>, <code>business_subscriptions</code></td><td>While account is active</td><td>Retained for <strong>6 years</strong> after transaction/deletion (decoupled from deleted business records)</td><td>Nigerian tax, financial audit &amp; statutory accounting obligations</td></tr><tr><td><strong>Client Diagnostic &amp; Error Logs</strong> (<code>client_error_logs</code>: error ID, context, screen/route, stack trace, email)</td><td>Supabase <code>client_error_logs</code></td><td>Rolling window</td><td>Automatically purged after <strong>90 days</strong> (or cleared on account deletion)</td><td>Security, debugging &amp; reliability</td></tr><tr><td><strong>Encrypted Database Backups</strong></td><td>Managed cloud backups (West EU (Ireland) eu-west-1)</td><td>Rolling backup snapshots</td><td>Overwritten within <strong>30 days</strong></td><td>Disaster recovery &amp; data integrity</td></tr><tr><td><strong>On-Device Cache &amp; Generated PDFs</strong></td><td>Android <code>SharedPreferences</code> &amp; private app cache</td><td>While signed in on device</td><td>Cleared on <strong>Sign Out</strong>, <strong>Account Deletion</strong>, or app uninstall</td><td>Offline usability &amp; PDF sharing</td></tr></tbody></table></div>
+<hr />
+<h2>3. Soft-Deleted vs Hard-Deleted Records</h2>
+<ul><li>When you delete an invoice, quotation, customer, or expense during normal app use, records may first be marked with a <code>deleted_at</code> timestamp to protect ledger integrity and prevent accidental loss before full workspace cleanup.</li><li>When you execute <strong>Account Deletion</strong>, your personal account and owned business records are scheduled for full permanent deletion within <strong>30 days</strong> (immediately removed from active systems via server-side deletion and purged from backups within 30 days).</li></ul>
+<hr />
+<h2>4. Workspace Owners &amp; Staff Account Deletion Rules</h2>
+<ul><li><strong>Workspace Owners with Active Staff:</strong> If you own a Business Workspace with active team members, you must remove or offboard your team members (which transfers their workspace records to the owner&#x27;s account) before deleting your owner account.</li><li><strong>Team Staff Members:</strong> Deleting a staff member&#x27;s personal account removes their login and workspace access immediately; business records issued under the employer&#x27;s Business Workspace remain part of the owner&#x27;s business ledger with the staff member&#x27;s personal link removed (<strong>[[OWNER TO CONFIRM: confirm final staff attribution anonymisation wording with legal review]]</strong>).</li></ul>
+<hr />
+<h2>5. How to Request Deletion or Export</h2>
+<ul><li><strong>In the App:</strong> <strong>Profile → Delete Account</strong> (password verification required).</li><li><strong>Without the App / Support Request:</strong> Visit <code>https://www.invoicenaijaapp.com/delete-account</code> or email <strong><a href="mailto:Marvity23@gmail.com">Marvity23@gmail.com</a></strong> from your registered email with the subject <code>&quot;Delete my InvoiceNaija account&quot;</code>.</li></ul>
+<hr />
+<h2>6. Contact</h2>
+<p>MARVAB TECHNOLOGIES LTD · 658/659, Arab Road, Kubwa, FCT, Nigeria · <a href="mailto:Marvity23@gmail.com">Marvity23@gmail.com</a></p>
+    <div class="footer-note">
+      MARVAB TECHNOLOGIES LTD (CAC Registration No. 8591876) &middot; InvoiceNaija
+    </div>
+  </main>
+</body>
+</html>

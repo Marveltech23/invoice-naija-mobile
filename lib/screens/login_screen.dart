@@ -4,7 +4,9 @@ import '../core/constants.dart';
 import '../core/theme.dart';
 import '../services/supabase_service.dart';
 import '../services/workspace_service.dart';
+import '../widgets/legal_links_row.dart';
 import '../widgets/network_error_dialog.dart';
+import 'forgot_password_screen.dart';
 import 'signup_screen.dart';
 import 'main_navigation_screen.dart';
 
@@ -246,13 +248,53 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                       const SizedBox(height: 16),
 
-                      Text(
-                        'Password',
-                        style: GoogleFonts.figtree(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.ink,
-                        ),
+                      Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 8,
+                        runSpacing: 4,
+                        children: [
+                          Text(
+                            'Password',
+                            style: GoogleFonts.figtree(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.ink,
+                            ),
+                          ),
+                          InkWell(
+                            onTap: () async {
+                              final messenger = ScaffoldMessenger.of(context);
+                              final resetOk = await Navigator.of(context).push<bool>(
+                                MaterialPageRoute(
+                                  builder: (_) => ForgotPasswordScreen(
+                                    initialEmail: _emailController.text.trim(),
+                                  ),
+                                ),
+                              );
+                              if (resetOk == true && mounted) {
+                                messenger.showSnackBar(
+                                  const SnackBar(
+                                    content: Text('Password updated! Log in with your new password.'),
+                                    backgroundColor: AppColors.primary,
+                                  ),
+                                );
+                              }
+                            },
+                            borderRadius: BorderRadius.circular(6),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                              child: Text(
+                                'Forgot password?',
+                                style: GoogleFonts.figtree(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.primaryDeep,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                       const SizedBox(height: 6),
                       TextField(
@@ -390,6 +432,8 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                   ],
                 ),
+                const SizedBox(height: 16),
+                const LegalLinksRow(),
               ],
             ),
           ),

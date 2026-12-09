@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'theme.dart';
@@ -7,13 +8,33 @@ class AppConstants {
   static const String appName = 'InvoiceNaija';
   static const String appTagline = 'Modern Invoicing for Nigerian Businesses';
 
-  // Web App & Pricing URLs
+  /// Test-only override for verifying `play` vs `direct` distribution behaviour.
+  @visibleForTesting
+  static bool? debugAllowDirectPaystackOverride;
+
+  /// True ONLY in the non-Play `direct` Android build flavour (`appFlavor == 'direct'`)
+  /// or when built with `--dart-define=ENABLE_PAYSTACK=true`.
+  /// Google Play builds (`play`) must not expose Paystack checkout or external billing links.
+  static bool get allowsDirectPaystack {
+    if (debugAllowDirectPaystackOverride != null) {
+      return debugAllowDirectPaystackOverride!;
+    }
+    if (const bool.fromEnvironment('ENABLE_PAYSTACK')) return true;
+    return appFlavor == 'direct';
+  }
+
+  // Web & Legal URLs
   static const String webBaseUrl = 'https://www.invoicenaijaapp.com';
   static const String webPricingUrl = 'https://www.invoicenaijaapp.com/pricing';
+  static const String privacyPolicyUrl = 'https://www.invoicenaijaapp.com/privacy';
+  static const String termsUrl = 'https://www.invoicenaijaapp.com/terms';
+  static const String deleteAccountUrl = 'https://www.invoicenaijaapp.com/delete-account';
+  static const String playSubscriptionsUrl =
+      'https://play.google.com/store/account/subscriptions';
 
-  /// Redirect user to the web application pricing / billing page
-  static Future<bool> launchWebPricing() async {
-    final uri = Uri.parse(webPricingUrl);
+  /// Launch an external HTTPS URL safely in the system browser
+  static Future<bool> launchExternalUrl(String url) async {
+    final uri = Uri.parse(url);
     try {
       return await launchUrl(uri, mode: LaunchMode.externalApplication);
     } catch (_) {

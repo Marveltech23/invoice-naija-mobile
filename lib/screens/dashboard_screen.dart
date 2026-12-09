@@ -28,6 +28,7 @@ import 'pricing_screen.dart';
 import 'quotations_screen.dart';
 import 'receipts_screen.dart';
 import 'team_workspace_screen.dart';
+import 'whatsapp_assistant_screen.dart';
 import '../widgets/cached_business_logo.dart';
 import '../widgets/owner_oversight_filter_bar.dart';
 import '../widgets/plan_upgrade_dialog.dart';
@@ -1035,13 +1036,17 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
         ? 'Pay-As-You-Go units finished'
         : (isExpiredSub ? 'Your paid plan has expired' : 'Free Starter plan');
     final String subtitleText = isPaygFinished
-        ? '0 paid units remaining · Top up with Paystack to continue'
+        ? (AppConstants.allowsDirectPaystack
+            ? '0 paid units remaining · Top up with Paystack to continue'
+            : '0 paid units remaining on your account')
         : (isExpiredSub
-            ? 'Renew directly in app to restore invoicing and team access'
+            ? (AppConstants.allowsDirectPaystack
+                ? 'Renew directly in app to restore invoicing and team access'
+                : 'Your paid subscription period has ended')
             : '$remaining of 3 starter invoices remaining');
-    final String ctaText = isPaygFinished
-        ? 'Top up'
-        : (isExpiredSub ? 'Renew' : 'Upgrade');
+    final String ctaText = AppConstants.allowsDirectPaystack
+        ? (isPaygFinished ? 'Top up' : (isExpiredSub ? 'Renew' : 'Upgrade'))
+        : 'Plan Info';
 
     final Color accentColor = isRenewalAlert ? AppColors.warning : AppColors.primary;
     final Color bgTint = isRenewalAlert ? AppColors.warningTint : AppColors.primaryTint;
@@ -1054,10 +1059,14 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
         onTap: () async {
           final upgraded = await PlanUpgradeDialog.show(
             context,
-            title: isRenewalAlert ? titleText : 'Upgrade your plan',
+            title: isRenewalAlert
+                ? titleText
+                : (AppConstants.allowsDirectPaystack ? 'Upgrade your plan' : 'Free Starter Plan'),
             message: isRenewalAlert
                 ? subtitleText
-                : 'Upgrade to Pro Unlimited, Business Workspace, or buy invoice units directly via Paystack.',
+                : (AppConstants.allowsDirectPaystack
+                    ? 'Upgrade to Pro Unlimited, Business Workspace, or buy invoice units directly via Paystack.'
+                    : 'Your Free Starter plan includes 3 lifetime invoices. Accounts with active Pro, Business, or unit packs sync automatically when signed in.'),
             initialFocus: isPaygFinished ? PricingFocus.units : PricingFocus.general,
           );
           if (upgraded == true && mounted) {
@@ -1198,6 +1207,21 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
               onTap: _navigateToExpenses,
             ),
           ],
+          const SizedBox(width: 8),
+          _buildActionButton(
+            label: 'WhatsApp Bot',
+            icon: Icons.chat_rounded,
+            onTap: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => WhatsAppAssistantScreen(
+                    initialPhone: _profile?.businessPhone ?? '',
+                    businessProfileId: _activeWorkspace?.id ?? _profile?.activeBusinessProfileId,
+                  ),
+                ),
+              );
+            },
+          ),
         ],
       ),
     );

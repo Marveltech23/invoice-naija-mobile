@@ -2,6 +2,7 @@ import 'dart:developer' as developer;
 import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../core/constants.dart';
 import 'workspace_service.dart';
 
 /// Represents a sanitized, user-safe error result paired with a unique
@@ -118,13 +119,31 @@ class ErrorLoggerService {
     if (lower.contains('email not confirmed')) {
       return 'Please check your email inbox to confirm your account before logging in.';
     }
+    if (lower.contains('otp_expired') ||
+        lower.contains('token has expired') ||
+        lower.contains('invalid token') ||
+        lower.contains('invalid otp')) {
+      return 'That verification code is invalid or expired. Tap Resend Code to get a new one.';
+    }
+    if (lower.contains('over_email_send_rate_limit') ||
+        lower.contains('can only request this after') ||
+        lower.contains('rate limit')) {
+      return 'Please wait a moment before requesting another verification email.';
+    }
+    if (lower.contains('new password should be different')) {
+      return 'Please choose a new password that is different from your previous password.';
+    }
     if (lower.contains('3 free starter') ||
         lower.contains('invoice limit') ||
         lower.contains('upgrade to pro')) {
-      return 'You have reached your 3 free starter invoices. Upgrade to Pro for unlimited generation.';
+      return AppConstants.allowsDirectPaystack
+          ? 'You have reached your 3 free starter invoices. Upgrade to Pro for unlimited generation.'
+          : 'You have reached the 3 free starter invoice limit on this account.';
     }
     if (lower.contains('out of invoice units')) {
-      return 'You have run out of invoice units. Please purchase units or upgrade to Pro.';
+      return AppConstants.allowsDirectPaystack
+          ? 'You have run out of invoice units. Please purchase units or upgrade to Pro.'
+          : 'There are 0 paid invoice units remaining on this account.';
     }
 
     return null;

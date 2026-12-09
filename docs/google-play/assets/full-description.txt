@@ -43,4 +43,4 @@ Your data is encrypted in transit and protected with per-account access controls
 
 Privacy Policy: https://www.invoicenaijaapp.com/privacy
 Terms: https://www.invoicenaijaapp.com/terms
-Support: [[SUPPORT_EMAIL]]
+Support: Marvity23@gmail.com

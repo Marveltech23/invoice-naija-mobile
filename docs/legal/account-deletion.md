@@ -12,7 +12,7 @@
 
 ## Part A — Public page: "Delete your InvoiceNaija account"
 
-**InvoiceNaija** by MARVAB TECHNOLOGIES LTD, published on Google Play by **[[PLAY_DEVELOPER_NAME]]**
+**InvoiceNaija** by MARVAB TECHNOLOGIES LTD, published on Google Play by **PLENTYVIBES TECHNOLOGIES LIMITED**
 
 You can delete your InvoiceNaija account and its associated data at any time.
 
@@ -22,7 +22,7 @@ You can delete your InvoiceNaija account and its associated data at any time.
 3. Read the summary, type **DELETE** to confirm, and enter your password.
 
 ### Option 2 — Without the app
-Email **[[PRIVACY_EMAIL]]** from the email address registered to your account, with the subject **"Delete my InvoiceNaija account"**.
+Email **Marvity23@gmail.com** from the email address registered to your account, with the subject **"Delete my InvoiceNaija account"**.
 
 For your security, we may ask you to confirm the request. We will finish the deletion within **30 days** and email you when it is done.
 
@@ -44,7 +44,7 @@ We keep only records of payments made to us (transaction reference, amount, date
 
 Backups containing your data are overwritten within **30 days**.
 
-Questions: [[PRIVACY_EMAIL]]
+Questions: Marvity23@gmail.com
 
 ---
 

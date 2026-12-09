@@ -92,7 +92,13 @@ class InvoiceNotificationService {
   static const String _adminChannelDesc =
       'High-priority alert notifications, updates, and direct messages from InvoiceNaija.';
 
+  static const String pushChannelId = 'invoicenaija_push_alerts';
+  static const String pushChannelName = 'Remote Push Alerts';
+  static const String pushChannelDesc =
+      'Real-time invoice alerts, plan updates, and announcements delivered even when the app is closed.';
+
   static const String adminMessagePayloadPrefix = 'admin_message:';
+  static const String adminMessagesInboxPayload = 'admin_messages';
   static const String dueInvoicePayloadPrefix = 'due_invoice:';
   static const String overdueInvoicePayloadPrefix = 'overdue_invoice:';
   static const String expiringQuotePayloadPrefix = 'expiring_quote:';
@@ -128,16 +134,18 @@ class InvoiceNotificationService {
     return id.isEmpty ? null : id;
   }
 
-  /// Extracts the invoice ID for due-date or overdue notification payloads.
+  /// Extracts the invoice ID for due-date, overdue, or generic invoice notification payloads.
   static String? parseInvoicePayload(String? payload) {
     if (payload == null) return null;
-    if (payload.startsWith(dueInvoicePayloadPrefix)) {
-      final id = payload.substring(dueInvoicePayloadPrefix.length).trim();
-      return id.isEmpty ? null : id;
-    }
-    if (payload.startsWith(overdueInvoicePayloadPrefix)) {
-      final id = payload.substring(overdueInvoicePayloadPrefix.length).trim();
-      return id.isEmpty ? null : id;
+    for (final prefix in [
+      dueInvoicePayloadPrefix,
+      overdueInvoicePayloadPrefix,
+      'invoice:',
+    ]) {
+      if (payload.startsWith(prefix)) {
+        final id = payload.substring(prefix.length).trim();
+        return id.isEmpty ? null : id;
+      }
     }
     return null;
   }
@@ -273,6 +281,19 @@ class InvoiceNotificationService {
               _adminChannelId,
               _adminChannelName,
               description: _adminChannelDesc,
+              importance: Importance.max,
+              playSound: true,
+              enableVibration: true,
+              enableLights: true,
+              ledColor: AppColors.primary,
+              showBadge: true,
+            ),
+          );
+          await android.createNotificationChannel(
+            const AndroidNotificationChannel(
+              pushChannelId,
+              pushChannelName,
+              description: pushChannelDesc,
               importance: Importance.max,
               playSound: true,
               enableVibration: true,
@@ -842,13 +863,16 @@ class InvoiceNotificationService {
       );
     }
 
+    final isDirect = AppConstants.allowsDirectPaystack;
+
     // 3 days before expiry (9:00 AM)
     addIfFuture(
       slotOffset: 0,
       fireAt: DateTime(expiryDay.year, expiryDay.month, expiryDay.day - 3, 9, 0),
       title: 'Your $planName expires in 3 days',
-      body:
-          'Renew on invoicenaijaapp.com before $dateStr to keep unlimited invoices and watermark-free PDFs.',
+      body: isDirect
+          ? 'Renew on invoicenaijaapp.com before $dateStr to keep unlimited invoices and watermark-free PDFs.'
+          : 'Your $planName is scheduled to end on $dateStr.',
     );
 
     // 2 days before expiry (9:00 AM)
@@ -856,8 +880,9 @@ class InvoiceNotificationService {
       slotOffset: 1,
       fireAt: DateTime(expiryDay.year, expiryDay.month, expiryDay.day - 2, 9, 0),
       title: 'Your $planName expires in 2 days',
-      body:
-          'Renew on invoicenaijaapp.com before $dateStr so your invoicing stays uninterrupted.',
+      body: isDirect
+          ? 'Renew on invoicenaijaapp.com before $dateStr so your invoicing stays uninterrupted.'
+          : 'Your $planName expires on $dateStr. Check Settings & Profile for current account status.',
     );
 
     // 1 day before expiry (9:00 AM)
@@ -865,8 +890,9 @@ class InvoiceNotificationService {
       slotOffset: 2,
       fireAt: DateTime(expiryDay.year, expiryDay.month, expiryDay.day - 1, 9, 0),
       title: 'Your $planName expires tomorrow',
-      body:
-          'Renew today on invoicenaijaapp.com to keep unlimited invoices, quotes, and reports.',
+      body: isDirect
+          ? 'Renew today on invoicenaijaapp.com to keep unlimited invoices, quotes, and reports.'
+          : 'Your $planName expires tomorrow ($dateStr).',
     );
 
     // Expiry day (9:00 AM)
@@ -874,8 +900,9 @@ class InvoiceNotificationService {
       slotOffset: 3,
       fireAt: DateTime(expiryDay.year, expiryDay.month, expiryDay.day, 9, 0),
       title: 'Your $planName expires today',
-      body:
-          'Renew now on invoicenaijaapp.com to avoid losing unlimited invoicing and watermark-free PDFs.',
+      body: isDirect
+          ? 'Renew now on invoicenaijaapp.com to avoid losing unlimited invoicing and watermark-free PDFs.'
+          : 'Your $planName reaches the end of its current period today ($dateStr).',
     );
 
     // Day +1 after expiry (9:00 AM)
@@ -883,17 +910,19 @@ class InvoiceNotificationService {
       slotOffset: 4,
       fireAt: DateTime(expiryDay.year, expiryDay.month, expiryDay.day + 1, 9, 0),
       title: 'Your $planName has expired',
-      body:
-          'Renew on invoicenaijaapp.com to restore unlimited invoices and remove document watermarks.',
+      body: isDirect
+          ? 'Renew on invoicenaijaapp.com to restore unlimited invoices and remove document watermarks.'
+          : 'Your $planName period has ended. Open Settings & Profile to check your account tier.',
     );
 
     // Day +3 after expiry (9:00 AM)
     addIfFuture(
       slotOffset: 5,
       fireAt: DateTime(expiryDay.year, expiryDay.month, expiryDay.day + 3, 9, 0),
-      title: 'Renewal Reminder: $planName Expired',
-      body:
-          'Your $planName ended on $dateStr. Renew anytime on invoicenaijaapp.com to restore full access.',
+      title: isDirect ? 'Renewal Reminder: $planName Expired' : '$planName Status Update',
+      body: isDirect
+          ? 'Your $planName ended on $dateStr. Renew anytime on invoicenaijaapp.com to restore full access.'
+          : 'Your $planName ended on $dateStr. Your account is currently on the starter allowance.',
     );
 
     // Continuous weekly post-expiry reminder (starts Day +7 or next morning if already >7d expired)
@@ -909,9 +938,10 @@ class InvoiceNotificationService {
     addIfFuture(
       slotOffset: 6,
       fireAt: recurringStart,
-      title: 'Renew Your InvoiceNaija $planName',
-      body:
-          'Your $planName expired on $dateStr. Tap to view your plan and restore unlimited invoicing.',
+      title: isDirect ? 'Renew Your InvoiceNaija $planName' : 'InvoiceNaija $planName Ended',
+      body: isDirect
+          ? 'Your $planName expired on $dateStr. Tap to view your plan and restore unlimited invoicing.'
+          : 'Your $planName ended on $dateStr. Tap to view your account status.',
       repeatWeekly: true,
     );
 
@@ -1128,6 +1158,92 @@ class InvoiceNotificationService {
     );
     for (final spec in subscriptionSpecs) {
       await _scheduleSpec(spec);
+    }
+  }
+
+  static NotificationDetails _pushNotificationDetails({
+    String? bigText,
+    String? title,
+    String? iconOverride,
+  }) {
+    return NotificationDetails(
+      android: AndroidNotificationDetails(
+        pushChannelId,
+        pushChannelName,
+        channelDescription: pushChannelDesc,
+        importance: Importance.max,
+        priority: Priority.max,
+        playSound: true,
+        enableVibration: true,
+        enableLights: true,
+        ledColor: AppColors.primary,
+        ledOnMs: 700,
+        ledOffMs: 500,
+        autoCancel: true,
+        channelShowBadge: true,
+        visibility: NotificationVisibility.public,
+        category: AndroidNotificationCategory.message,
+        ticker: title ?? AppConstants.appName,
+        icon: iconOverride ?? _activeAndroidIcon,
+        color: AppColors.primary,
+        styleInformation: bigText != null
+            ? BigTextStyleInformation(
+                bigText,
+                contentTitle: title,
+                summaryText: AppConstants.appName,
+              )
+            : null,
+      ),
+      iOS: const DarwinNotificationDetails(
+        presentAlert: true,
+        presentBanner: true,
+        presentList: true,
+        presentBadge: true,
+        presentSound: true,
+        interruptionLevel: InterruptionLevel.timeSensitive,
+      ),
+    );
+  }
+
+  /// Displays a remote push notification immediately (used on foreground or data-only terminated/background wake).
+  static Future<void> showRemoteNotification({
+    required int id,
+    required String title,
+    required String body,
+    String? payload,
+  }) async {
+    if (!_initialized) await init();
+    if (!_initialized) return;
+
+    try {
+      await _plugin.show(
+        id: id,
+        title: title,
+        body: body,
+        notificationDetails: _pushNotificationDetails(
+          bigText: body,
+          title: title,
+        ),
+        payload: payload,
+      );
+    } catch (e) {
+      debugPrint('Remote push primary icon error: $e — retrying launcher icon');
+      try {
+        _activeAndroidIcon = '@mipmap/ic_launcher';
+        await _plugin.show(
+          id: id,
+          title: title,
+          body: body,
+          notificationDetails: _pushNotificationDetails(
+            bigText: body,
+            title: title,
+            iconOverride: '@mipmap/ic_launcher',
+          ),
+          payload: payload,
+        );
+      } catch (retryErr) {
+        debugPrint('Remote push notification display failed: $retryErr');
+      }
     }
   }
 

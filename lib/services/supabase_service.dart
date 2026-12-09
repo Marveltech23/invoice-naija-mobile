@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 import '../core/constants.dart';
@@ -12,6 +14,23 @@ import 'local_cache_service.dart';
 import 'workspace_service.dart';
 import 'admin_messages_service.dart';
 import 'app_refresh_service.dart';
+import 'notification_service.dart';
+import 'push_notification_service.dart';
+
+class AccountDeletionException implements Exception {
+  final String message;
+  final String? code;
+  final bool isActiveStaffBlocked;
+
+  const AccountDeletionException(
+    this.message, {
+    this.code,
+    this.isActiveStaffBlocked = false,
+  });
+
+  @override
+  String toString() => message;
+}
 
 class SupabaseService {
   static final SupabaseClient client = Supabase.instance.client;
@@ -126,6 +145,36 @@ class SupabaseService {
       }
     }
     return false;
+  }
+
+  static const String _sourcePlatform = 'mobile';
+
+  /// Inserts a row while safely stripping optional schema-upgrade columns
+  /// (`source_platform`, `created_by_name_snapshot`) if a migration is pending.
+  static Future<void> _insertWithOptionalColumns(
+    String table,
+    Map<String, dynamic> payload,
+  ) async {
+    final attempt = Map<String, dynamic>.from(payload);
+    for (var i = 0; i < 3; i++) {
+      try {
+        await client.from(table).insert(attempt);
+        return;
+      } catch (e) {
+        var stripped = false;
+        if (attempt.containsKey('source_platform') &&
+            _isMissingColumnError(e, 'source_platform')) {
+          attempt.remove('source_platform');
+          stripped = true;
+        }
+        if (attempt.containsKey('created_by_name_snapshot') &&
+            _isMissingColumnError(e, 'created_by_name_snapshot')) {
+          attempt.remove('created_by_name_snapshot');
+          stripped = true;
+        }
+        if (!stripped) rethrow;
+      }
+    }
   }
 
   /// Sanitizes quotation item maps for storage or display based on whether
@@ -299,6 +348,22 @@ class SupabaseService {
     );
   }
 
+  static Future<void> _ensurePublicUserRow(User? user) async {
+    if (user == null) return;
+    try {
+      await client.from('users').upsert({
+        'id': user.id,
+        'email': user.email,
+        'role': 'user_free',
+        'payment_units': 3,
+        'created_at': DateTime.now().toIso8601String(),
+        'updated_at': DateTime.now().toIso8601String(),
+      });
+    } catch (_) {
+      // May already exist via Postgres trigger or email confirmation pending
+    }
+  }
+
   static Future<AuthResponse> signUp({
     required String email,
     required String password,
@@ -312,31 +377,153 @@ class SupabaseService {
       password: password,
     );
 
-    // Ensure public.users row is created with exactly 3 units
-    if (res.user != null) {
-      try {
-        await client.from('users').upsert({
-          'id': res.user!.id,
-          'email': res.user!.email,
-          'role': 'user_free',
-          'payment_units': 3,
-          'created_at': DateTime.now().toIso8601String(),
-          'updated_at': DateTime.now().toIso8601String(),
-        });
-      } catch (err) {
-        // May already exist via Postgres trigger
-      }
+    if (res.session != null) {
+      await _ensurePublicUserRow(res.user);
     }
     return res;
   }
 
+  static Future<void> sendPasswordResetOtp({required String email}) async {
+    await client.auth.resetPasswordForEmail(email.trim());
+  }
+
+  static Future<void> verifyRecoveryOtpAndSetPassword({
+    required String email,
+    required String token,
+    required String newPassword,
+  }) async {
+    await client.auth.verifyOTP(
+      type: OtpType.recovery,
+      email: email.trim(),
+      token: token.trim(),
+    );
+    await client.auth.updateUser(UserAttributes(password: newPassword));
+    await signOut();
+  }
+
+  static Future<void> resendSignupOtp({required String email}) async {
+    await client.auth.resend(
+      type: OtpType.signup,
+      email: email.trim(),
+    );
+  }
+
+  static Future<AuthResponse> verifySignupOtp({
+    required String email,
+    required String token,
+  }) async {
+    final res = await client.auth.verifyOTP(
+      type: OtpType.signup,
+      email: email.trim(),
+      token: token.trim(),
+    );
+    await _ensurePublicUserRow(res.user ?? currentUser);
+    return res;
+  }
+
   static Future<void> signOut() async {
+    await PushNotificationService.unregisterCurrentToken().catchError((_) {});
     clearMemoryCache();
     WorkspaceService.clearMemoryCache();
     AdminMessagesService.clearMemoryCache();
     await LocalCacheService.clearAll();
     await client.auth.signOut();
     WorkspaceService.notifyWorkspaceChanged();
+  }
+
+  /// Re-authenticates the signed-in user with [password], deletes their
+  /// account via the server-side `/api/delete-account` endpoint, cancels
+  /// local notifications, clears local caches, and signs out cleanly.
+  static Future<void> deleteOwnAccount({
+    required String password,
+    http.Client? httpClient,
+    Session? overrideSession,
+    bool skipReauthForTest = false,
+  }) async {
+    final activeEmail = overrideSession?.user.email ?? currentUser?.email;
+    if (activeEmail == null || activeEmail.trim().isEmpty) {
+      throw const AccountDeletionException('You must be signed in to delete your account.');
+    }
+    if (password.isEmpty) {
+      throw const AccountDeletionException('Please enter your current password.');
+    }
+
+    String accessToken;
+    if (skipReauthForTest && overrideSession != null) {
+      accessToken = overrideSession.accessToken;
+    } else {
+      try {
+        final authRes = await client.auth.signInWithPassword(
+          email: activeEmail.trim(),
+          password: password,
+        );
+        final token = authRes.session?.accessToken ?? client.auth.currentSession?.accessToken;
+        if (token == null || token.isEmpty) {
+          throw const AccountDeletionException('Unable to verify your session. Please try again.');
+        }
+        accessToken = token;
+      } on AuthException catch (ae) {
+        throw AccountDeletionException(
+          ae.message.toLowerCase().contains('invalid login')
+              ? 'Incorrect password. Please re-enter your current password.'
+              : ae.message,
+        );
+      }
+    }
+
+    final httpClientInstance = httpClient ?? http.Client();
+    final shouldClose = httpClient == null;
+    try {
+      final response = await httpClientInstance
+          .post(
+            Uri.parse('${AppConstants.webBaseUrl}/api/delete-account'),
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer $accessToken',
+            },
+            body: jsonEncode({'source': 'mobile'}),
+          )
+          .timeout(const Duration(seconds: 35));
+
+      Map<String, dynamic> decoded = {};
+      try {
+        final raw = jsonDecode(response.body);
+        if (raw is Map<String, dynamic>) decoded = raw;
+      } catch (_) {}
+
+      final code = decoded['code']?.toString();
+      if (response.statusCode == 409 && code == 'ACTIVE_STAFF_MEMBERS') {
+        throw AccountDeletionException(
+          decoded['error']?.toString() ??
+              'Remove or offboard active team members before deleting your account.',
+          code: code,
+          isActiveStaffBlocked: true,
+        );
+      }
+
+      if (response.statusCode < 200 || response.statusCode >= 300 || decoded['success'] != true) {
+        throw AccountDeletionException(
+          decoded['error']?.toString() ?? 'Unable to delete your account right now.',
+          code: code,
+        );
+      }
+    } finally {
+      if (shouldClose) httpClientInstance.close();
+    }
+
+    if (!skipReauthForTest) {
+      try {
+        await InvoiceNotificationService.cancelAllScheduled();
+      } catch (_) {}
+      try {
+        await signOut();
+      } catch (_) {
+        clearMemoryCache();
+        WorkspaceService.clearMemoryCache();
+        AdminMessagesService.clearMemoryCache();
+        await LocalCacheService.clearAll();
+      }
+    }
   }
 
   // -------------------------------------------------------------
@@ -1109,20 +1296,12 @@ class SupabaseService {
     map['items'] = normalizedItems.map((i) => i.toPublicMap()).toList();
     map['created_by'] = user.id;
     map['created_by_name_snapshot'] = creatorSnapshot;
+    map['source_platform'] = _sourcePlatform;
     if (quotationId != null) {
       map['quotation_id'] = quotationId;
     }
 
-    try {
-      await client.from('invoices').insert(map);
-    } catch (e) {
-      if (_isMissingColumnError(e, 'created_by_name_snapshot')) {
-        map.remove('created_by_name_snapshot');
-        await client.from('invoices').insert(map);
-      } else {
-        rethrow;
-      }
-    }
+    await _insertWithOptionalColumns('invoices', map);
 
     // Save private unit costs to privileged `invoice_item_costs` table (visible on both Web & Mobile)
     if (canSaveCosts && normalizedItems.any((i) => (i.costPrice ?? 0) > 0)) {
@@ -1779,17 +1958,9 @@ class SupabaseService {
         .toList();
     qMap['created_by'] = user.id;
     qMap['created_by_name_snapshot'] = creatorSnapshot;
+    qMap['source_platform'] = _sourcePlatform;
 
-    try {
-      await client.from('quotations').insert(qMap);
-    } catch (e) {
-      if (_isMissingColumnError(e, 'created_by_name_snapshot')) {
-        qMap.remove('created_by_name_snapshot');
-        await client.from('quotations').insert(qMap);
-      } else {
-        rethrow;
-      }
-    }
+    await _insertWithOptionalColumns('quotations', qMap);
 
     // Save to local cache immediately
     final cachedQuotes = LocalCacheService.getCachedQuotations();
@@ -2438,8 +2609,9 @@ class SupabaseService {
 
     final map = expense.toMap();
     map['created_by'] = user.id;
+    map['source_platform'] = _sourcePlatform;
 
-    await client.from('expenses').insert(map);
+    await _insertWithOptionalColumns('expenses', map);
     _invalidateExpensesCache();
     WorkspaceService.logWorkspaceActivity(
       businessProfileId: profile?.activeBusinessProfileId,
@@ -2725,10 +2897,11 @@ class SupabaseService {
       'payment_date': DateTime.now().toIso8601String().split('T').first,
       'status': 'valid',
       'issued_by': user.id,
+      'source_platform': _sourcePlatform,
     };
 
     try {
-      await client.from('receipts').insert(receiptData);
+      await _insertWithOptionalColumns('receipts', receiptData);
     } catch (_) {}
 
     WorkspaceService.logWorkspaceActivity(

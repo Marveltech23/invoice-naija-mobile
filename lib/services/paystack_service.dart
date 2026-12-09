@@ -357,6 +357,7 @@ class PaystackService {
     required PaystackPurchaseOption option,
     String? userId,
     http.Client? httpClient,
+    Session? overrideSession,
     bool skipCacheRefresh = false,
   }) async {
     final cleanRef = reference.trim();
@@ -368,7 +369,8 @@ class PaystackService {
       );
     }
 
-    final resolvedUserId = userId ?? _client.auth.currentUser?.id;
+    final session = overrideSession ?? await _requireSession();
+    final resolvedUserId = userId ?? session.user.id;
     final client = httpClient ?? http.Client();
     final shouldClose = httpClient == null;
 
@@ -376,8 +378,8 @@ class PaystackService {
       final verifyBody = <String, dynamic>{
         'reference': cleanRef,
         'type': option.apiType,
+        'userId': resolvedUserId,
       };
-      if (resolvedUserId != null) verifyBody['userId'] = resolvedUserId;
       if (option.planId != null) verifyBody['plan'] = option.planId;
       if (option.units != null) verifyBody['units'] = option.units;
       if (option.unitPack != null) verifyBody['unitPack'] = option.unitPack!.toMap();
@@ -385,7 +387,10 @@ class PaystackService {
       final res = await client
           .post(
             Uri.parse('${AppConstants.webBaseUrl}/api/verify-payment'),
-            headers: const {'Content-Type': 'application/json'},
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer ${session.accessToken}',
+            },
             body: jsonEncode(verifyBody),
           )
           .timeout(const Duration(seconds: 25));

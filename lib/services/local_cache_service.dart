@@ -25,6 +25,7 @@ class LocalCacheService {
   static const String _keyConfirmedPendingPrefix = 'reconcile_confirmed_pending_';
   static const String _keyLastDueNotifiedPrefix = 'reconcile_last_due_notified_';
   static const String _keyNotifiedAdminMsgIdsPrefix = 'notified_admin_msg_ids_';
+  static const String _keyWelcomePushSentPrefix = 'welcome_push_sent_';
 
   static Future<void> init() async {
     _prefs ??= await SharedPreferences.getInstance();
@@ -307,6 +308,18 @@ class LocalCacheService {
       '$_keyNotifiedAdminMsgIdsPrefix$userId',
       jsonEncode(trimmed),
     );
+  }
+
+  static Future<bool> hasSentWelcomePush(String userId) async {
+    if (userId.isEmpty) return true;
+    await init();
+    return prefs.getBool('$_keyWelcomePushSentPrefix$userId') ?? false;
+  }
+
+  static Future<void> markWelcomePushSent(String userId) async {
+    if (userId.isEmpty) return;
+    await init();
+    await prefs.setBool('$_keyWelcomePushSentPrefix$userId', true);
   }
 
   // --- CLEAR ON LOGOUT / WORKSPACE SWITCH ---

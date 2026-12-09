@@ -12,11 +12,13 @@ import '../services/local_cache_service.dart';
 import '../services/notification_service.dart';
 import '../services/reconciliation_service.dart';
 import '../widgets/cached_business_logo.dart';
+import '../widgets/legal_links_row.dart';
 import '../widgets/network_error_dialog.dart';
 import 'login_screen.dart';
 import 'pending_reconciliation_screen.dart';
 import 'pricing_screen.dart';
 import 'team_workspace_screen.dart';
+import 'whatsapp_assistant_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -336,6 +338,89 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
+  void _openTeamWorkspaceScreen() {
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const TeamWorkspaceScreen()),
+    );
+  }
+
+  Future<void> _showActiveStaffBlockedDialog() async {
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(
+          'Remove Active Staff First',
+          style: GoogleFonts.figtree(fontWeight: FontWeight.w700, color: AppColors.ink),
+        ),
+        content: Text(
+          'You own a Business Workspace with active team members. Remove or offboard all staff members in Team Workspace before deleting your account.',
+          style: GoogleFonts.figtree(fontSize: 14, color: AppColors.inkSoft, height: 1.45),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(
+              'Close',
+              style: GoogleFonts.figtree(color: AppColors.muted, fontWeight: FontWeight.w600),
+            ),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              foregroundColor: AppColors.white,
+            ),
+            onPressed: () {
+              Navigator.pop(ctx);
+              _openTeamWorkspaceScreen();
+            },
+            child: Text(
+              'Open Team Workspace',
+              style: GoogleFonts.figtree(fontWeight: FontWeight.w700),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _handleDeleteAccount() async {
+    final isStaff = _profile?.isInvitedTeamMember == true;
+    final activeStaffCount = _profile?.activeTeamMemberCount ?? 0;
+
+    if (!isStaff && activeStaffCount > 0) {
+      await _showActiveStaffBlockedDialog();
+      return;
+    }
+
+    final result = await showDialog<String>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => _DeleteAccountDialog(
+        isStaff: isStaff,
+        workspaceName: _activeWorkspace?.businessName,
+        hasActivePaidPlan: (_profile?.isUnlimited ?? false) && !isStaff,
+      ),
+    );
+
+    if (!mounted) return;
+    if (result == 'staff_blocked') {
+      await _showActiveStaffBlockedDialog();
+      return;
+    }
+    if (result == 'deleted') {
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => const LoginScreen()),
+        (route) => false,
+      );
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Your InvoiceNaija account has been permanently deleted.'),
+          backgroundColor: AppColors.primary,
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -376,6 +461,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     const SizedBox(height: AppTheme.cardGap),
                     _buildTeamWorkspaceCard(),
                     const SizedBox(height: AppTheme.cardGap),
+                    _buildWhatsAppAssistantCard(),
+                    const SizedBox(height: AppTheme.cardGap),
                     _buildWeeklyAuditAndAlertsCard(),
                     const SizedBox(height: AppTheme.cardGap),
                     _buildBusinessInfoSection(),
@@ -383,8 +470,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     _buildBankingSection(),
                     const SizedBox(height: 20),
                     _buildSaveButton(),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 16),
+                    _buildLegalCard(),
+                    const SizedBox(height: 16),
                     _buildLogOutButton(),
+                    const SizedBox(height: 12),
+                    _buildDeleteAccountButton(),
                     const SizedBox(height: 28),
                   ],
                 ),
@@ -442,13 +533,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
       detailText = 'Pay-as-you-go units never expire and include watermark-free documents.';
     } else if (isPayg && units <= 0) {
       headlineText = '0 Paid Units Remaining';
-      detailText = 'Your pay-as-you-go units have finished. Top up now with Paystack to continue creating invoices.';
+      detailText = AppConstants.allowsDirectPaystack
+          ? 'Your pay-as-you-go units have finished. Top up now with Paystack to continue creating invoices.'
+          : 'Your pay-as-you-go invoice units have been used.';
     } else if (isPlanFinished) {
       headlineText = 'Subscription Expired';
-      detailText = 'Your previous paid plan has ended. Renew now with Paystack to restore unlimited access.';
+      detailText = AppConstants.allowsDirectPaystack
+          ? 'Your previous paid plan has ended. Renew now with Paystack to restore unlimited access.'
+          : 'Your previous paid plan period has ended.';
     } else {
       headlineText = '${units.clamp(0, 3)} of 3 Starter Invoices Left';
-      detailText = 'Free Starter includes 3 lifetime invoices. Upgrade anytime with Paystack.';
+      detailText = AppConstants.allowsDirectPaystack
+          ? 'Free Starter includes 3 lifetime invoices. Upgrade anytime with Paystack.'
+          : 'Free Starter includes 3 lifetime invoices. Plans active on your account sync automatically.';
     }
 
     return Container(
@@ -531,22 +628,42 @@ class _ProfileScreenState extends State<ProfileScreen> {
               height: 46,
               child: OutlinedButton.icon(
                 onPressed: () async {
-                  final upgraded = await Navigator.of(context).push<bool>(
-                    MaterialPageRoute(
-                      builder: (_) => PricingScreen(initialProfile: _profile),
-                    ),
-                  );
-                  if (upgraded == true && mounted) {
-                    _loadProfile(silent: false, forceRefresh: true);
+                  if (AppConstants.allowsDirectPaystack) {
+                    final upgraded = await Navigator.of(context).push<bool>(
+                      MaterialPageRoute(
+                        builder: (_) => PricingScreen(initialProfile: _profile),
+                      ),
+                    );
+                    if (upgraded == true && mounted) {
+                      _loadProfile(silent: false, forceRefresh: true);
+                    }
+                  } else {
+                    await _loadProfile(silent: false, forceRefresh: true);
+                    if (mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Account plan status refreshed.'),
+                          backgroundColor: AppColors.primary,
+                        ),
+                      );
+                    }
                   }
                 },
-                icon: const Icon(Icons.credit_card_rounded, size: 16, color: AppColors.white),
+                icon: Icon(
+                  AppConstants.allowsDirectPaystack
+                      ? Icons.credit_card_rounded
+                      : Icons.sync_rounded,
+                  size: 16,
+                  color: AppColors.white,
+                ),
                 label: Text(
-                  isUnlimited
-                      ? 'Manage Plan & Billing'
-                      : (isPayg && units > 0
-                          ? 'Buy More Units or Upgrade'
-                          : (isPlanFinished ? 'Renew Plan Now' : 'Upgrade Plan or Buy Units')),
+                  AppConstants.allowsDirectPaystack
+                      ? (isUnlimited
+                          ? 'Manage Plan & Billing'
+                          : (isPayg && units > 0
+                              ? 'Buy More Units or Upgrade'
+                              : (isPlanFinished ? 'Renew Plan Now' : 'Upgrade Plan or Buy Units')))
+                      : 'Refresh Account Plan',
                   style: GoogleFonts.figtree(
                     fontWeight: FontWeight.w700,
                     fontSize: 14,
@@ -1210,6 +1327,117 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
+  Widget _buildWhatsAppAssistantCard() {
+    return Material(
+      color: AppColors.surface,
+      borderRadius: BorderRadius.circular(AppTheme.cardRadius),
+      child: InkWell(
+        onTap: () {
+          Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => WhatsAppAssistantScreen(
+                initialPhone: _phoneController.text.trim(),
+                businessProfileId: _activeWorkspace?.id ?? _profile?.activeBusinessProfileId,
+              ),
+            ),
+          );
+        },
+        borderRadius: BorderRadius.circular(AppTheme.cardRadius),
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(AppTheme.cardPadding),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppTheme.cardRadius),
+            border: Border.all(color: AppColors.border),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: AppColors.primaryTint,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AppColors.primaryTintBorder),
+                ),
+                child: const Icon(
+                  Icons.chat_rounded,
+                  color: AppColors.primaryDeep,
+                  size: 20,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'WhatsApp Invoice Assistant',
+                      style: GoogleFonts.figtree(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.ink,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Link WhatsApp to create invoices by text or voice note',
+                      style: GoogleFonts.figtree(
+                        fontSize: 12.5,
+                        color: AppColors.muted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(Icons.chevron_right_rounded, color: AppColors.muted),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLegalCard() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(AppTheme.cardPadding),
+      decoration: AppTheme.flatCard(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.verified_user_outlined, size: 18, color: AppColors.primaryDeep),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Legal & Privacy',
+                  style: GoogleFonts.figtree(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.ink,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Review our Privacy Policy, Terms & Conditions, or web account deletion guide.',
+            style: GoogleFonts.figtree(
+              fontSize: 13,
+              fontWeight: FontWeight.w500,
+              color: AppColors.muted,
+            ),
+          ),
+          const SizedBox(height: 10),
+          const LegalLinksRow(alignment: MainAxisAlignment.start),
+        ],
+      ),
+    );
+  }
+
   Widget _buildLogOutButton() {
     return SizedBox(
       width: double.infinity,
@@ -1233,6 +1461,259 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildDeleteAccountButton() {
+    return SizedBox(
+      width: double.infinity,
+      height: AppTheme.buttonHeight,
+      child: TextButton.icon(
+        style: TextButton.styleFrom(
+          foregroundColor: AppColors.dangerDark,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppTheme.buttonRadius),
+            side: BorderSide(color: AppColors.dangerBorder.withValues(alpha: 0.7)),
+          ),
+        ),
+        onPressed: _handleDeleteAccount,
+        icon: const Icon(Icons.delete_forever_outlined, size: 19),
+        label: Text(
+          'Delete Account',
+          style: GoogleFonts.figtree(
+            fontSize: 15,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DeleteAccountDialog extends StatefulWidget {
+  final bool isStaff;
+  final String? workspaceName;
+  final bool hasActivePaidPlan;
+
+  const _DeleteAccountDialog({
+    required this.isStaff,
+    required this.workspaceName,
+    required this.hasActivePaidPlan,
+  });
+
+  @override
+  State<_DeleteAccountDialog> createState() => _DeleteAccountDialogState();
+}
+
+class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
+  final _confirmController = TextEditingController();
+  final _passwordController = TextEditingController();
+  bool _obscurePassword = true;
+  bool _submitting = false;
+  String? _errorText;
+
+  @override
+  void dispose() {
+    _confirmController.dispose();
+    _passwordController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_confirmController.text.trim().toUpperCase() != 'DELETE') {
+      setState(() => _errorText = 'Type DELETE in all caps to confirm.');
+      return;
+    }
+    final password = _passwordController.text;
+    if (password.isEmpty) {
+      setState(() => _errorText = 'Enter your current password to verify your identity.');
+      return;
+    }
+
+    setState(() {
+      _submitting = true;
+      _errorText = null;
+    });
+
+    try {
+      await SupabaseService.deleteOwnAccount(password: password);
+      if (mounted) {
+        Navigator.pop(context, 'deleted');
+      }
+    } on AccountDeletionException catch (e) {
+      if (!mounted) return;
+      if (e.isActiveStaffBlocked) {
+        Navigator.pop(context, 'staff_blocked');
+        return;
+      }
+      setState(() {
+        _submitting = false;
+        _errorText = e.message;
+      });
+    } catch (e, st) {
+      if (!mounted) return;
+      setState(() {
+        _submitting = false;
+        _errorText = NetworkErrorHelper.getFriendlyMessage(
+          e,
+          stackTrace: st,
+          context: 'delete_own_account',
+          fallbackMessage: 'Unable to delete your account right now. Please try again.',
+        );
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final summaryText = widget.isStaff
+        ? 'You will permanently leave ${widget.workspaceName ?? 'this Business Workspace'} and delete your personal login, error logs, and cached device data.'
+        : 'This permanently deletes your account, business profile, uploaded branding, invoices, quotations, receipts, customers, expenses, and error logs.';
+
+    return AlertDialog(
+      title: Text(
+        'Delete Account Permanently',
+        style: GoogleFonts.figtree(fontWeight: FontWeight.w800, color: AppColors.dangerDark),
+      ),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              summaryText,
+              style: GoogleFonts.figtree(fontSize: 13.5, color: AppColors.inkSoft, height: 1.45),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              'Retained for legal compliance: Only decoupled payment records made to InvoiceNaija are retained for 6 years for tax and accounting law. Encrypted backups are overwritten within 30 days.',
+              style: GoogleFonts.figtree(fontSize: 12.5, color: AppColors.muted, height: 1.4),
+            ),
+            if (widget.hasActivePaidPlan) ...[
+              const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: AppColors.warningTint,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: AppColors.warningBorder),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'If you subscribed via Google Play, deleting your account does not cancel automatic Play renewals. Cancel your subscription separately in Google Play.',
+                      style: GoogleFonts.figtree(
+                        fontSize: 12.5,
+                        color: AppColors.warningDark,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    InkWell(
+                      onTap: () => AppConstants.launchExternalUrl(AppConstants.playSubscriptionsUrl),
+                      child: Text(
+                        'Manage Google Play Subscriptions →',
+                        style: GoogleFonts.figtree(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.primaryDeep,
+                          decoration: TextDecoration.underline,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+            const SizedBox(height: 14),
+            if (_errorText != null) ...[
+              Container(
+                width: double.infinity,
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: AppColors.dangerTint,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: AppColors.dangerBorder),
+                ),
+                child: Text(
+                  _errorText!,
+                  style: GoogleFonts.figtree(
+                    fontSize: 12.5,
+                    color: AppColors.dangerDark,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+            Text(
+              'Type DELETE to confirm',
+              style: GoogleFonts.figtree(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppColors.ink),
+            ),
+            const SizedBox(height: 6),
+            TextField(
+              controller: _confirmController,
+              enabled: !_submitting,
+              textCapitalization: TextCapitalization.characters,
+              decoration: InputDecoration(
+                hintText: 'DELETE',
+                isDense: true,
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'Current Password',
+              style: GoogleFonts.figtree(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppColors.ink),
+            ),
+            const SizedBox(height: 6),
+            TextField(
+              controller: _passwordController,
+              enabled: !_submitting,
+              obscureText: _obscurePassword,
+              decoration: InputDecoration(
+                hintText: 'Enter your password',
+                isDense: true,
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                suffixIcon: IconButton(
+                  icon: Icon(
+                    _obscurePassword ? Icons.visibility_off_rounded : Icons.visibility_rounded,
+                    size: 18,
+                  ),
+                  onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _submitting ? null : () => Navigator.pop(context),
+          child: Text(
+            'Cancel',
+            style: GoogleFonts.figtree(color: AppColors.muted, fontWeight: FontWeight.w600),
+          ),
+        ),
+        ElevatedButton(
+          style: ElevatedButton.styleFrom(
+            backgroundColor: AppColors.danger,
+            foregroundColor: AppColors.white,
+          ),
+          onPressed: _submitting ? null : _submit,
+          child: _submitting
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(color: AppColors.white, strokeWidth: 2),
+                )
+              : Text(
+                  'Delete Forever',
+                  style: GoogleFonts.figtree(fontWeight: FontWeight.w700),
+                ),
+        ),
+      ],
     );
   }
 }

@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "196357558115",
+    "project_id": "invoicenaija-9c7e7",
+    "storage_bucket": "invoicenaija-9c7e7.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:196357558115:android:5b4723fb8fb70109760d56",
+        "android_client_info": {
+          "package_name": "com.invoicenaija.invoicenaija_mobile"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAcI0zwSp7JJOPqvSStKZI8QMxpnjXKAmw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

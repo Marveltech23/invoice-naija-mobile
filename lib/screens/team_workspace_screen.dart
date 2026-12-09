@@ -1824,7 +1824,9 @@ $link
           Text(
             canInvite
                 ? 'Using $usedSeats of ${TeamPermissions.maxStaffSeats} available staff seats. Invited members share your company branding and invoicing workspace.'
-                : 'Upgrade to Business Workspace (₦5,000/mo or ₦50,000/yr) with Paystack to invite up to 5 staff members with role-based permissions.',
+                : (AppConstants.allowsDirectPaystack
+                    ? 'Upgrade to Business Workspace (₦5,000/mo or ₦50,000/yr) with Paystack to invite up to 5 staff members with role-based permissions.'
+                    : 'A Business Workspace plan is required to invite up to 5 staff members with role-based permissions.'),
             style: GoogleFonts.figtree(
               fontSize: 13,
               fontWeight: FontWeight.w500,
@@ -1839,15 +1841,19 @@ $link
               height: 46,
               child: ElevatedButton.icon(
                 onPressed: () async {
-                  final upgraded = await Navigator.of(context).push<bool>(
-                    MaterialPageRoute(
-                      builder: (_) => const PricingScreen(
-                        initialFocus: PricingFocus.business,
+                  if (AppConstants.allowsDirectPaystack) {
+                    final upgraded = await Navigator.of(context).push<bool>(
+                      MaterialPageRoute(
+                        builder: (_) => const PricingScreen(
+                          initialFocus: PricingFocus.business,
+                        ),
                       ),
-                    ),
-                  );
-                  if (upgraded == true && mounted) {
-                    _loadAll();
+                    );
+                    if (upgraded == true && mounted) {
+                      _loadAll();
+                    }
+                  } else {
+                    await _loadAll();
                   }
                 },
                 style: ElevatedButton.styleFrom(
@@ -1858,9 +1864,16 @@ $link
                     borderRadius: BorderRadius.circular(AppTheme.buttonRadius),
                   ),
                 ),
-                icon: const Icon(Icons.credit_card_rounded, size: 16),
+                icon: Icon(
+                  AppConstants.allowsDirectPaystack
+                      ? Icons.credit_card_rounded
+                      : Icons.sync_rounded,
+                  size: 16,
+                ),
                 label: Text(
-                  'Upgrade to Business Plan',
+                  AppConstants.allowsDirectPaystack
+                      ? 'Upgrade to Business Plan'
+                      : 'Refresh Workspace Plan',
                   style: GoogleFonts.figtree(fontSize: 14, fontWeight: FontWeight.w700),
                 ),
               ),

@@ -29,6 +29,7 @@ Based on the mobile code as of commit `4211a29` (2026-12-04). **Re-check after P
 | **App activity → Other user-generated content** | Yes | Optional | App functionality | Invoice notes, item descriptions, customer notes |
 | **App info and performance → Crash logs** | Yes | Required (automatic) | Analytics, App functionality | `client_error_logs`: stack trace, error message |
 | **App info and performance → Diagnostics** | Yes | Required (automatic) | Analytics, App functionality | Error ID, error code, screen |
+| **Device or other IDs → Device or other IDs** | Yes | Required (automatic, when signed in) | App functionality | Firebase Cloud Messaging (FCM) push registration token stored in `user_push_tokens` for terminated/background alerts; cleared on sign-out and account deletion |
 
 For each type above, also answer:
 - **Processed ephemerally?** No.
@@ -44,7 +45,6 @@ For each type above, also answer:
 - Files and docs. PDFs are generated on the device and shared by the user, so they are not uploaded.
 - Messages (SMS/email)
 - Health and fitness
-- Device or other IDs. No advertising ID; no FCM token.
 - In-app search history
 - Installed apps
 - Credit score

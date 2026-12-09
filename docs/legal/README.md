@@ -4,9 +4,14 @@
 
 | File | Purpose | Publish at |
 |---|---|---|
-| `privacy-policy.md` | Privacy Policy. Required by Google Play and the NDPA. | `https://www.invoicenaijaapp.com/privacy` |
-| `terms-and-conditions.md` | Terms of Service | `https://www.invoicenaijaapp.com/terms` |
-| `account-deletion.md` | Public deletion page, plus the specification for in-app deletion | `https://www.invoicenaijaapp.com/delete-account` |
+| `privacy-policy.md` / `privacy-policy.html` | Privacy Policy (responsive HTML + Markdown). Required by Google Play and the NDPA. | `https://www.invoicenaijaapp.com/privacy` |
+| `terms-and-conditions.md` / `terms-and-conditions.html` | Terms and Conditions of Service (responsive HTML + Markdown). | `https://www.invoicenaijaapp.com/terms` |
+| `refund-and-cancellation-policy.md` / `refund-and-cancellation-policy.html` | Refund and Cancellation Policy covering Google Play + Paystack (responsive HTML + Markdown). | `https://www.invoicenaijaapp.com/refund-policy` |
+| `subscription-policy.md` / `subscription-policy.html` | Subscription & Billing Policy covering Starter, PAYG Units, Pro & Business tiers (responsive HTML + Markdown). | `https://www.invoicenaijaapp.com/subscription-policy` |
+| `data-retention-policy.md` / `data-retention-policy.html` | Data Retention & Deletion Schedule (responsive HTML + Markdown). | `https://www.invoicenaijaapp.com/data-retention` |
+| `account-deletion.md` / `account-deletion.html` | Public deletion page + Phase 4 in-app deletion spec (responsive HTML + Markdown). | `https://www.invoicenaijaapp.com/delete-account` |
+
+> Note: All HTML files include `<meta name="robots" content="noindex, nofollow">` so they can be hosted at unlisted direct URLs for Google Play Console without appearing in public search or site navigation until ready.
 
 These URLs are proposals. Google Play needs a public, non-PDF page that does not require login.
 
@@ -37,12 +42,12 @@ Until then, `[[SUPPORT_EMAIL]]` and `[[PRIVACY_EMAIL]]` stay as placeholders.
 
 | Placeholder | What to provide |
 |---|---|
-| `[[SUPPORT_EMAIL]]` | Dedicated support address on `invoicenaijaapp.com`. The owner will create it and supply the exact address. |
-| `[[PRIVACY_EMAIL]]` | Dedicated privacy address on `invoicenaijaapp.com`. The owner will create it and supply the exact address. |
-| `[[SUPPORT_PHONE]]` | Optional phone or WhatsApp number. Not decided; delete it from the Privacy Policy contact line if unused. |
-| `[[SUPABASE_REGION]]` | Hosting region of the Supabase project (shown in the Supabase dashboard under Project Settings). |
-| `[[EFFECTIVE_DATE]]` | Set on the day the documents are published. |
-| `[[PLAY_DEVELOPER_NAME]]` | The exact developer name shown on the personal Play Console account. The app launches there and moves to a MARVAB organisation account later (audit D11). Remove the "published on behalf of" wording after the transfer. |
+| `SUPPORT_EMAIL` | Confirmed: `Marvity23@gmail.com` |
+| `PRIVACY_EMAIL` | Confirmed: `Marvity23@gmail.com` |
+| `SUPPORT_PHONE` | Omitted from Privacy Policy contact line (not supplied). |
+| `SUPABASE_REGION` | Confirmed: `West EU (Ireland) eu-west-1` |
+| `EFFECTIVE_DATE` | Set to `7 December 2026`. |
+| `PLAY_DEVELOPER_NAME` | Confirmed: `PLENTYVIBES TECHNOLOGIES LIMITED` (launches on personal Play account; remove "on behalf of" wording after transfer to MARVAB organisation account). |
 
 ## Decisions applied (owner, 2026-12-04)
 
@@ -54,7 +59,7 @@ Until then, `[[SUPPORT_EMAIL]]` and `[[PRIVACY_EMAIL]]` stay as placeholders.
 | Refunds | **No refunds except where the law requires**; cancel anytime; Google Play's refund rules also apply to Play purchases |
 | Account deletion | **Full deletion.** Only payment records kept, for **6 years**. Deletion within **30 days**; error logs kept **90 days**; backups overwritten within **30 days**. |
 | Workspace owners | **Deletion blocked** while active staff remain |
-| Publishing entity | **Launch on the personal Play account, transfer to a MARVAB organisation account later.** The legal documents say the app is published by `[[PLAY_DEVELOPER_NAME]]` on behalf of MARVAB. |
+| Publishing entity | **Launch on the personal Play account, transfer to a MARVAB organisation account later.** The legal documents say the app is published by `PLENTYVIBES TECHNOLOGIES LIMITED` on behalf of MARVAB. |
 | NDPC / DPO | **Neither yet.** The Privacy Policy names the privacy email as the contact, with no DPO line. Get advice on whether NDPC registration or a DPO is required for MARVAB's processing volume. |
 
 ## Still open

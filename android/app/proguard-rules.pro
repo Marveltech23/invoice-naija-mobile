@@ -22,3 +22,8 @@
 -keep class com.crazecoder.openfile.** { *; }
 -keep class dev.fluttercommunity.plus.share.** { *; }
 -keep class com.llfbandit.app_links.** { *; }
+
+# Firebase Cloud Messaging
+-keep class com.google.firebase.** { *; }
+-keep class com.google.android.gms.** { *; }
+-dontwarn com.google.firebase.**

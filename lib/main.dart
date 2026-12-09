@@ -8,6 +8,7 @@ import 'screens/login_screen.dart';
 import 'services/supabase_service.dart';
 import 'services/local_cache_service.dart';
 import 'services/notification_service.dart';
+import 'services/push_notification_service.dart';
 import 'services/error_logger_service.dart';
 
 Future<void> main() async {
@@ -36,8 +37,9 @@ Future<void> main() async {
   PaintingBinding.instance.imageCache.maximumSizeBytes = 50 << 20;
   PaintingBinding.instance.imageCache.maximumSize = 100;
 
-  // Initialize local offline cache & Supabase in parallel for faster cold launch
+  // Initialize Firebase + local offline cache + Supabase in parallel for faster cold launch
   await Future.wait([
+    PushNotificationService.ensureFirebaseInitialized(),
     LocalCacheService.init(),
     Supabase.initialize(
       url: AppConstants.supabaseUrl,
@@ -45,8 +47,9 @@ Future<void> main() async {
     ),
   ]);
 
-  // Initialize local notifications without blocking first-frame rendering
+  // Initialize local notifications & remote FCM push listeners without blocking first-frame rendering
   InvoiceNotificationService.init().catchError((_) {});
+  PushNotificationService.init().catchError((_) {});
 
   runApp(const InvoiceNaijaApp());
 }

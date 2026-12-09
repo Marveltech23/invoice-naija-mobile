@@ -1,4 +1,5 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../core/constants.dart';
 
 class UserProfile {
   final String id;
@@ -140,10 +141,14 @@ class UserProfile {
     if (isPayAsYouGo) {
       return paymentUnits > 0
           ? '$paymentUnits paid invoice units available'
-          : 'Your paid invoice units have finished. Top up anytime with Paystack.';
+          : (AppConstants.allowsDirectPaystack
+              ? 'Your paid invoice units have finished. Top up anytime with Paystack.'
+              : 'Your paid invoice units have finished.');
     }
     if (isPlanFinished) {
-      return 'Your previous subscription has expired. Renew now to restore full access.';
+      return AppConstants.allowsDirectPaystack
+          ? 'Your previous subscription has expired. Renew now to restore full access.'
+          : 'Your previous paid plan has ended.';
     }
     return 'Free tier · 3 lifetime starter invoices';
   }

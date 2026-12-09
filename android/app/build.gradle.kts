@@ -5,6 +5,7 @@ plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+    id("com.google.gms.google-services")
 }
 
 // Release signing: credentials live only in android/key.properties (git-ignored),
@@ -68,7 +69,7 @@ android {
     buildTypes {
         release {
             // Never sign release builds with the debug key. Without key.properties
-            // the release output is unsigned and cannot be uploaded or installed.
+            // release builds stop with an error (see taskGraph check below).
             signingConfig = if (hasReleaseKeystore) signingConfigs.getByName("release") else null
             isMinifyEnabled = true
             isShrinkResources = true
@@ -80,11 +81,40 @@ android {
     }
 }
 
-if (!hasReleaseKeystore) {
-    logger.warn(
-        "InvoiceNaija: android/key.properties not found. Release builds will be UNSIGNED. " +
-            "See android/key.properties.example."
-    )
+// Fail fast instead of producing an unsigned release bundle/APK, which Google Play
+// rejects ("All uploaded bundles must be signed"). Debug builds are unaffected.
+gradle.taskGraph.whenReady {
+    val releaseTask = allTasks.any {
+        it.project == project && Regex("^(bundle|assemble)\\w*Release$").matches(it.name)
+    }
+    if (!releaseTask) return@whenReady
+    if (!hasReleaseKeystore) {
+        throw GradleException(
+            "InvoiceNaija: android/key.properties not found, so this release build cannot be signed. " +
+                "Create the upload keystore and android/key.properties (see android/key.properties.example)."
+        )
+    }
+    val missing = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
+        .filter { keystoreProperties.getProperty(it).isNullOrBlank() }
+    if (missing.isNotEmpty()) {
+        throw GradleException("InvoiceNaija: android/key.properties is missing: ${missing.joinToString()}")
+    }
+    val store = file(keystoreProperties.getProperty("storeFile"))
+    if (!store.exists()) {
+        throw GradleException("InvoiceNaija: keystore not found at the storeFile path in android/key.properties.")
+    }
+}
+
+// Allow `direct` APK flavour builds to succeed even before a separate
+// `src/direct/google-services.json` is registered in Firebase Console.
+tasks.configureEach {
+    if (name.startsWith("processDirect") &&
+        name.endsWith("GoogleServices") &&
+        !file("src/direct/google-services.json").exists() &&
+        !file("google-services.json").exists()
+    ) {
+        enabled = false
+    }
 }
 
 dependencies {
